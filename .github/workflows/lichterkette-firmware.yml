@@ -38,7 +38,10 @@ env:
   IDF_PATH: /home/runner/esp/esp-idf
   IDF_TOOLS_PATH: /home/runner/esp/idf-tools
   ESP_MATTER_PATH: /home/runner/esp/esp-matter
-  # Compiler cache for the firmware build (idf.py --ccache); one entry per run, restored by prefix.
+  # Compiler cache for the firmware build; one entry per run, restored by prefix. Set via the
+  # environment (not `idf.py --ccache`) so build and merge-bin agree; otherwise merge-bin reconfigures
+  # without ccache and rebuilds everything.
+  IDF_CCACHE_ENABLE: 1
   CCACHE_DIR: /home/runner/.ccache
   CCACHE_MAXSIZE: 1G
 
@@ -152,7 +155,7 @@ jobs:
           # gn from esp-matter's Pigweed environment first (as in the local setup).
           export PATH="$ESP_MATTER_PATH/connectedhomeip/connectedhomeip/.environment/cipd/packages/pigweed:$PATH"
           ccache --zero-stats
-          idf.py --ccache build
+          idf.py build
           idf.py merge-bin
           ccache --show-stats
 
