@@ -43,14 +43,15 @@ PLACE = {
     "Q2": (131.8, 127.8, 0), "R18": (130.0, 131.8, 90), "R19": (132.2, 131.8, 90),
     # unten
     "J1": (117.0, 146.3, 0),
-    "U2": (105.0, 141.5, 0), "R3": (103.0, 146.0, 0), "C2": (103.3, 148.4, 0), "C1": (108.8, 146.8, 90),
+    # links neben USB-C: Lade-IC, darunter die Lade-LEDs hochkant an der Kante, daneben R3/C2/C1
+    "U2": (105.0, 139.5, 0),
+    "R4": (101.6, 144.6, 90), "R5": (103.8, 144.6, 90),
+    "D2": (101.6, 148.2, 90), "D3": (103.8, 148.2, 90),
+    "R3": (105.8, 146.0, 90), "C2": (107.9, 146.5, 90), "C1": (110.3, 146.5, 90),
     "R1": (114.3, 139.4, 0), "R2": (119.7, 139.4, 0),
     "R16": (125.5, 142.2, 0), "R17": (130.0, 142.2, 0),
-    # rechts neben USB-C an der Unterkante: SW1 seitlich betaetigt (Pads 0,5 mm vom Rand, der Stoessel
-    # steht 0,35 mm ueber die Kante) und die Lade-LEDs hochkant
-    "SW1": (125.45, 148.25, 0),
-    "R4": (129.6, 144.6, 90), "R5": (132.4, 144.6, 90),
-    "D2": (129.6, 148.2, 90), "D3": (132.4, 148.2, 90),
+    # rechts neben USB-C: SW1 seitlich betaetigt (Pads 0,5 mm vom Rand, Stoessel 0,35 mm ueber der Kante)
+    "SW1": (127.5, 148.25, 0),
 }
 
 
