@@ -1,6 +1,7 @@
 # Lichterkette-Matter: Akku-Vorschaltgerät für 4,5-V-LED-Lichterketten
 
 Übergabe aus einer claude.ai-Session (29./30.11.2026). Teleport war nicht möglich, deshalb steht der Kontext hier.
+Repo: github.com/markusheiden/esp (Wurzel `~/projects/esp`, dieses Projekt unter `lichterkette/`). Toolchain lokal: `~/esp/esp-idf-v6.0.2`, `~/esp/esp-matter` (Host-Tools chip-tool/chip-cert unter `connectedhomeip/connectedhomeip/out/host`, brauchen Rosetta).
 
 ## Ziel
 Ein Matter-Gerät (Apple Home), das handelsübliche 4,5-V-Lichterketten (für 3×AA, ohne Effekte) aus einem 1S-Li-Ion-Akku versorgt, schaltet und dimmt. Nur ESP-Lösungen. Monatelanger Standby.
@@ -31,7 +32,7 @@ Ein Matter-Gerät (Apple Home), das handelsübliche 4,5-V-Lichterketten (für 3�
 
 ### firmware/ (esp-matter, ESP-IDF)
 - Baut fehlerfrei (30.11.2026) mit esp-matter main @ d6e9332 und **ESP-IDF v6.0.2** (lokal `~/esp/esp-idf-v6.0.2`, `~/esp/esp-matter`). Auf Hardware **nicht getestet**. App 1,68 MB = 85 % der OTA-Partition.
-- Build-Fallen: gn aus esp-matter (`…/.environment/cipd/packages/pigweed`) vor Homebrew-gn in den PATH stellen. esp-matter `install.sh` ohne Rosetta nur mit `--no-host-tool` (zap-cli und Homebrew-gn sind x86_64). chip-tool/chip-cert fehlen deshalb lokal.
+- Build-Fallen: gn aus esp-matter (`…/.environment/cipd/packages/pigweed`) vor Homebrew-gn in den PATH stellen. esp-matter `install.sh` braucht Rosetta (zap-cli ist x86_64); seit 30.11.2026 installiert, chip-tool/chip-cert sind gebaut.
 - Beim ersten Build behoben: Power-Source-Attribute brauchen im Legacy-Datenmodell min/max, `ScheduleWork` ist `[[nodiscard]]` (jetzt `LogErrorOnFailure`), `CONFIG_GPIO_BUTTON_SUPPORT_POWER_SAVE` gibt es in button v4 nicht mehr (Power Save per `enable_power_save`).
 - Gerätetyp Dimmable Light + Power Source Cluster (Battery + Rechargeable) am Licht-Endpunkt
 - light_driver.cpp: Reihenfolge Boost/PWM, PM-Lock während die Kette an ist

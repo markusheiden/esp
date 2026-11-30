@@ -33,7 +33,7 @@ git submodule update --init --depth 1
 cd connectedhomeip/connectedhomeip && ./scripts/checkout_submodules.py --platform esp32 linux --shallow && cd ../..
 ./install.sh
 ```
-Auf Apple Silicon ohne Rosetta: `./install.sh --no-host-tool` verwenden. Sonst bricht es beim Bau von chip-tool/chip-cert ab, weil `zap-cli` nur als x86-Binary vorliegt. Für die Firmware braucht man die Host-Tools nicht. Mit Rosetta (`softwareupdate --install-rosetta`) lassen sie sich bauen.
+Auf Apple Silicon braucht `install.sh` Rosetta (`softwareupdate --install-rosetta`), weil `zap-cli` nur als x86-Binary vorliegt. Damit baut es die Host-Tools chip-tool und chip-cert nach `connectedhomeip/connectedhomeip/out/host`. Ohne Rosetta `./install.sh --no-host-tool` verwenden; für die Firmware selbst braucht man die Host-Tools nicht.
 
 ## Bauen & Flashen
 ```bash
