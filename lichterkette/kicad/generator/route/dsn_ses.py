@@ -69,6 +69,11 @@ def export(pcb, dsn):
 def import_(pcb, ses, netlist):
     b = pcbnew.LoadBoard(pcb)
     assert pcbnew.ImportSpecctraSES(b, ses)
+    # Freerouting verjuengt Leiterbahnen zwischen engen Pads (z. B. CC2 am USB-C auf 0,125 mm).
+    # Auf die Mindestbreite der Projektregeln (0,2 mm) bringen; der DRC prueft danach die Abstaende.
+    for t in b.GetTracks():
+        if t.GetClass() == "PCB_TRACK" and t.GetWidth() < pcbnew.FromMM(0.2):
+            t.SetWidth(pcbnew.FromMM(0.2))
     # GND-Flaechen ohne Thermal-Stege anbinden (Reflow bei JLCPCB), sonst DRC starved_thermal
     for z in b.Zones():
         if not z.GetIsRuleArea() and z.GetNetname() == "/GND":

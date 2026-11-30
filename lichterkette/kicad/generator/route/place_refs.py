@@ -51,7 +51,7 @@ for fp in pending:
     n = int(rmax // step)
     offs = sorted(((i * step, j * step) for i in range(-n, n + 1) for j in range(-n, n + 1)),
                   key=lambda o: o[0] * o[0] + o[1] * o[1])
-    for size in (1.0, 0.8):
+    for size in (1.0,):  # JLCPCB: Text mindestens 1,0 mm hoch, Strich 0,15 mm
         t.SetTextSize(VECTOR2I(FromMM(size), FromMM(size))); t.SetTextThickness(FromMM(size * 0.15))
         best = None
         for ang in (0, 90):
@@ -72,5 +72,12 @@ for fp in pending:
     else:
         failed.append(fp.GetReference())
         t.SetVisible(False)   # kein Platz auf dem Bestueckungsdruck; F.Fab zeigt die Referenz weiterhin
+# JLCPCB: Bestueckungsdruck-Linien mindestens 0,15 mm (KiCad-Bibliothek nutzt 0,12 mm)
+widened = 0
+for fp in b.GetFootprints():
+    for g in fp.GraphicalItems():
+        if g.GetLayer() == pcbnew.F_SilkS and not isinstance(g, pcbnew.PCB_TEXT) and g.GetWidth() < FromMM(0.15):
+            g.SetWidth(FromMM(0.15)); widened += 1
+print('silk lines widened', widened)
 print('moved', moved); print('hidden (kein Platz)', failed)
 b.Save(path)

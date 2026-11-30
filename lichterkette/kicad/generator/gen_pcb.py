@@ -27,7 +27,7 @@ PLACE = {
     "U1": (117.0, Y0 + U1_EDGE, 0),
     # links neben dem Modul (Pins 3V3, EN, VBAT_SENSE)
     "U5": (103.0, 102.6, 0), "C7": (106.6, 102.6, 90), "C8": (108.9, 102.8, 90),
-    "R11": (103.0, 105.9, 0), "C10": (107.6, 105.9, 0), "C9": (103.0, 107.9, 0),
+    "R11": (103.0, 105.9, 0), "C9": (107.6, 105.9, 0), "C10": (103.0, 107.9, 0),  # C9 (100n) nah an 3V3
     "R14": (107.6, 107.9, 0), "R15": (103.0, 109.9, 0), "C11": (107.6, 109.9, 0),
     # rechts neben dem Modul
     "R12": (126.2, 109.2, 0), "R13": (130.6, 109.2, 0),
@@ -37,12 +37,15 @@ PLACE = {
     "J3": (128.9, 120.3, 90),
     "Q1": (105.0, 127.8, 0), "U3": (104.0, 132.3, 0), "R6": (108.0, 132.3, 90), "C3": (110.0, 132.3, 90),
     "R7": (110.6, 127.8, 90),
-    "C4": (113.0, 127.3, 90), "L1": (117.0, 127.3, 0), "U4": (122.0, 127.3, 0),
-    "D1": (121.5, 131.8, 180), "C5": (126.5, 131.8, 90),  # D1 gedreht: SW_NODE zu L1/U4, VLED zu C5
-    "R8": (126.0, 127.1, 90), "R9": (128.0, 127.1, 90), "R10": (122.0, 123.9, 0),
+    # Boost: U4 um 90 Grad gedreht -> SW unten links (zu L1/D1), GND unten Mitte, FB unten rechts.
+    # Spannungsteiler R9/R8 direkt rechts am FB-Pin (hochohmiger Knoten, weg vom SW-Knoten),
+    # C5 direkt an der Kathode von D1.
+    "C4": (113.0, 127.3, 90), "L1": (117.0, 127.3, 0), "U4": (121.8, 127.0, 90),
+    "D1": (121.5, 131.8, 180), "C5": (126.9, 131.9, 0),  # D1 gedreht: SW_NODE zu L1/U4, VLED zu C5
+    "R9": (126.6, 128.0, 0), "R8": (126.6, 129.7, 180), "R10": (122.0, 123.9, 0),
     "Q2": (131.8, 127.8, 0), "R18": (130.0, 131.8, 90), "R19": (132.2, 131.8, 90),
     # unten
-    "J1": (117.0, 146.3, 0),
+    "J1": (117.0, 146.8, 0),  # Front 0,45 mm ueber der Kante (Datenblatt HRO: ca. 0,49 mm)
     # links neben USB-C: Lade-IC, darunter die Lade-LEDs hochkant an der Kante, mittig zwischen
     # Platinenrand (x = 100) und USB-C-Courtyard (x = 111,7)
     "U2": (105.0, 139.5, 180),  # gedreht: PROG zeigt nach rechts, VBAT nach oben links
@@ -167,6 +170,19 @@ def build(out_dir, check_only=False):
         z.polygons = [ZonePolygon(coordinates=[Position(X0, Y0), Position(X0 + W, Y0),
                                                Position(X0 + W, Y0 + H), Position(X0, Y0 + H)])]
         b.zones.append(z)
+    # Polaritaet der Stecker: "+" hinter Pin 1 (von der Steckoeffnung weg, zur Platinenmitte)
+    for fp in b.footprints:
+        ref = [g.text for g in fp.graphicItems if type(g).__name__ == "FpText" and g.type == "reference"][0]
+        if ref in ("J2", "J3"):
+            fx, fy, fa = PLACE[ref]
+            p1 = [pd.position for pd in fp.pads if str(pd.number) == "1"][0]
+            mp = [pd.position for pd in fp.pads if str(pd.number) == "MP"]
+            x1, y1 = rot(p1.X, p1.Y, fa)
+            mx, my = rot(sum(q.X for q in mp) / len(mp), sum(q.Y for q in mp) / len(mp), fa)
+            dx, dy = x1 - mx, y1 - my  # von den Haltelaschen (Oeffnung) zu den Signalpins
+            n = math.hypot(dx, dy)
+            b.graphicItems.append(GrText(text="+", position=Position(fx + x1 + dx / n * 2.4, fy + y1 + dy / n * 2.4),
+                                         layer="F.SilkS", effects=Effects(font=Font(height=1.2, width=1.2, thickness=0.2))))
     # Versionstext auf der Rueckseite (oben ist kein Platz), gespiegelt
     b.graphicItems.append(GrText(text="Lichterkette-Matter v0.1", position=Position(X0 + W / 2, Y0 + H / 2),
                                  layer="B.SilkS",
