@@ -1,0 +1,42 @@
+menu "Lichterkette"
+
+    config LK_GPIO_LED_PWM
+        int "GPIO LED_PWM (Gate Q2)"
+        default 10
+    config LK_GPIO_BOOST_EN
+        int "GPIO BOOST_EN (MT3608 EN)"
+        default 11
+    config LK_GPIO_VBAT_SENSE
+        int "GPIO VBAT_SENSE (Vbat/2, ADC)"
+        default 1
+    config LK_GPIO_VBUS_SENSE
+        int "GPIO VBUS_SENSE (Vbus/2, ADC)"
+        default 4
+    config LK_GPIO_BUTTON
+        int "GPIO Taster (BOOT)"
+        default 9
+
+    config LK_PWM_FREQ_HZ
+        int "PWM-Frequenz (Hz)"
+        default 2000
+    config LK_BOOST_SETTLE_MS
+        int "Wartezeit nach BOOST_EN (ms)"
+        default 3
+
+    config LK_VBAT_CUTOFF_MV
+        int "Kette abschalten unter (mV)"
+        default 3300
+    config LK_VBAT_RESUME_MV
+        int "Kette wieder erlauben ab (mV)"
+        default 3500
+    config LK_VBAT_WARN_MV
+        int "Akku-Warnung unter (mV)"
+        default 3550
+    config LK_BATTERY_INTERVAL_S
+        int "Akku-Messintervall (s)"
+        default 60
+    config LK_BATTERY_CAPACITY_MAH
+        int "Akkukapazitaet (mAh, nur Info)"
+        default 2000
+
+endmenu

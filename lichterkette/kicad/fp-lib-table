@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "Lichterkette")(type "KiCad")(uri "${KIPRJMOD}/Lichterkette.pretty")(options "")(descr "Projektbibliothek"))
+)

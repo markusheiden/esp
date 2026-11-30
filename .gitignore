@@ -1,0 +1,21 @@
+# macOS
+.DS_Store
+
+# ESP-IDF / esp-matter
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+
+# KiCad
+*.kicad_prl
+*-backups/
+fp-info-cache
+_autosave-*
+*.lck
+.history/
+\#auto_saved_files#
+
+# Python
+__pycache__/
+*.pyc
