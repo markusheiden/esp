@@ -2,12 +2,13 @@
 
 Mit dem Python aus KiCad ausfuehren, z. B.
   PY=/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3
-  $PY dsn_ses.py export lichterkette.kicad_pcb lichterkette.dsn
+  $PY dsn_ses.py prepare lichterkette.kicad_pcb          # gesperrte thermische und GND-Vias
+  $PY place_refs.py lichterkette.kicad_pcb               # Referenzen (meiden Pads, Vias, Druck)
+  $PY dsn_ses.py export lichterkette.kicad_pcb lichterkette.dsn   # + Sperren: Rand, Vias unter Druck
   java -jar freerouting-2.6.0.jar --gui.enabled=false -de lichterkette.dsn -do lichterkette.ses -mp 100
   $PY dsn_ses.py import lichterkette.kicad_pcb lichterkette.ses netlist.net
   (netlist.net: kicad-cli sch export netlist -o netlist.net lichterkette.kicad_sch)
-  $PY stitch_vias.py lichterkette.kicad_pcb
-  $PY place_refs.py lichterkette.kicad_pcb
+  $PY stitch_vias.py lichterkette.kicad_pcb              # Stitching-Vias ausserhalb des Drucks
 """
 import re
 import sys
@@ -85,12 +86,49 @@ def gnd_vias(b):
         b.Add(v)
 
 
-def export(pcb, dsn):
+def silk_via_keepouts(b):
+    """Keine Vias unter Bestueckungsdruck-Linien und Platinentexten (das Loch unterbricht den Druck).
+    Nur im Speicher fuer den DSN-Export; Leiterbahnen duerfen dort weiter laufen."""
+    d = pcbnew.FromMM(0.3 + 0.15)  # Via-Radius + Abstand
+    items = [g for fp in b.GetFootprints() for g in fp.GraphicalItems()
+             if g.GetLayer() == pcbnew.F_SilkS and not isinstance(g, pcbnew.PCB_TEXT)]
+    items += [g for g in b.GetDrawings() if g.GetLayer() == pcbnew.F_SilkS]
+    # Referenzen stehen schon (place_refs.py laeuft vor dem Export)
+    items += [fp.Reference() for fp in b.GetFootprints()
+              if fp.Reference().IsVisible() and fp.Reference().GetLayer() == pcbnew.F_SilkS]
+    for g in items:
+        bb = g.GetBoundingBox()
+        if isinstance(g, (pcbnew.PCB_TEXT, pcbnew.PCB_FIELD)):
+            bb = g.GetEffectiveTextShape().BBox()
+        bb.Inflate(d)
+        z = pcbnew.ZONE(b)
+        z.SetIsRuleArea(True)
+        z.SetDoNotAllowVias(True)
+        z.SetDoNotAllowTracks(False)
+        z.SetDoNotAllowPads(False)
+        z.SetDoNotAllowZoneFills(False)
+        z.SetDoNotAllowFootprints(False)
+        z.SetLayerSet(pcbnew.LSET.AllCuMask())
+        o = z.Outline()
+        o.NewOutline()
+        for px, py in ((bb.GetLeft(), bb.GetTop()), (bb.GetRight(), bb.GetTop()),
+                       (bb.GetRight(), bb.GetBottom()), (bb.GetLeft(), bb.GetBottom())):
+            o.Append(px, py)
+        b.Add(z)
+
+
+def prepare(pcb):
+    """Gesperrte thermische und GND-Vias setzen; danach place_refs.py, dann export."""
     b = pcbnew.LoadBoard(pcb)
     thermal_vias(b)
     gnd_vias(b)
-    b.Save(pcb)  # thermische und GND-Vias gehoeren zur Platine
+    b.Save(pcb)
+
+
+def export(pcb, dsn):
+    b = pcbnew.LoadBoard(pcb)
     edge_keepouts(b)  # nur im Speicher, die Platinendatei bleibt unveraendert
+    silk_via_keepouts(b)  # ebenfalls nur im Speicher
     assert pcbnew.ExportSpecctraDSN(b, dsn)
 
 
@@ -135,7 +173,9 @@ def import_(pcb, ses, netlist):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "export":
+    if sys.argv[1] == "prepare":
+        prepare(sys.argv[2])
+    elif sys.argv[1] == "export":
         export(sys.argv[2], sys.argv[3])
     else:
         import_(sys.argv[2], sys.argv[3], sys.argv[4])

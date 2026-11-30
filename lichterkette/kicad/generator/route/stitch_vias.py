@@ -23,6 +23,32 @@ for fp in b.GetFootprints():
     fp.BuildCourtyardCaches()
 # U1 ausgenommen: GND-Vias unter dem Modul empfiehlt Espressif
 cy = [fp.GetCourtyard(pcbnew.F_CrtYd) for fp in b.GetFootprints() if fp.GetReference() != 'U1']
+# Kein Via unter Bestueckungsdruck (Referenzen, Texte, Bauteilumrisse): das Loch unterbricht den Druck.
+# Deshalb nach place_refs.py ausfuehren.
+SILK_GAP = 0.15
+silk_boxes, silk_lines = [], []
+for fp in b.GetFootprints():
+    if fp.Reference().IsVisible() and fp.Reference().GetLayer() == pcbnew.F_SilkS:
+        silk_boxes.append(fp.Reference().GetEffectiveTextShape().BBox())
+    for g in fp.GraphicalItems():
+        if g.GetLayer() == pcbnew.F_SilkS and not isinstance(g, pcbnew.PCB_TEXT):
+            silk_lines.append(g)
+for d in b.GetDrawings():
+    if d.GetLayer() == pcbnew.F_SilkS:
+        if isinstance(d, pcbnew.PCB_TEXT):
+            silk_boxes.append(d.GetEffectiveTextShape().BBox())
+        else:
+            silk_lines.append(d)
+
+
+def under_silk(pt):
+    r = FromMM(VIA_D / 2 + SILK_GAP)
+    for bb in silk_boxes:
+        if bb.GetLeft() - r <= pt.x <= bb.GetRight() + r and bb.GetTop() - r <= pt.y <= bb.GetBottom() + r:
+            return True
+    return any(g.HitTest(pt, r) for g in silk_lines)
+
+
 added = 0
 step = 2.54
 y = Y0 + EDGE
@@ -35,6 +61,7 @@ while y <= Y0 + H - EDGE:
         ok = not any(z.Outline().Collide(pt, FromMM(VIA_D / 2 + CLR)) for z in keep)
         ok = ok and not any(poly.Contains(pt) for poly in cy if poly.OutlineCount())
         ok = ok and not any(s.Collide(c, FromMM(CLR)) for s in obst)
+        ok = ok and not under_silk(pt)
         if ok:
             v = pcbnew.PCB_VIA(b); v.SetPosition(pt); v.SetWidth(FromMM(VIA_D)); v.SetDrill(FromMM(VIA_DRILL))
             v.SetNet(gnd); b.Add(v); added += 1

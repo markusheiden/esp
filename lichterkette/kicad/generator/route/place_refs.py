@@ -2,7 +2,7 @@
 
 Regeln:
 - Text 1,0 mm hoch, Strich 0,15 mm (JLCPCB-Minimum), nur 0 oder 90 Grad (lesbar von unten bzw. rechts).
-- Nicht auf Pads (0,2 mm Abstand), nicht auf Bestueckungsdruck-Linien und anderen Texten (0,15 mm),
+- Nicht auf Pads (0,2 mm Abstand), nicht ueber Vias, nicht auf Bestueckungsdruck-Linien und anderen Texten (0,15 mm),
   nicht unter dem eigenen Bauteilkoerper (F.Fab-Umriss, nach dem Bestuecken verdeckt).
 - Nie im Courtyard eines anderen Bauteils: so steht jede Referenz nur neben ihrem eigenen Bauteil.
 - Hoechstens MAX_GAP vom eigenen Courtyard entfernt und direkt daneben: ueber/unter dem Bauteil nur, wenn
@@ -11,7 +11,7 @@ Regeln:
 - Referenzen untereinander mindestens LABEL_CLR Abstand, damit sie nicht zusammenlaufen.
 - Bauteile mit den wenigsten moeglichen Positionen zuerst; jeweils die naechste Position.
 Werte (100k, 10u, ...) stehen nur auf F.Fab, nicht auf dem Bestueckungsdruck.
-Mit dem Python aus KiCad ausfuehren: place_refs.py <platine.kicad_pcb>
+Mit dem Python aus KiCad ausfuehren: place_refs.py <platine.kicad_pcb>  (vor stitch_vias.py)
 """
 import sys
 
@@ -80,6 +80,11 @@ for ref, fp in fps.items():
 for d in b.GetDrawings():
     if d.GetLayer() == pcbnew.F_SilkS:
         obst.append((None, inflate(d.GetBoundingBox(), SILK_CLR)))
+# Nicht ueber Vias drucken: das Bohrloch unterbricht die Schrift (gilt fuer Routing- und gesperrte GND-Vias;
+# die Stitching-Vias setzt stitch_vias.py erst danach und haelt dabei Abstand zur Schrift)
+for v in b.GetTracks():
+    if v.GetClass() == "PCB_VIA":
+        obst.append((None, inflate(v.GetBoundingBox(), SILK_CLR)))
 
 court, body = {}, {}
 for ref, fp in fps.items():
