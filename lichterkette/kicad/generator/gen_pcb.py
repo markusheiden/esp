@@ -43,11 +43,14 @@ PLACE = {
     "Q2": (131.8, 127.8, 0), "R18": (130.0, 131.8, 90), "R19": (132.2, 131.8, 90),
     # unten
     "J1": (117.0, 146.3, 0),
-    # links neben USB-C: Lade-IC, darunter die Lade-LEDs hochkant an der Kante, daneben R3/C2/C1
-    "U2": (105.0, 139.5, 0),
-    "R4": (101.6, 144.6, 90), "R5": (103.8, 144.6, 90),
-    "D2": (101.6, 148.2, 90), "D3": (103.8, 148.2, 90),
-    "R3": (105.8, 146.0, 90), "C2": (107.9, 146.5, 90), "C1": (110.3, 146.5, 90),
+    # links neben USB-C: Lade-IC, darunter die Lade-LEDs hochkant an der Kante, mittig zwischen
+    # Platinenrand (x = 100) und USB-C-Courtyard (x = 111,7)
+    "U2": (105.0, 139.5, 180),  # gedreht: PROG zeigt nach rechts, VBAT nach oben links
+    "R4": (104.7, 144.6, 90), "R5": (107.0, 144.6, 90),
+    "D2": (104.7, 148.2, 90), "D3": (107.0, 148.2, 90),
+    # Lade-IC-Beschaltung direkt an den Pins, nicht an der Unterkante: R3 rechts am PROG-Pin,
+    # C2 ueber dem VBAT-Pin, C1 ueber dem VBUS-Pin (Luecke unter der Schutzschaltung)
+    "R3": (110.2, 139.8, 90), "C2": (103.5, 135.4, 0), "C1": (108.0, 135.4, 0),
     "R1": (114.3, 139.4, 0), "R2": (119.7, 139.4, 0),
     "R16": (125.5, 142.2, 0), "R17": (130.0, 142.2, 0),
     # rechts neben USB-C: SW1 seitlich betaetigt (Pads 0,5 mm vom Rand, Stoessel 0,35 mm ueber der Kante)
