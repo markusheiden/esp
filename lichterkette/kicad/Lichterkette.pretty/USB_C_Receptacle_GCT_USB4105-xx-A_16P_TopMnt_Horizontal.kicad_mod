@@ -1,6 +1,6 @@
 (footprint "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal" (version 20260206) (generator pcbnew)
   (layer "F.Cu")
-  (tedit 6b0de442)
+  (tedit 6b0de650)
   (descr "USB 2.0 Type C Receptacle, GCT, 16P, top mounted, horizontal, 5A: https://gct.co/files/drawings/usb4105.pdf")
   (tags "USB C Type-C Receptacle SMD USB 2.0 16P 16C USB4105-15-A USB4105-15-A-060 USB4105-15-A-120 USB4105-GF-A USB4105-GF-A-060 USB4105-GF-A-120")
   (property "Reference" "REF**")

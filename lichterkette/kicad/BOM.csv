@@ -13,7 +13,7 @@ R10,R16,R17,R19;4;100k;;;R_0603_1608Metric;0.02;0.08;
 J2;1;Akku 1S (1=+);JST S2B-PH-SM4-TB(LF)(SN);C295747;JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal;0.10;0.10;Polarität des Akkusteckers prüfen
 U3;1;S-8261AAJMD;ABLIC S-8261AAJMD-G2JT2G;;SOT-23-6;1.03;1.03;4,325 V / 2,50 V / 0,15 V
 Q1;1;DMN2024UTS;Diodes DMN2024UTS-13;;TSSOP-8_4.4x3mm_P0.65mm;0.83;0.83;Dual-N-MOSFET, gemeinsamer Drain
-R6;1;470R;;;R_0603_1608Metric;0.02;0.02;an BAT_P (misst direkt an der Zelle)
+R6;1;470R;;;R_0603_1608Metric;0.02;0.02;an VBAT hinter Q3 (nicht BAT_P, sonst Leckpfad bei Verpolung)
 Q3;1;AO3401A;AOS AO3401A;;SOT-23;0.46;0.46;Verpolschutz: P-MOSFET in Akku-Plus, Gate an Akku-Minus
 R7;1;2k;;;R_0603_1608Metric;0.02;0.02;
 R18;1;100R;;;R_0603_1608Metric;0.02;0.02;

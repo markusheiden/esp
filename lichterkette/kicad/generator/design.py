@@ -119,7 +119,9 @@ part("U3", "S-8261", "S-8261AAJMD", "SOT-23-6", "ABLIC S-8261AAJMD-G2JT2G",
 part("Q1", "DMN2024UTS", "DMN2024UTS", "TSSOP-8_4.4x3mm_P0.65mm", "Diodes DMN2024UTS-13",
      {"4": "DW_OD", "5": "DW_OC", "2": "BAT_N", "3": "BAT_N", "6": "GND", "7": "GND",
       "1": "FET_D", "8": "FET_D"}, "bat")
-part("R6", "R", "470R", R0603, "", {"1": "BAT_P", "2": "DW_VCC"}, "bat")  # misst direkt an der Zelle
+# R6 an VBAT (hinter Q3), nicht an BAT_P: sonst flösse bei verpoltem Akku ein Strom ueber die interne
+# VSS->VDD-Diode des S-8261 und R6 an Q3 vorbei. Q3 verschiebt die Schwellen nur um I x 85 mOhm (konservativ).
+part("R6", "R", "470R", R0603, "", {"1": "VBAT", "2": "DW_VCC"}, "bat")
 part("C3", "C", "100n", C0603, "", {"1": "DW_VCC", "2": "BAT_N"}, "bat")
 part("R7", "R", "2k", R0603, "", {"1": "DW_CS", "2": "GND"}, "bat")
 part("R14", "R", "1M", R0603, "", {"1": "VBAT", "2": "VBAT_SENSE"}, "bat")
