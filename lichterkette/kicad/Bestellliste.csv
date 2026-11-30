@@ -8,6 +8,8 @@ RT9080-33 LDO;Richtek RT9080-33GJ5;1;7;12;C841192;–;1028-1509-1-ND
 AO3400A MOSFET;AOS AO3400A;1;7;12;C20917;938100260 (Marktplatz);785-1000-1-ND
 Spule 1 µH;Bourns SRN4018-1R0Y;1;7;12;–;–;SRN4018-1R0YCT-ND
 USB-C Buchse;GCT USB4105-GF-A;1;6;11;–;–;2073-USB4105-GF-ACT-ND
+USB-ESD-Schutz SOT-23-6;ST USBLC6-2SC6;1;7;12;–;–;497-5235-1-ND (Code ungeprüft)
+P-MOSFET Verpolschutz;AOS AO3401A;1;7;12;–;–;785-1001-1-ND (Code ungeprüft)
 JST PH 2-pol. seitlich;JST S2B-PH-SM4-TB(LF)(SN);2;11;21;C295747;1217299;455-S2B-PH-SM4-TBCT-ND
 Taster seitlich (SW1);Panasonic EVQ-P7C01P;1;6;11;C388883;–;P16765CT-ND
 Taster RESET (SW2);E-Switch TL3342F160QG;1;6;11;– (0 Stk.);–;EG2531CT-ND
@@ -29,5 +31,5 @@ C 0603 1u X5R ≥10 V;;2;15;25;C15849;;
 C 0805 10u X5R ≥10 V;;3;20;36;C15850;;
 C 0805 22u X5R ≥10 V;;3;20;36;C45783;;
 
-LCSC-Spalte „–“ bei den neuen Teilen (S-8261, DMN2024UTS, TPS61023, SRN4018-1R0Y, USB4105): nicht nachgeschlagen, nicht „nicht lieferbar“. Lagerbestand vor der Bestellung prüfen (S-8261 und MCP73833-AMI/MF zeitweise 0 Stk. bzw. 16 Wochen Lieferzeit).
+LCSC-Spalte „–“ bei den neuen Teilen (S-8261, DMN2024UTS, TPS61023, SRN4018-1R0Y, USB4105, USBLC6-2SC6, AO3401A): nicht nachgeschlagen, nicht „nicht lieferbar“. Lagerbestand vor der Bestellung prüfen (S-8261 und MCP73833-AMI/MF zeitweise 0 Stk. bzw. 16 Wochen Lieferzeit).
 Ersatz: +1 Modul/Mechanik, +2 ICs/Halbleiter, +3 LEDs, Passive +20 % (mind. +5). LCSC verkauft 0603-Widerstände meist in 100er-Losen (wenige Cent).

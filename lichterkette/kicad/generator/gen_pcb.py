@@ -58,7 +58,8 @@ PLACE = {
     # C2 ueber dem VBAT-Pin, C1 ueber dem VBUS-Pin (Luecke unter der Schutzschaltung)
     "C1": (103.5, 136.6, 0), "C2": (107.3, 136.6, 0),  # C1 an VDD, C2 an VBAT
     "R20": (109.0, 139.0, 0), "R3": (109.0, 140.9, 0),  # THERM- und PROG-Widerstand rechts an den Pins
-    "R1": (114.3, 139.4, 0), "R2": (119.7, 139.4, 0),
+    "R1": (113.6, 139.4, 0), "R2": (120.4, 139.4, 0), "U6": (117.0, 139.4, 90),  # U6 ESD direkt hinter J1
+    "Q3": (112.1, 123.3, 90),  # Verpolschutz zwischen J2 und SW2
     "R16": (125.5, 142.2, 0), "R17": (130.0, 142.2, 0),
     # rechts neben USB-C: SW1 seitlich betaetigt (Pads 0,5 mm vom Rand, Stoessel 0,35 mm ueber der Kante)
     "SW1": (127.5, 148.25, 0),
@@ -79,6 +80,12 @@ def _mod_usb_c(fp):
         if str(pad.number) in ("A1", "B12", "A12", "B1"):
             pad.size.Y = round(pad.size.Y - 0.08, 3)
             pad.position.Y = round(pad.position.Y - 0.04, 3)
+    # Schirm-Laschen: Schlitze 0,6 -> 0,7 mm breit (AISLER: durchkontaktierte Schlitze >= 0,7 mm), Pad 1,0 -> 1,1 mm
+    # (Restring 0,2 mm). Die Laschen der Buchse sind 0,5 mm breit, passen also weiter.
+    for pad in fp.pads:
+        if str(pad.number) == "SH":
+            pad.drill.diameter = 0.7
+            pad.size.X = 1.1
 
 
 def _mod_sot563(fp):

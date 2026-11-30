@@ -150,12 +150,37 @@ def pad_ties(b):
         b.Add(t)
 
 
+# Feste GND-Bahnen (gesperrt, 0,4 mm): (Bauteil, Pad) -> (Bauteil, Pad) oder -> Versatz (dx, dy) zum GND-Via
+# R9/R10: GND-Pads liegen in einer kleinen Tasche zwischen VBAT und Boost-Zelle; die Flaeche allein ist dort zu schmal
+GND_TIES = [(("R9", "2"), ("R10", "2")), (("R10", "2"), (0.0, 1.0))]
+
+
+def gnd_ties(b):
+    def pad(ref, num):
+        return [p for p in b.FindFootprintByReference(ref).Pads() if p.GetNumber() == num][0]
+    for (r1, n1), dst in GND_TIES:
+        a = pad(r1, n1)
+        p0 = a.GetPosition()
+        if isinstance(dst[0], str):
+            p1 = pad(*dst).GetPosition()
+        else:
+            p1 = pcbnew.VECTOR2I(p0.x + pcbnew.FromMM(dst[0]), p0.y + pcbnew.FromMM(dst[1]))
+        for t in list(b.GetTracks()):
+            if t.GetClass() == "PCB_TRACK" and t.GetStart() == p0 and t.GetEnd() == p1:
+                b.Remove(t)
+        t = pcbnew.PCB_TRACK(b)
+        t.SetLayer(pcbnew.F_Cu); t.SetNet(a.GetNet()); t.SetWidth(pcbnew.FromMM(0.4))
+        t.SetStart(p0); t.SetEnd(p1); t.SetLocked(True)
+        b.Add(t)
+
+
 def prepare(pcb):
     """Gesperrte thermische und GND-Vias sowie Pin-Thermal-Pad-Verbindungen setzen; danach place_refs.py, dann export."""
     b = pcbnew.LoadBoard(pcb)
     thermal_vias(b)
     gnd_vias(b)
     pad_ties(b)
+    gnd_ties(b)
     b.Save(pcb)
 
 

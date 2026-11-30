@@ -354,9 +354,9 @@ def emit(out_path):
         "HINWEISE",
         "GPIO10 = LED_PWM (Kette an/aus/dimmen), GPIO11 = BOOST_EN",
         "GPIO1 = VBAT_SENSE (Vbat/2), GPIO4 = VBUS_SENSE (Vbus/2), GPIO9 = BOOT/Taster",
-        "Boost: Vout = 0,6 V x (1 + 649k/100k) = 4,49 V",
-        "BOOST_EN=0: am Ausgang liegt Vbat-Vf -> Kette wird ueber Q2 (Low-Side) getrennt",
-        "Akku 1S Li-Ion/LiPo, Ladestrom 580 mA (R3 = 2k)",
+        "Boost: Vout = 0,595 V x (1 + 787k/120k) = 4,50 V",
+        "BOOST_EN=0: TPS61023 trennt den Ausgang (0 V); Q2 (Low-Side) dimmt per PWM",
+        "Akku 1S Li-Ion/LiPo, Ladestrom 590 mA (R3 = 1k69), Verpolschutz Q3",
         "Polaritaet am Akku-JST pruefen (Pin 1 = Plus)!",
     ]
     for i, n in enumerate(notes):
@@ -364,7 +364,7 @@ def emit(out_path):
 
     out = (f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "{ROOT}") (paper "A3")'
            f'(title_block (title "Matter-Vorschaltgeraet Lichterkette 4,5 V") (date "2026-11-29") (rev "0.1")'
-           f' (comment 1 "ESP32-H2 Thread/Matter, 1S Li-Ion, MT3608 Boost") (comment 2 "Generiert - vor Bestellung ERC/DRC pruefen"))'
+           f' (comment 1 "ESP32-H2 Thread/Matter, 1S Li-Ion, TPS61023 Boost") (comment 2 "Generiert - vor Bestellung ERC/DRC pruefen"))'
            f'(lib_symbols {" ".join(libs)})\n' + "\n".join(body) +
            f'\n(sheet_instances (path "/" (page "1"))))\n')
     open(out_path, "w").write(out)

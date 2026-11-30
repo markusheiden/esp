@@ -1,5 +1,6 @@
 Referenzen;Anzahl;Wert;Hersteller-Teil;LCSC;Footprint;ca. EUR/Stk;ca. EUR;Hinweis
-J1;1;USB-C;GCT USB4105-GF-A;;USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal;0.71;0.71;Schlitze im Footprint 0,6 mm (AISLER verlangt ≥ 0,7 mm)
+J1;1;USB-C;GCT USB4105-GF-A;;USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal;0.71;0.71;Schirm-Schlitze auf 0,7 mm verbreitert (AISLER)
+U6;1;USBLC6-2SC6;ST USBLC6-2SC6;;SOT-23-6;0.48;0.48;ESD-Schutz D+/D-/VBUS direkt hinter J1
 R1,R2;2;5k1;;;R_0603_1608Metric;0.02;0.04;
 U2;1;MCP73833-AMI/MF;Microchip MCP73833-AMI/MF;C635264;DFN-10-1EP_3x3mm_P0.5mm_EP1.58x2.35mm;1.20;1.20;MCP73833T-AMI/MF = gleiches Teil auf Rolle
 R3;1;1k69 1 % (592 mA);;;R_0603_1608Metric;0.02;0.02;I = 1000 V / R_PROG
@@ -12,7 +13,8 @@ R10,R16,R17,R19;4;100k;;;R_0603_1608Metric;0.02;0.08;
 J2;1;Akku 1S (1=+);JST S2B-PH-SM4-TB(LF)(SN);C295747;JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal;0.10;0.10;Polarität des Akkusteckers prüfen
 U3;1;S-8261AAJMD;ABLIC S-8261AAJMD-G2JT2G;;SOT-23-6;1.03;1.03;4,325 V / 2,50 V / 0,15 V
 Q1;1;DMN2024UTS;Diodes DMN2024UTS-13;;TSSOP-8_4.4x3mm_P0.65mm;0.83;0.83;Dual-N-MOSFET, gemeinsamer Drain
-R6;1;470R;;;R_0603_1608Metric;0.02;0.02;
+R6;1;470R;;;R_0603_1608Metric;0.02;0.02;an BAT_P (misst direkt an der Zelle)
+Q3;1;AO3401A;AOS AO3401A;;SOT-23;0.46;0.46;Verpolschutz: P-MOSFET in Akku-Plus, Gate an Akku-Minus
 R7;1;2k;;;R_0603_1608Metric;0.02;0.02;
 R18;1;100R;;;R_0603_1608Metric;0.02;0.02;
 C3,C11,C9;3;100n;;;C_0603_1608Metric;0.02;0.06;
@@ -30,4 +32,4 @@ U1;1;ESP32-H2-MINI-1-H4S;Espressif ESP32-H2-MINI-1-H4S;;ESP32-H2-MINI-1;3.00;3.0
 R11,R12,R13;3;10k;;;R_0603_1608Metric;0.02;0.06;
 SW1;1;BOOT / Taster (seitlich);Panasonic EVQ-P7C01P;C388883;SW_SPST_EVQP7C;0.30;0.30;EVQ-P7C01K ist abgekündigt
 SW2;1;RESET;E-Switch TL3342F160QG;;SW_SPST_TL3342;0.52;0.52;
-;;;;;Summe Bauteile (ohne Akku, PCB, Versand);;10.20;
+;;;;;Summe Bauteile (ohne Akku, PCB, Versand);;11.14;

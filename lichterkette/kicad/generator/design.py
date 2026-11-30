@@ -28,6 +28,13 @@ SYMBOLS = {
                       bottom=[("2", "GND", "power_in")]),
     "AO3400A": dict(ref="Q", w=10.16, left=[("1", "G", "input")], top=[("3", "D", "passive")],
                     bottom=[("2", "S", "passive")]),
+    # P-MOSFET AOS AO3401A (SOT-23): 1 G, 2 S, 3 D (wie AO3400A)
+    "AO3401A": dict(ref="Q", w=10.16, left=[("1", "G", "input")], top=[("3", "D", "passive")],
+                    bottom=[("2", "S", "passive")]),
+    # USB-ESD-Schutz ST USBLC6-2SC6 (SOT-23-6): 1/6 I/O1, 3/4 I/O2 (jeweils durchgeschleift), 5 VBUS, 2 GND
+    "USBLC6-2SC6": dict(ref="U", w=15.24, left=[("1", "I/O1", "passive"), ("3", "I/O2", "passive")],
+                        right=[("6", "I/O1", "passive"), ("4", "I/O2", "passive")],
+                        top=[("5", "VBUS", "passive")], bottom=[("2", "GND", "passive")]),
     "USB_C_16P": dict(ref="J", w=15.24,
                       right=[("A4", "VBUS", "passive"), ("A9", "VBUS", "passive"), ("B4", "VBUS", "passive"),
                              ("B9", "VBUS", "passive"), ("A5", "CC1", "bidirectional"), ("B5", "CC2", "bidirectional"),
@@ -80,6 +87,9 @@ part("J1", "USB_C_16P", "USB-C", "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_H
      {"A4": "VBUS", "A9": "VBUS", "B4": "VBUS", "B9": "VBUS", "A5": "CC1", "B5": "CC2",
       "A6": "USB_DP", "B6": "USB_DP", "A7": "USB_DN", "B7": "USB_DN", "A8": None, "B8": None,
       "A1": "GND", "A12": "GND", "B1": "GND", "B12": "GND", "SH": "GND"}, "usb")
+# ESD-Schutz direkt hinter der Buchse: D- ueber I/O1, D+ ueber I/O2, Klemmung auf VBUS/GND
+part("U6", "USBLC6-2SC6", "USBLC6-2SC6", "SOT-23-6", "ST USBLC6-2SC6",
+     {"1": "USB_DN", "6": "USB_DN", "3": "USB_DP", "4": "USB_DP", "5": "VBUS", "2": "GND"}, "usb")
 part("R1", "R", "5k1", R0603, "", {"1": "CC1", "2": "GND"}, "usb")
 part("R2", "R", "5k1", R0603, "", {"1": "CC2", "2": "GND"}, "usb")
 # Lade-IC: STAT1 = laedt (rote LED), STAT2 = fertig (gruene LED), PG unbenutzt, THERM ohne NTC mit 10k an VSS
@@ -99,13 +109,17 @@ part("R17", "R", "100k", R0603, "", {"1": "VBUS_SENSE", "2": "GND"}, "usb")
 
 # --- Akku + Schutz
 part("J2", "JST_2P_MP", "Akku 1S (1=+)", "JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal", "JST S2B-PH-SM4-TB(LF)(SN)",
-     {"1": "VBAT", "2": "BAT_N", "MP": None}, "bat")
+     {"1": "BAT_P", "2": "BAT_N", "MP": None}, "bat")
+# Verpolschutz: P-MOSFET in der Plus-Leitung, Gate an Akku-Minus (BAT_N, nicht GND: GND liegt hinter Q1).
+# Richtig gepolt: Body-Diode leitet, dann Vgs = -Vakku -> Kanal an, in beide Richtungen (Laden geht).
+# Verpolt: Gate an +, Kanal sperrt, Body-Diode sperrt -> kein Strom.
+part("Q3", "AO3401A", "AO3401A", "SOT-23", "AOS AO3401A", {"3": "BAT_P", "2": "VBAT", "1": "BAT_N"}, "bat")
 part("U3", "S-8261", "S-8261AAJMD", "SOT-23-6", "ABLIC S-8261AAJMD-G2JT2G",
      {"5": "DW_VCC", "2": "DW_CS", "4": None, "1": "DW_OD", "3": "DW_OC", "6": "BAT_N"}, "bat")
 part("Q1", "DMN2024UTS", "DMN2024UTS", "TSSOP-8_4.4x3mm_P0.65mm", "Diodes DMN2024UTS-13",
      {"4": "DW_OD", "5": "DW_OC", "2": "BAT_N", "3": "BAT_N", "6": "GND", "7": "GND",
       "1": "FET_D", "8": "FET_D"}, "bat")
-part("R6", "R", "470R", R0603, "", {"1": "VBAT", "2": "DW_VCC"}, "bat")
+part("R6", "R", "470R", R0603, "", {"1": "BAT_P", "2": "DW_VCC"}, "bat")  # misst direkt an der Zelle
 part("C3", "C", "100n", C0603, "", {"1": "DW_VCC", "2": "BAT_N"}, "bat")
 part("R7", "R", "2k", R0603, "", {"1": "DW_CS", "2": "GND"}, "bat")
 part("R14", "R", "1M", R0603, "", {"1": "VBAT", "2": "VBAT_SENSE"}, "bat")
@@ -157,8 +171,8 @@ part("SW2", "SW_Push", "RESET", "SW_SPST_TL3342", "E-Switch TL3342F160QG", {"1":
 PWR_FLAGS = ["VBUS", "GND", "DW_VCC", "BAT_N"]
 
 BLOCK_TITLES = {
-    "usb": "USB-C + Laden (MCP73833, 590 mA)",
-    "bat": "Akku-Schutz (S-8261 + DMN2024UTS) + Akkuspannung",
+    "usb": "USB-C + ESD (USBLC6) + Laden (MCP73833, 590 mA)",
+    "bat": "Akku-Schutz (S-8261 + DMN2024UTS) + Verpolschutz (AO3401A) + Akkuspannung",
     "boost": "Boost 4,5 V (TPS61023) + Low-Side-Schalter",
     "mcu": "ESP32-H2 (Thread / Matter) + 3,3 V LDO RT9080 (Iq 2 uA)",
 }
