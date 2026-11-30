@@ -1,0 +1,242 @@
+# Lichterkette firmware: build, check the Matter OTA image and publish releases.
+#
+# - Push / pull request touching the firmware: build, upload the images as a workflow artifact.
+# - Tag `lichterkette-fw-v<PROJECT_VER>` (e.g. lichterkette-fw-v0.1.0): additionally a GitHub release
+#   with the .ota file (for the Home Assistant Matter Server) and a full flash image for USB.
+#
+# Release procedure: bump PROJECT_VER and PROJECT_VER_NUMBER in lichterkette/firmware/CMakeLists.txt,
+# commit, then `git tag lichterkette-fw-v<PROJECT_VER> && git push --tags`. The release job refuses
+# tags that do not match PROJECT_VER and version numbers that are not higher than every earlier release.
+name: Lichterkette firmware
+
+on:
+  push:
+    branches: [main]
+    tags: ["lichterkette-fw-v*"]
+    paths:
+      - "lichterkette/firmware/**"
+      - ".github/workflows/lichterkette-firmware.yml"
+  pull_request:
+    paths:
+      - "lichterkette/firmware/**"
+      - ".github/workflows/lichterkette-firmware.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+env:
+  # Keep in sync with lichterkette/firmware/README.md ("Built with ...").
+  IDF_VERSION: v6.0.2
+  ESP_MATTER_SHA: d6e93328ea79c30e80760d2f635b136309f05294
+  IDF_PATH: /home/runner/esp/esp-idf
+  IDF_TOOLS_PATH: /home/runner/esp/idf-tools
+  ESP_MATTER_PATH: /home/runner/esp/esp-matter
+  # Compiler cache for the firmware build (idf.py --ccache); one entry per run, restored by prefix.
+  CCACHE_DIR: /home/runner/.ccache
+  CCACHE_MAXSIZE: 1G
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      number: ${{ steps.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read firmware version
+        id: version
+        run: |
+          f=lichterkette/firmware/CMakeLists.txt
+          version=$(sed -nE 's/^set\(PROJECT_VER "([^"]+)"\)/\1/p' "$f")
+          number=$(sed -nE 's/^set\(PROJECT_VER_NUMBER ([0-9]+)\)/\1/p' "$f")
+          test -n "$version" && test -n "$number" || { echo "::error::PROJECT_VER/PROJECT_VER_NUMBER not found in $f"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "Firmware $version (software version $number)"
+          if [[ "$GITHUB_REF" == refs/tags/* ]] && [ "$GITHUB_REF_NAME" != "lichterkette-fw-v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match PROJECT_VER $version (expected lichterkette-fw-v$version)"; exit 1
+          fi
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            flex bison gperf ccache dfu-util libusb-1.0-0 libffi-dev libssl-dev \
+            autoconf automake libtool pkg-config libglib2.0-dev libdbus-1-dev \
+            libavahi-client-dev libgirepository1.0-dev libcairo2-dev libreadline-dev \
+            python3-dev python3-venv python3-pip nodejs
+
+      - name: Restore ESP-IDF
+        id: cache-idf
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.IDF_PATH }}
+            ${{ env.IDF_TOOLS_PATH }}
+          key: idf-${{ env.IDF_VERSION }}-esp32h2-ubuntu-24.04
+
+      - name: Install ESP-IDF
+        if: steps.cache-idf.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch "$IDF_VERSION" --recursive --shallow-submodules \
+            https://github.com/espressif/esp-idf.git "$IDF_PATH"
+          "$IDF_PATH/install.sh" esp32h2
+          rm -rf "$IDF_TOOLS_PATH/dist"
+
+      - name: Save ESP-IDF
+        if: steps.cache-idf.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.IDF_PATH }}
+            ${{ env.IDF_TOOLS_PATH }}
+          key: ${{ steps.cache-idf.outputs.cache-primary-key }}
+
+      - name: Restore esp-matter
+        id: cache-matter
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.ESP_MATTER_PATH }}
+          key: esp-matter-${{ env.ESP_MATTER_SHA }}-idf-${{ env.IDF_VERSION }}-ubuntu-24.04
+
+      - name: Install esp-matter
+        if: steps.cache-matter.outputs.cache-hit != 'true'
+        run: |
+          git init "$ESP_MATTER_PATH"
+          cd "$ESP_MATTER_PATH"
+          git remote add origin https://github.com/espressif/esp-matter.git
+          git fetch --depth 1 origin "$ESP_MATTER_SHA"
+          git checkout FETCH_HEAD
+          git submodule update --init --depth 1
+          (cd connectedhomeip/connectedhomeip && ./scripts/checkout_submodules.py --platform esp32 linux --shallow)
+          . "$IDF_PATH/export.sh"
+          ./install.sh --no-host-tool
+          rm -rf ~/.cache/pip
+
+      - name: Save esp-matter
+        if: steps.cache-matter.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.ESP_MATTER_PATH }}
+          key: ${{ steps.cache-matter.outputs.cache-primary-key }}
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ env.IDF_VERSION }}-${{ env.ESP_MATTER_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-${{ env.IDF_VERSION }}-${{ env.ESP_MATTER_SHA }}-
+
+      - name: Build
+        working-directory: lichterkette/firmware
+        run: |
+          . "$IDF_PATH/export.sh"
+          . "$ESP_MATTER_PATH/export.sh"
+          # esp-matter's install.sh puts these into the IDF Python env; needed when only that cache missed.
+          python -m pip install -q -r "$ESP_MATTER_PATH/requirements.txt"
+          # gn from esp-matter's Pigweed environment first (as in the local setup).
+          export PATH="$ESP_MATTER_PATH/connectedhomeip/connectedhomeip/.environment/cipd/packages/pigweed:$PATH"
+          ccache --zero-stats
+          idf.py --ccache build
+          idf.py merge-bin
+          ccache --show-stats
+
+      - name: Save compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ env.IDF_VERSION }}-${{ env.ESP_MATTER_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Check OTA image header
+        working-directory: lichterkette/firmware/build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NUMBER: ${{ steps.version.outputs.number }}
+        run: |
+          python3 -I "$ESP_MATTER_PATH/connectedhomeip/connectedhomeip/src/app/ota_image_tool.py" show lichterkette-ota.bin | tee ota-header.txt
+          grep -qE "Version: $NUMBER \(" ota-header.txt || { echo "::error::OTA header version number differs from PROJECT_VER_NUMBER $NUMBER"; exit 1; }
+          grep -qE "Version String: $VERSION\$" ota-header.txt || { echo "::error::OTA header version string differs from PROJECT_VER $VERSION"; exit 1; }
+          grep -qE "Vendor Id: .*0xfff1" ota-header.txt && grep -qE "Product Id: .*0x8001" ota-header.txt \
+            || { echo "::error::unexpected VID/PID in OTA header"; exit 1; }
+
+      - name: Collect images
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          b=lichterkette/firmware/build
+          mkdir -p dist
+          cp "$b/lichterkette-ota.bin" "dist/lichterkette-$VERSION.ota"
+          cp "$b/merged-binary.bin" "dist/lichterkette-$VERSION-full.bin"
+          cp "$b/ota-header.txt" dist/
+          (cd dist && sha256sum lichterkette-* > SHA256SUMS)
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lichterkette-firmware-${{ steps.version.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/lichterkette-fw-v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.build.outputs.version }}
+      NUMBER: ${{ needs.build.outputs.number }}
+    steps:
+      - name: Check tag and version number
+        run: |
+          test "$TAG" = "lichterkette-fw-v$VERSION" \
+            || { echo "::error::tag $TAG does not match PROJECT_VER $VERSION (expected lichterkette-fw-v$VERSION)"; exit 1; }
+          # Matter only installs an update whose number is higher than the running one.
+          highest=$(gh release list --limit 200 --json name,tagName \
+            --jq '.[] | select(.tagName | startswith("lichterkette-fw-v")) | .name' \
+            | sed -nE 's/.*\(software version ([0-9]+)\)$/\1/p' | sort -n | tail -1)
+          echo "Highest released software version: ${highest:-none}"
+          if [ -n "$highest" ] && [ "$NUMBER" -le "$highest" ]; then
+            echo "::error::PROJECT_VER_NUMBER $NUMBER is not higher than the released $highest"; exit 1
+          fi
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: lichterkette-firmware-${{ env.VERSION }}
+          path: dist
+
+      - name: Create release
+        run: |
+          cat > notes.md <<EOF
+          Lichterkette firmware $VERSION, Matter software version $NUMBER (VID 0xFFF1, PID 0x8001).
+
+          - \`lichterkette-$VERSION.ota\`: Matter OTA image for the Home Assistant Matter Server.
+          - \`lichterkette-$VERSION-full.bin\`: complete flash image (bootloader, partition table, app) for USB:
+            \`python -m esptool --chip esp32h2 write-flash 0x0 lichterkette-$VERSION-full.bin\`
+            (for the first flash; it also erases NVS, i.e. the device has to be commissioned again).
+
+          OTA header:
+          \`\`\`
+          $(cat dist/ota-header.txt)
+          \`\`\`
+          EOF
+          gh release create "$TAG" \
+            --title "Lichterkette firmware $VERSION (software version $NUMBER)" \
+            --notes-file notes.md \
+            dist/lichterkette-$VERSION.ota dist/lichterkette-$VERSION-full.bin dist/SHA256SUMS
