@@ -1447,7 +1447,7 @@
 				)
 			)
 		)
-		(property "Value" "BOOT / Taster"
+		(property "Value" "BOOT / button"
 			(at 0 2.5 0)
 			(layer "F.Fab")
 			(uuid "9a1cca6d-51ae-45ff-b8c1-dfd7ea7f3e05")
@@ -3201,7 +3201,7 @@
 				)
 			)
 		)
-		(property "Value" "Akku 1S (1=+)"
+		(property "Value" "Battery 1S (1=+)"
 			(at 0 5.8 270)
 			(layer "F.Fab")
 			(uuid "15130a6e-1d4b-4a78-888d-1b7b5996877b")
@@ -3754,7 +3754,7 @@
 				)
 			)
 		)
-		(property "Value" "grün"
+		(property "Value" "green"
 			(at 0 1.43 90)
 			(layer "F.Fab")
 			(uuid "0ff2e26c-7890-452a-bfd6-bd4aaf89f19e")
@@ -4692,7 +4692,7 @@
 				)
 			)
 		)
-		(property "Value" "rot"
+		(property "Value" "red"
 			(at 0 1.43 90)
 			(layer "F.Fab")
 			(uuid "09e35446-2005-40e9-bc3c-6aabce48dffe")
@@ -11228,7 +11228,7 @@
 				)
 			)
 		)
-		(property "Value" "Lichterkette 4,5V (1=+)"
+		(property "Value" "Fairy light 4.5V (1=+)"
 			(at 0 5.8 90)
 			(layer "F.Fab")
 			(uuid "bf7723d2-77c6-49e4-a50c-1bd72931b953")
@@ -18300,7 +18300,7 @@
 	(zone
 		(layer "B.Cu")
 		(uuid "79106cce-6d83-4df4-8d9f-2df5167d2298")
-		(name "Boost-Rueckstrom")
+		(name "Boost return path")
 		(hatch edge 0.5)
 		(connect_pads
 			(clearance 0)

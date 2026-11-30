@@ -1,11 +1,11 @@
 /*
- * Matter-Vorschaltgeraet fuer 4,5-V-Lichterketten
- * ESP32-H2, Matter over Thread als ICD (Sleepy End Device), Geraetetyp "Dimmable Light"
- * mit Power Source Cluster (Akkuspannung, Ladezustand).
+ * Matter battery driver for 4.5 V LED fairy lights
+ * ESP32-H2, Matter over Thread as ICD (sleepy end device), device type "Dimmable Light"
+ * with Power Source cluster (battery voltage, charge level).
  *
- * Basis: esp-matter examples/icd_app + examples/light
+ * Based on esp-matter examples/icd_app + examples/light
  *
- * OTA: Matter-OTA-Requestor (Provider z. B. Home Assistant Matter Server), Rollback siehe ota.cpp.
+ * OTA: Matter OTA requestor (provider e.g. Home Assistant Matter Server), rollback see ota.cpp.
  */
 #include <esp_err.h>
 #include <esp_log.h>
@@ -38,10 +38,10 @@ static void app_event_cb(const ChipDeviceEvent *event, intptr_t)
     ota_validation_on_event(event);
     switch (event->Type) {
     case chip::DeviceLayer::DeviceEventType::kCommissioningComplete:
-        ESP_LOGI(TAG, "Kopplung abgeschlossen");
+        ESP_LOGI(TAG, "Commissioning complete");
         break;
     case chip::DeviceLayer::DeviceEventType::kFailSafeTimerExpired:
-        ESP_LOGW(TAG, "Kopplung fehlgeschlagen (Fail-Safe abgelaufen)");
+        ESP_LOGW(TAG, "Commissioning failed (fail-safe expired)");
         break;
     case chip::DeviceLayer::DeviceEventType::kFabricRemoved:
         if (chip::Server::GetInstance().GetFabricTable().FabricCount() == 0) {
@@ -50,7 +50,7 @@ static void app_event_cb(const ChipDeviceEvent *event, intptr_t)
                 CHIP_ERROR err = cwm.OpenBasicCommissioningWindow(chip::System::Clock::Seconds16(k_timeout_seconds),
                                                                   chip::CommissioningWindowAdvertisement::kDnssdOnly);
                 if (err != CHIP_NO_ERROR) {
-                    ESP_LOGE(TAG, "Kopplungsfenster: %" CHIP_ERROR_FORMAT, err.Format());
+                    ESP_LOGE(TAG, "Commissioning window: %" CHIP_ERROR_FORMAT, err.Format());
                 }
             }
         }
@@ -89,7 +89,7 @@ static esp_err_t app_attribute_update_cb(attribute::callback_type_t type, uint16
     }
     if (cluster_id == OnOff::Id && attribute_id == OnOff::Attributes::OnOff::Id) {
         if (val->val.b && light_driver_is_inhibited()) {
-            ESP_LOGW(TAG, "Akku zu leer - Einschalten abgelehnt");
+            ESP_LOGW(TAG, "Battery too low - refusing to switch on");
             return ESP_FAIL;
         }
         return light_driver_set_power(val->val.b);
@@ -124,30 +124,30 @@ extern "C" void app_main()
 
     node::config_t node_config;
     node_t *node = node::create(&node_config, app_attribute_update_cb, app_identification_cb);
-    ABORT_APP_ON_FAILURE(node != nullptr, ESP_LOGE(TAG, "Matter-Node konnte nicht angelegt werden"));
+    ABORT_APP_ON_FAILURE(node != nullptr, ESP_LOGE(TAG, "Failed to create Matter node"));
 
     dimmable_light::config_t light_config;
     light_config.on_off.on_off = false;
-    light_config.on_off_lighting.start_up_on_off = nullable<uint8_t>(); /* null = letzten Zustand wiederherstellen */
+    light_config.on_off_lighting.start_up_on_off = nullable<uint8_t>(); /* null = restore previous state */
     light_config.level_control.current_level = nullable<uint8_t>(254);
     light_config.level_control.on_level = nullable<uint8_t>();
     light_config.level_control_lighting.start_up_current_level = nullable<uint8_t>();
 
     endpoint_t *ep = dimmable_light::create(node, &light_config, ENDPOINT_FLAG_NONE, nullptr);
-    ABORT_APP_ON_FAILURE(ep != nullptr, ESP_LOGE(TAG, "Licht-Endpunkt konnte nicht angelegt werden"));
+    ABORT_APP_ON_FAILURE(ep != nullptr, ESP_LOGE(TAG, "Failed to create light endpoint"));
     s_light_endpoint = endpoint::get_id(ep);
 
-    /* Ein-/Ausblenden bei On/Off-Befehlen: Matter koppelt OnOff an LevelControl und faehrt
-     * CurrentLevel ueber OnOffTransitionTime (1/10 s) hoch bzw. runter. Ohne das Attribut
-     * springt das SDK auf Minimum und zurueck und wuerde das Einblenden im Treiber abschneiden.
-     * Controller koennen den Wert aendern. */
+    /* Fade on On/Off commands: Matter couples OnOff to LevelControl and ramps CurrentLevel
+     * up or down over OnOffTransitionTime (1/10 s). Without this attribute the SDK jumps to
+     * the minimum level and back, which would cut the driver's fade-in short.
+     * Controllers can change the value. */
     cluster::level_control::attribute::create_on_off_transition_time(cluster::get(ep, LevelControl::Id),
                                                                      CONFIG_LK_FADE_ON_MS / 100);
 
-    /* Akku als Power Source am Licht-Endpunkt */
-    ABORT_APP_ON_FAILURE(battery_add_cluster(ep) == ESP_OK, ESP_LOGE(TAG, "Power Source fehlgeschlagen"));
+    /* Battery as Power Source on the light endpoint */
+    ABORT_APP_ON_FAILURE(battery_add_cluster(ep) == ESP_OK, ESP_LOGE(TAG, "Failed to add Power Source cluster"));
 
-    /* Dimmen erzeugt viele Schreibzugriffe: verzoegert in NVS speichern */
+    /* Dimming causes many writes: persist to NVS deferred */
     attribute::set_deferred_persistence(
         attribute::get(s_light_endpoint, LevelControl::Id, LevelControl::Attributes::CurrentLevel::Id));
 
@@ -160,11 +160,11 @@ extern "C" void app_main()
     set_openthread_platform_config(&ot_config);
 #endif
 
-    /* Nach einem OTA-Update: Probelauf starten, bevor Events eintreffen */
+    /* After an OTA update: start the trial run before any events arrive */
     ota_validation_start();
 
     err = esp_matter::start(app_event_cb);
-    ABORT_APP_ON_FAILURE(err == ESP_OK, ESP_LOGE(TAG, "Matter-Start fehlgeschlagen: %d", err));
+    ABORT_APP_ON_FAILURE(err == ESP_OK, ESP_LOGE(TAG, "Matter start failed: %d", err));
 
     {
         lock::ScopedChipStackLock lock(portMAX_DELAY);
@@ -173,5 +173,5 @@ extern "C" void app_main()
     battery_start(s_light_endpoint);
     button_init(s_light_endpoint);
 
-    ESP_LOGI(TAG, "Lichterkette bereit (Endpunkt %u)", s_light_endpoint);
+    ESP_LOGI(TAG, "Fairy light ready (endpoint %u)", s_light_endpoint);
 }

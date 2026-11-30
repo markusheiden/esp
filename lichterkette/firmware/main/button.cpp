@@ -1,8 +1,8 @@
 /*
- * Taster an GPIO9 (BOOT):
- *   kurz druecken  -> Kette an/aus (ueber das Matter-Datenmodell, damit Apple Home den Zustand sieht)
- *   10 s halten    -> Werksreset (Matter-Kopplung loeschen)
- * Der Taster weckt den Chip aus Light Sleep (enable_power_save).
+ * Button on GPIO9 (BOOT):
+ *   short press  -> chain on/off (via the Matter data model, so Apple Home sees the state)
+ *   hold 10 s    -> factory reset (clears the Matter commissioning)
+ * The button wakes the chip from light sleep (enable_power_save).
  */
 #include <esp_log.h>
 #include <esp_matter.h>
@@ -26,12 +26,12 @@ static void toggle_work(intptr_t)
         return;
     }
     if (!val.val.b && light_driver_is_inhibited()) {
-        ESP_LOGW(TAG, "Akku zu leer - Einschalten verweigert");
+        ESP_LOGW(TAG, "Battery too low - refusing to switch on");
         return;
     }
     esp_matter_attr_val_t nv = esp_matter_bool(!val.val.b);
     attribute::update(s_endpoint, OnOff::Id, OnOff::Attributes::OnOff::Id, &nv);
-    /* kurz in den Active Mode, damit der Zustand zuegig an die Controller geht */
+    /* briefly enter active mode so the state reaches the controllers quickly */
     chip::app::ICDNotifier::GetInstance().NotifyNetworkActivityNotification();
 }
 
@@ -42,7 +42,7 @@ static void click_cb(void *, void *)
 
 static void reset_cb(void *, void *)
 {
-    ESP_LOGW(TAG, "Werksreset ...");
+    ESP_LOGW(TAG, "Factory reset ...");
     esp_matter::factory_reset();
 }
 
@@ -56,7 +56,7 @@ esp_err_t button_init(uint16_t endpoint_id)
     gpio_cfg.active_level = 0;
     gpio_cfg.enable_power_save = true;
     if (iot_button_new_gpio_device(&btn_cfg, &gpio_cfg, &handle) != ESP_OK) {
-        ESP_LOGE(TAG, "Taster konnte nicht angelegt werden");
+        ESP_LOGE(TAG, "Failed to create button");
         return ESP_FAIL;
     }
     iot_button_register_cb(handle, BUTTON_SINGLE_CLICK, nullptr, click_cb, nullptr);

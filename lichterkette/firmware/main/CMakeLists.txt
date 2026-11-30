@@ -1,4 +1,4 @@
-# Keine REQUIRES-Angabe: die Hauptkomponente sieht damit automatisch alle Komponenten (esp_matter, button, esp_adc, ...)
+# No REQUIRES: the main component then sees all components automatically (esp_matter, button, esp_adc, ...)
 idf_component_register(SRC_DIRS          "."
                        PRIV_INCLUDE_DIRS  "." "${ESP_MATTER_PATH}/examples/common/utils")
 

@@ -1,83 +1,85 @@
-# Lichterkette-FW: Matter over Thread für das Akku-Vorschaltgerät (ESP32-H2)
+# Lichterkette firmware: Matter over Thread for the battery driver (ESP32-H2)
 
-Gerätetyp **Dimmable Light** mit **Power Source**-Cluster (Akku, wiederaufladbar). Das Gerät läuft als Matter-ICD (Sleepy End Device).
+Device type **Dimmable Light** with a **Power Source** cluster (battery, rechargeable). The device runs as a Matter ICD (sleepy end device).
 
-> Gebaut mit esp-matter `main` @ `d6e9332` (27.11.2026) und ESP-IDF **v6.0.2** (30.11.2026, ohne Fehler). Auf echter Hardware ist die Firmware noch **nicht getestet**.
+> Built with esp-matter `main` @ `d6e9332` (2026-11-27) and ESP-IDF **v6.0.2** (2026-11-30, without errors). The firmware has **not been tested** on real hardware yet.
 
-## Pinbelegung (über `idf.py menuconfig` → *Lichterkette* änderbar)
-| GPIO | Funktion |
+## Pin assignment (changeable via `idf.py menuconfig` → *Fairy light driver*)
+| GPIO | Function |
 |---|---|
-| 10 | LED_PWM → Gate Q2 (AO3400), 2 kHz, 12 Bit, quadratische Helligkeitskurve |
+| 10 | LED_PWM → gate Q2 (AO3400), 2 kHz, 12 bit, quadratic brightness curve |
 | 11 | BOOST_EN → TPS61023 EN |
 | 1 | VBAT_SENSE (Vbat/2, ADC1) |
-| 4 | VBUS_SENSE (Vbus/2, ADC1) → Ladeanzeige |
-| 9 | Taster: kurz = an/aus, 10 s halten = Werksreset |
+| 4 | VBUS_SENSE (Vbus/2, ADC1) → charging indication |
+| 9 | Button: short = on/off, hold 10 s = factory reset |
 
-## Verhalten
-- **Ein:** BOOST_EN=1 → 3 ms warten → PWM blendet per Hardware-Fade ein (Taster: 500 ms). **Aus:** PWM blendet auf 0 aus → danach BOOST_EN=0.
-- **Matter On/Off:** Die Firmware setzt `OnOffTransitionTime` auf 0,5 s. Dann fährt das SDK die Helligkeit selbst hoch und runter; Controller (z. B. Home Assistant) können den Wert ändern. Helligkeitsänderungen werden über 200 ms überblendet, auch die vielen kleinen Schritte eines Matter-Übergangs.
-- **Identify** (z. B. „Identifizieren“ in Home Assistant oder Apple Home): Die Kette blinkt im 0,5-s-Takt, bis die Identify-Zeit abläuft. TriggerEffect: Blink (1×), Breathe (15× weich), Okay (2× kurz), Channel Change (8 s hell), Finish/Stop. Danach stellt sie den vorherigen Zustand wieder her. Bei leerem Akku wird Identify ignoriert.
-- Solange die Kette leuchtet, ist Light Sleep gesperrt (PM-Lock). Ist sie aus, schläft der Chip zwischen den Thread-Polls (1 s).
-- Die Akkumessung läuft alle 60 s und meldet BatVoltage, BatPercentRemaining, BatChargeLevel und BatChargeState.
-- **Unter 3,55 V** (ohne USB) begrenzt die Firmware die Helligkeit auf 40 % (über 3 s übergeblendet) und meldet „Warnung“. Das entlastet den Akku. Die Begrenzung endet ab 3,7 V oder mit USB (Hysterese, weil die Spannung mit weniger Last wieder steigt). Das Matter-Level bleibt dabei unverändert, nur die Kette ist dunkler.
-- **Unter 3,3 V** (ohne USB) blendet die Firmware die Kette über 30 s aus, statt hart abzuschalten, und meldet „kritisch“. Einschalten wird dann abgelehnt. Ab 3,5 V oder mit USB ist sie wieder freigegeben. Die Schutzschaltung trennt erst bei 2,50 V.
-- Alle Schwellen und Zeiten stehen in `idf.py menuconfig` → *Lichterkette*.
-- Nach einem Neustart stellt die Firmware den letzten Zustand und die letzte Helligkeit wieder her (StartUpOnOff/StartUpCurrentLevel = null).
+## Behaviour
+- **On:** BOOST_EN=1 → wait 3 ms → PWM fades in via hardware fade (button: 500 ms). **Off:** PWM fades out to 0 → then BOOST_EN=0.
+- **Matter On/Off:** The firmware sets `OnOffTransitionTime` to 0.5 s. The SDK then ramps the brightness up and down itself; controllers (e.g. Home Assistant) can change the value. Brightness changes are cross-faded over 200 ms, including the many small steps of a Matter transition.
+- **Identify** (e.g. "Identify" in Home Assistant or Apple Home): the chain blinks at a 0.5 s rate until the identify time runs out. TriggerEffect: Blink (1×), Breathe (15× smooth), Okay (2× short), Channel Change (8 s bright), Finish/Stop. Afterwards it restores the previous state. With an empty battery, Identify is ignored.
+- While the chain is lit, light sleep is blocked (PM lock). When it is off, the chip sleeps between the Thread polls (1 s).
+- The battery measurement runs every 60 s and reports BatVoltage, BatPercentRemaining, BatChargeLevel and BatChargeState.
+- **Below 3.55 V** (without USB) the firmware caps the brightness at 40 % (faded over 3 s) and reports "warning". This relieves the battery. The cap ends at 3.7 V or with USB (hysteresis, because the voltage recovers with less load). The Matter level stays unchanged; only the chain is dimmer.
+- **Below 3.3 V** (without USB) the firmware fades the chain out over 30 s instead of switching off hard, and reports "critical". Switching on is then refused. From 3.5 V or with USB it is allowed again. The protection circuit only disconnects at 2.50 V.
+- **Remaining runtime** (`BatTimeRemaining`, shown by Home Assistant): estimated as state of charge × capacity divided by the average battery current. The board does not measure current, so the firmware uses a model: standby 300 µA; with the chain lit, 15 mA base current plus chain current × PWM share × 4.5 V / (Vbat × 90 %). With USB the value is empty. It is recomputed every 60 s and 2 s after each brightness change, rounded to minutes (< 2 h), 10 minutes (< 2 days) or hours. Example with the default values (2000 mAh, full): chain fully on about 7 h, standby about 9 months. Under load the state of charge reads somewhat low, so the remaining runtime is then on the cautious side.
+- **For accurate values, measure once** and enter in menuconfig: chain current at full brightness on 4.5 V (`LK_CHAIN_CURRENT_MA`, default 200 mA), battery capacity (`LK_BATTERY_CAPACITY_MAH`), standby current (`LK_STANDBY_UA`, see "Checking power consumption").
+- All thresholds and times are in `idf.py menuconfig` → *Fairy light driver*.
+- After a restart the firmware restores the last state and the last brightness (StartUpOnOff/StartUpCurrentLevel = null).
 
-## Einrichten (einmalig)
-Lokal unter `~/esp` (neben einem eventuell vorhandenen ESP-IDF 5.5.x):
+## Setup (one-time)
+Locally under `~/esp` (next to a possibly existing ESP-IDF 5.5.x):
 ```bash
 cd ~/esp
 git clone --depth 1 --branch v6.0.2 --recursive --shallow-submodules https://github.com/espressif/esp-idf.git esp-idf-v6.0.2
 cd esp-idf-v6.0.2 && ./install.sh esp32h2 && cd ..
 
 git clone https://github.com/espressif/esp-matter.git && cd esp-matter
-git checkout d6e9332            # oder neuer; dann die geforderte IDF-Version in der README prüfen
+git checkout d6e9332            # or newer; then check the required IDF version in the README
 git submodule update --init --depth 1
 cd connectedhomeip/connectedhomeip && ./scripts/checkout_submodules.py --platform esp32 linux --shallow && cd ../..
 ./install.sh
 ```
-Auf Apple Silicon braucht `install.sh` Rosetta (`softwareupdate --install-rosetta`), weil `zap-cli` nur als x86-Binary vorliegt. Damit baut es die Host-Tools chip-tool und chip-cert nach `connectedhomeip/connectedhomeip/out/host`. Ohne Rosetta `./install.sh --no-host-tool` verwenden; für die Firmware selbst braucht man die Host-Tools nicht.
+On Apple Silicon, `install.sh` needs Rosetta (`softwareupdate --install-rosetta`), because `zap-cli` is only available as an x86 binary. With it, it builds the host tools chip-tool and chip-cert into `connectedhomeip/connectedhomeip/out/host`. Without Rosetta use `./install.sh --no-host-tool`; the firmware itself does not need the host tools.
 
-## Bauen & Flashen
+## Build & flash
 ```bash
 . ~/esp/esp-idf-v6.0.2/export.sh && . ~/esp/esp-matter/export.sh
-# gn aus esp-matter vor ein evtl. per Homebrew installiertes gn stellen (Homebrew-gn ist x86_64, ohne Rosetta scheitert sonst die CMake-Konfiguration)
+# put gn from esp-matter before a gn possibly installed via Homebrew (Homebrew gn is x86_64; without Rosetta the CMake configuration fails otherwise)
 export PATH="$ESP_MATTER_PATH/connectedhomeip/connectedhomeip/.environment/cipd/packages/pigweed:$PATH"
 cd firmware
-idf.py set-target esp32h2      # nur beim ersten Mal
+idf.py set-target esp32h2      # first time only
 idf.py build
-idf.py -p /dev/cu.usbmodem* flash monitor     # USB-C direkt (USB-Serial-JTAG des H2)
+idf.py -p /dev/cu.usbmodem* flash monitor     # USB-C directly (USB-Serial-JTAG of the H2)
 ```
-Falls der Chip nicht in den Download-Modus geht: BOOT gedrückt halten, RESET kurz drücken, BOOT loslassen.
+If the chip does not enter download mode: hold BOOT, press RESET briefly, release BOOT.
 
-Die App ist ca. 1,69 MB groß, das sind 86 % der OTA-Partition (1,875 MB) bei Log-Level INFO.
+The app is about 1.69 MB, which is 86 % of the OTA partition (1.875 MB) at log level INFO.
 
-Nach dem Wechsel auf Rollback (30.11.2026) einmal komplett per USB flashen (`idf.py flash`), weil der neue Bootloader nötig ist. Ein OTA-Update tauscht nur die App.
+After the switch to rollback (2026-11-30), flash once completely via USB (`idf.py flash`), because the new bootloader is required. An OTA update only replaces the app.
 
-## OTA-Updates
-- Matter-OTA-Requestor ist an. Provider ist der **Home Assistant Matter Server** (Apple Home verteilt kein OTA für unzertifizierte Geräte).
-- Jeder Build erzeugt zusätzlich `build/lichterkette-ota.bin`: die App mit Matter-OTA-Header (VID 0xFFF1, PID 0x8001, Versionsnummer, Versionstext, SHA-256). Prüfen mit `python3 $ESP_MATTER_PATH/connectedhomeip/connectedhomeip/src/app/ota_image_tool.py show build/lichterkette-ota.bin`.
-- **Version:** Matter vergleicht nur die Zahl `PROJECT_VER_NUMBER`. Sie muss bei jedem Release steigen. Sie steht mit dem Versionstext in `CMakeLists.txt` und wird im Release-Commit hochgezählt (CMake übernimmt die Änderung beim nächsten `idf.py build` automatisch).
-- **Rollback:** Eine neue Firmware startet „auf Probe“. `main/ota.cpp` bestätigt sie, sobald das Gerät wieder im Thread-Netz ist (ungekoppelt: sobald der Matter-Server läuft). Gelingt das nicht binnen 600 s oder stürzt sie vorher ab, startet wieder die vorherige Firmware.
-- Ein Update dauert einige Minuten, weil das Gerät als ICD nur zeitweise empfängt (geschätzt, nicht gemessen).
-- **Auf Hardware noch nicht getestet.** Test: v1 flashen und koppeln, v2 (`PROJECT_VER_NUMBER` 2) per OTA einspielen → im Log „Neue Firmware bestätigt“. Rollback: v3 einspielen und direkt danach den Border Router vom Netz nehmen → nach 600 s startet v2 wieder.
+## OTA updates
+- The Matter OTA requestor is enabled. The provider is the **Home Assistant Matter Server** (Apple Home does not distribute OTA for uncertified devices).
+- Every build additionally produces `build/lichterkette-ota.bin`: the app with a Matter OTA header (VID 0xFFF1, PID 0x8001, version number, version string, SHA-256). Check it with `python3 $ESP_MATTER_PATH/connectedhomeip/connectedhomeip/src/app/ota_image_tool.py show build/lichterkette-ota.bin`.
+- **Version:** Matter only compares the number `PROJECT_VER_NUMBER`. It must increase with every release. It is in `CMakeLists.txt` together with the version string and is bumped in the release commit (CMake picks up the change automatically on the next `idf.py build`).
+- **Rollback:** a new firmware boots "on trial". `main/ota.cpp` confirms it as soon as the device is back on the Thread network (not commissioned: as soon as the Matter server is running). If that does not succeed within 600 s, or it crashes before that, the previous firmware starts again.
+- An update takes a few minutes, because the device as an ICD only receives intermittently (estimated, not measured).
+- **Not yet tested on hardware.** Test: flash and commission v1, install v2 (`PROJECT_VER_NUMBER` 2) via OTA → log shows "New firmware confirmed". Rollback: install v3 and right afterwards take the border router off the network → after 600 s v2 starts again.
 
-## Koppeln mit Apple Home
-- Du brauchst einen Thread Border Router, zum Beispiel einen HomePod mini oder ein Apple TV 4K (2. Gen. oder neuer).
-- Die Firmware nutzt die Test-Zugangsdaten von esp-matter. Den Kopplungscode zeigt das Log beim Start (`SetupQRCode` / Manual Pairing Code). Der Standardcode ist **3497-011-2332**.
-- Apple Home warnt vor einem „nicht zertifizierten Zubehör“: *Trotzdem hinzufügen*.
-- Für mehrere Geräte brauchst du eigene Discriminator/Passcodes. Die erzeugst du mit `esp-matter-mfg-tool`, sonst stören sich die Geräte beim Koppeln.
+## Commissioning with Apple Home
+- You need a Thread border router, for example a HomePod mini or an Apple TV 4K (2nd gen. or newer).
+- The firmware uses the esp-matter test credentials. The log shows the pairing code at startup (`SetupQRCode` / Manual Pairing Code). The default code is **3497-011-2332**.
+- Apple Home warns about an "uncertified accessory": *Add Anyway*.
+- For several devices you need individual discriminators/passcodes. Generate them with `esp-matter-mfg-tool`, otherwise the devices interfere with each other during commissioning.
 
-## Strom sparen prüfen
-1. Nach dem Koppeln `CONFIG_LOG_DEFAULT_LEVEL_WARN=y` setzen (menuconfig → Log). Debug-Ausgaben verhindern sonst zum Teil den Light Sleep.
-2. Den Strom bei ausgeschalteter Kette am Akku messen. Mit 1 s Poll-Intervall sollte er im Mittel deutlich unter 1 mA liegen. Ein höherer Wert spricht meist für Logs oder ein offenes USB-Kabel.
-3. Kommt es nicht auf Reaktionszeit an, kannst du `CONFIG_ICD_SLOW_POLL_INTERVAL_MS` erhöhen (2000 oder 3000). Das spart Strom, dafür reagiert die Kette entsprechend langsamer.
+## Checking power consumption
+1. After commissioning, set `CONFIG_LOG_DEFAULT_LEVEL_WARN=y` (menuconfig → Log). Debug output otherwise partly prevents light sleep.
+2. Measure the current at the battery with the chain switched off. With a 1 s poll interval, the average should be well below 1 mA. A higher value usually indicates logs or a connected USB cable.
+3. If response time does not matter, you can increase `CONFIG_ICD_SLOW_POLL_INTERVAL_MS` (2000 or 3000). That saves power, but the chain reacts correspondingly slower.
 
-## Dateien
-- `main/app_main.cpp`: Matter-Node, Dimmable-Light-Endpunkt, Attribut- und Identify-Callbacks
-- `main/light_driver.cpp`: Boost und PWM mit Einschaltreihenfolge, Hardware-Fades, PM-Lock, Helligkeitsbegrenzung, Identify-Effekte
-- `main/battery.cpp`: ADC, Power Source Cluster, Helligkeitsbegrenzung und Tiefentladeschutz
-- `main/ota.cpp`: Bestätigung bzw. Rollback nach einem OTA-Update
-- `main/button.cpp`: Taster (an/aus, Werksreset)
-- `sdkconfig.defaults`: H2, Thread-MTD, Light Sleep, ICD-Parameter, VID/PID, OTA-Image, Rollback
+## Files
+- `main/app_main.cpp`: Matter node, Dimmable Light endpoint, attribute and identify callbacks
+- `main/light_driver.cpp`: boost and PWM with switch-on sequence, hardware fades, PM lock, brightness cap, identify effects
+- `main/battery.cpp`: ADC, Power Source cluster, remaining runtime, brightness cap and deep-discharge protection
+- `main/ota.cpp`: confirmation or rollback after an OTA update
+- `main/button.cpp`: button (on/off, factory reset)
+- `sdkconfig.defaults`: H2, Thread MTD, light sleep, ICD parameters, VID/PID, OTA image, rollback

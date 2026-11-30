@@ -45,7 +45,7 @@ members = collections.defaultdict(list)
 for p in P:
     for pin, net in p["pins"].items():
         if net is None and (p["ref"], pin) not in pinpts:
-            continue  # rein mechanisches Pad (z. B. Haltelaschen MP) ohne Symbol-Pin
+            continue  # purely mechanical pad (e.g. mounting tabs MP) without a symbol pin
         pt = pinpts[(p["ref"], pin)]
         got = rootname.get(find(pt))
         if net is None:
@@ -68,7 +68,7 @@ for fp in b.footprints:
     for pad in fp.pads:
         if not pad.number: continue
         w = want[ref]["pins"][pad.number]
-        g = pad.net.name.removeprefix("/") if pad.net else None  # Platine nutzt die Schaltplan-Namen "/NETZ"
+        g = pad.net.name.removeprefix("/") if pad.net else None  # board uses the schematic names "/NET"
         if (w or None) != (g or None):
             print("PCB MISMATCH", ref, pad.number, w, g); perr += 1
 print("pcb: footprints", len(b.footprints), "errors", perr)

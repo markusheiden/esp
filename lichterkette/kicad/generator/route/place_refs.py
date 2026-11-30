@@ -1,17 +1,17 @@
-"""Referenzen (R1, C4, ...) auf dem Bestueckungsdruck lesbar und eindeutig platzieren.
+"""Place references (R1, C4, ...) on the silkscreen so that they are readable and unambiguous.
 
-Regeln:
-- Text 1,0 mm hoch, Strich 0,15 mm (JLCPCB-Minimum), nur 0 oder 90 Grad (lesbar von unten bzw. rechts).
-- Nicht auf Pads (0,2 mm Abstand), nicht ueber Vias, nicht auf Bestueckungsdruck-Linien und anderen Texten (0,15 mm),
-  nicht unter dem eigenen Bauteilkoerper (F.Fab-Umriss, nach dem Bestuecken verdeckt).
-- Nie im Courtyard eines anderen Bauteils: so steht jede Referenz nur neben ihrem eigenen Bauteil.
-- Hoechstens MAX_GAP vom eigenen Courtyard entfernt und direkt daneben: ueber/unter dem Bauteil nur, wenn
-  sich die Schrift waagerecht mit dem Bauteil ueberdeckt, links/rechts nur bei senkrechter Ueberdeckung.
-- Eindeutig: jedes andere Bauteil ist mindestens AMBIG weiter von der Schrift entfernt als das eigene.
-- Referenzen untereinander mindestens LABEL_CLR Abstand, damit sie nicht zusammenlaufen.
-- Bauteile mit den wenigsten moeglichen Positionen zuerst; jeweils die naechste Position.
-Werte (100k, 10u, ...) stehen nur auf F.Fab, nicht auf dem Bestueckungsdruck.
-Mit dem Python aus KiCad ausfuehren: place_refs.py <platine.kicad_pcb>  (vor stitch_vias.py)
+Rules:
+- Text 1.0 mm high, stroke 0.15 mm (JLCPCB minimum), only 0 or 90 degrees (readable from the bottom or the right).
+- Not on pads (0.2 mm clearance), not over vias, not on silkscreen lines and other texts (0.15 mm),
+  not under the part's own body (F.Fab outline, covered after assembly).
+- Never in the courtyard of another part: each reference stands only next to its own part.
+- At most MAX_GAP from its own courtyard and directly next to it: above/below the part only if
+  the text overlaps the part horizontally, left/right only with vertical overlap.
+- Unambiguous: every other part is at least AMBIG farther from the text than its own part.
+- References keep at least LABEL_CLR from each other so they do not run together.
+- Parts with the fewest possible positions first; each takes the nearest position.
+Values (100k, 10u, ...) are only on F.Fab, not on the silkscreen.
+Run with KiCad's Python: place_refs.py <board.kicad_pcb>  (before stitch_vias.py)
 """
 import sys
 
@@ -22,14 +22,14 @@ TEXT = 1.0       # mm
 STROKE = 0.15    # mm
 PAD_CLR = 0.2    # mm
 SILK_CLR = 0.15  # mm
-MAX_GAP = 1.5    # mm vom eigenen Courtyard
-STEP = 0.1       # mm Suchraster
-AMBIG = 0.2      # mm: Mindestvorsprung des eigenen Bauteils vor jedem anderen
-LABEL_CLR = 0.5  # mm zwischen zwei Referenzen
+MAX_GAP = 1.5    # mm from its own courtyard
+STEP = 0.1       # mm search grid
+AMBIG = 0.2      # mm: minimum lead of the own part over any other
+LABEL_CLR = 0.5  # mm between two references
 
 path = sys.argv[1]
 b = pcbnew.LoadBoard(path)
-_e = b.GetBoardEdgesBoundingBox()  # Platinenumriss aus Edge.Cuts
+_e = b.GetBoardEdgesBoundingBox()  # board outline from Edge.Cuts
 X0, Y0, X1, Y1 = ToMM(_e.GetLeft()), ToMM(_e.GetTop()), ToMM(_e.GetRight()), ToMM(_e.GetBottom())
 
 
@@ -40,12 +40,12 @@ def inflate(bb, d):
 
 
 def tbb(t):
-    """Tatsaechlicher Umriss der Schrift (GetBoundingBox() enthaelt reichlich Leerraum)."""
+    """Actual outline of the text (GetBoundingBox() contains plenty of blank space)."""
     return t.GetEffectiveTextShape().BBox()
 
 
 def gap(a, c):
-    """Abstand zweier Rechtecke in mm (0 bei Ueberlappung)."""
+    """Distance between two rectangles in mm (0 if they overlap)."""
     dx = max(0, max(a.GetLeft() - c.GetRight(), c.GetLeft() - a.GetRight()))
     dy = max(0, max(a.GetTop() - c.GetBottom(), c.GetTop() - a.GetBottom()))
     return ToMM(int((dx * dx + dy * dy) ** 0.5))
@@ -53,23 +53,23 @@ def gap(a, c):
 
 fps = {fp.GetReference(): fp for fp in b.GetFootprints()}
 
-# JLCPCB: Bestueckungsdruck-Linien mindestens 0,15 mm (KiCad-Bibliothek nutzt 0,12 mm); zuerst, damit die
-# Hindernisse unten die endgueltige Breite haben
+# JLCPCB: silkscreen lines at least 0.15 mm (the KiCad library uses 0.12 mm); first, so that the
+# obstacles below have the final width
 widened = 0
 for fp in fps.values():
     for g in fp.GraphicalItems():
         if g.GetLayer() == pcbnew.F_SilkS and not isinstance(g, pcbnew.PCB_TEXT) and g.GetWidth() < FromMM(STROKE):
             g.SetWidth(FromMM(STROKE))
             widened += 1
-        # Zusatztexte der Footprints (z. B. "Antenna Area" am Modul) nicht drucken
+        # do not print extra footprint texts (e.g. "Antenna Area" on the module)
         if isinstance(g, pcbnew.PCB_TEXT) and g.GetLayer() == pcbnew.F_SilkS:
-            g.SetLayer(pcbnew.F_Fab)  # SetVisible greift bei Footprint-Texten nicht
-# Werte nie auf den Bestueckungsdruck
+            g.SetLayer(pcbnew.F_Fab)  # SetVisible has no effect on footprint texts
+# never put values on the silkscreen
 for fp in fps.values():
     if fp.Value().GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS):
         fp.Value().SetLayer(pcbnew.F_Fab)
 
-obst = []  # (owner oder None, Rechteck)
+obst = []  # (owner or None, rectangle)
 for ref, fp in fps.items():
     fp.BuildCourtyardCaches()
     for p in fp.Pads():
@@ -80,8 +80,8 @@ for ref, fp in fps.items():
 for d in b.GetDrawings():
     if d.GetLayer() == pcbnew.F_SilkS:
         obst.append((None, inflate(d.GetBoundingBox(), SILK_CLR)))
-# Nicht ueber Vias drucken: das Bohrloch unterbricht die Schrift (gilt fuer Routing- und gesperrte GND-Vias;
-# die Stitching-Vias setzt stitch_vias.py erst danach und haelt dabei Abstand zur Schrift)
+# Do not print over vias: the drill hole interrupts the text (applies to routing and locked GND vias;
+# stitch_vias.py places the stitching vias only afterwards and keeps clear of the text)
 for v in b.GetTracks():
     if v.GetClass() == "PCB_VIA":
         obst.append((None, inflate(v.GetBoundingBox(), SILK_CLR)))
@@ -120,10 +120,10 @@ def valid(ref, bb, placed):
 
 
 def associated(ref, bb):
-    """Schrift steht direkt neben dem eigenen Bauteil und ist ihm eindeutig naeher als jedem anderen."""
+    """The text stands directly next to its own part and is clearly closer to it than to any other."""
     c = court[ref]
-    ox = min(bb.GetRight(), c.GetRight()) - max(bb.GetLeft(), c.GetLeft())   # waagerechte Ueberdeckung
-    oy = min(bb.GetBottom(), c.GetBottom()) - max(bb.GetTop(), c.GetTop())   # senkrechte Ueberdeckung
+    ox = min(bb.GetRight(), c.GetRight()) - max(bb.GetLeft(), c.GetLeft())   # horizontal overlap
+    oy = min(bb.GetBottom(), c.GetBottom()) - max(bb.GetTop(), c.GetTop())   # vertical overlap
     need_x = min(bb.GetWidth(), c.GetWidth()) * 0.5
     need_y = min(bb.GetHeight(), c.GetHeight()) * 0.5
     if not (ox >= need_x or oy >= need_y):
@@ -133,7 +133,7 @@ def associated(ref, bb):
 
 
 def candidates(ref):
-    """Alle Positionen (Abstand, Winkel, x, y) im Umkreis, ohne Beruecksichtigung anderer Referenzen."""
+    """All positions (distance, angle, x, y) in the vicinity, ignoring other references."""
     t = fps[ref].Reference()
     c = court[ref]
     out = []
@@ -149,7 +149,7 @@ def candidates(ref):
                 bb = tbb(t)
                 g = gap(bb, c)
                 if g <= MAX_GAP and valid(ref, bb, []) and associated(ref, bb):
-                    out.append((g + (0.3 if ang else 0.0), ang, x, y))  # 0 Grad leicht bevorzugt
+                    out.append((g + (0.3 if ang else 0.0), ang, x, y))  # 0 degrees slightly preferred
                 y += step
             x += step
     out.sort()
@@ -166,7 +166,7 @@ for fp in fps.values():
 
 cands = {ref: candidates(ref) for ref in fps}
 placed, done, failed = [], [], []
-for ref in sorted(fps, key=lambda r: (len(cands[r]), r)):  # wenigste Moeglichkeiten zuerst
+for ref in sorted(fps, key=lambda r: (len(cands[r]), r)):  # fewest options first
     t = fps[ref].Reference()
     for g, ang, x, y in cands[ref]:
         t.SetTextAngleDegrees(ang)
@@ -178,9 +178,9 @@ for ref in sorted(fps, key=lambda r: (len(cands[r]), r)):  # wenigste Moeglichke
             break
     else:
         failed.append(ref)
-        t.SetVisible(False)  # kein Platz; F.Fab zeigt die Referenz weiterhin
+        t.SetVisible(False)  # no room; F.Fab still shows the reference
 
 print('silk lines widened', widened)
 print('placed', len(done), 'max gap mm', max((g for _, g in done), default=0))
-print('hidden (kein Platz)', failed)
+print('hidden (no room)', failed)
 b.Save(path)

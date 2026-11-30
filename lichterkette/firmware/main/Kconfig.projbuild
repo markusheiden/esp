@@ -1,7 +1,7 @@
-menu "Lichterkette"
+menu "Fairy light driver"
 
     config LK_GPIO_LED_PWM
-        int "GPIO LED_PWM (Gate Q2)"
+        int "GPIO LED_PWM (gate of Q2)"
         default 10
     config LK_GPIO_BOOST_EN
         int "GPIO BOOST_EN (TPS61023 EN)"
@@ -13,81 +13,103 @@ menu "Lichterkette"
         int "GPIO VBUS_SENSE (Vbus/2, ADC)"
         default 4
     config LK_GPIO_BUTTON
-        int "GPIO Taster (BOOT)"
+        int "GPIO button (BOOT)"
         default 9
 
     config LK_PWM_FREQ_HZ
-        int "PWM-Frequenz (Hz)"
+        int "PWM frequency (Hz)"
         default 2000
     config LK_BOOST_SETTLE_MS
-        int "Wartezeit nach BOOST_EN (ms)"
+        int "Delay after BOOST_EN (ms)"
         default 3
 
     config LK_FADE_ON_MS
-        int "Einblenden beim Einschalten (ms)"
+        int "Fade-in when switching on (ms)"
         default 500
         help
-            Gilt fuer den Taster. Fuer Matter-On/Off-Befehle setzt die Firmware daraus den
-            Startwert von OnOffTransitionTime (1/10 s); dann blendet das SDK ueber die
-            Helligkeit ein und aus, Controller koennen den Wert aendern.
+            Used for the button. For Matter On/Off commands the firmware derives the
+            initial OnOffTransitionTime (1/10 s) from it; the SDK then fades via the
+            brightness level, and controllers can change the value.
     config LK_FADE_OFF_MS
-        int "Ausblenden beim Ausschalten (ms)"
+        int "Fade-out when switching off (ms)"
         default 500
     config LK_FADE_LEVEL_MS
-        int "Ueberblenden bei Helligkeitsaenderung (ms)"
+        int "Cross-fade on brightness changes (ms)"
         default 200
         help
-            Matter-Uebergaenge (TransitionTime) kommen als viele kleine Level-Schritte;
-            jeder Schritt wird so weich ueberblendet.
+            Matter transitions (TransitionTime) arrive as many small level steps;
+            each step is smoothed over this time.
 
     config LK_VBAT_CUTOFF_MV
-        int "Kette abschalten unter (mV)"
+        int "Switch the chain off below (mV)"
         default 3300
     config LK_VBAT_RESUME_MV
-        int "Kette wieder erlauben ab (mV)"
+        int "Allow the chain again above (mV)"
         default 3500
     config LK_VBAT_WARN_MV
-        int "Akku-Warnung und Helligkeitsbegrenzung unter (mV)"
+        int "Battery warning and brightness cap below (mV)"
         default 3550
     config LK_VBAT_WARN_RELEASE_MV
-        int "Helligkeitsbegrenzung aufheben ab (mV)"
+        int "Release the brightness cap above (mV)"
         default 3700
         help
-            Hysterese: Unter Last sackt der Akku ab; die Begrenzung entlastet ihn,
-            die Spannung steigt wieder. Ohne Abstand zur Warnschwelle wuerde die
-            Begrenzung bei jeder Messung an- und ausgehen.
+            Hysteresis: the battery voltage sags under load; the cap reduces the load
+            and the voltage recovers. Without a gap to the warning threshold the cap
+            would toggle on every measurement.
     config LK_LOWBAT_MAX_PCT
-        int "Maximale Helligkeit bei schwachem Akku (%)"
+        int "Maximum brightness with a weak battery (%)"
         range 5 100
         default 40
     config LK_LOWBAT_CAP_FADE_MS
-        int "Ueberblenden auf die Begrenzung (ms)"
+        int "Fade to the brightness cap (ms)"
         default 3000
     config LK_LOWBAT_OFF_FADE_MS
-        int "Langsames Ausblenden bei leerem Akku (ms)"
+        int "Slow fade-out with an empty battery (ms)"
         default 30000
         help
-            Bei Unterschreiten der Abschaltschwelle blendet die Kette ueber diese
-            Zeit aus statt hart abzuschalten. Die Schutzschaltung trennt erst bei
-            2,50 V, es bleibt also reichlich Reserve.
+            When the cut-off threshold is reached, the chain fades out over this time
+            instead of switching off hard. The protection IC only disconnects at
+            2.50 V, so there is plenty of margin.
     config LK_BATTERY_INTERVAL_S
-        int "Akku-Messintervall (s)"
+        int "Battery measurement interval (s)"
         default 60
     config LK_BATTERY_CAPACITY_MAH
-        int "Akkukapazitaet (mAh, nur Info)"
+        int "Battery capacity (mAh)"
         default 2000
+        help
+            Reported as BatCapacity and used for the remaining runtime.
+
+    comment "Remaining runtime (estimate, the board does not measure current)"
+    config LK_CHAIN_CURRENT_MA
+        int "Chain current at full brightness on 4.5 V (mA)"
+        default 200
+        help
+            Measure once with a multimeter (chain on 3 AA cells or 4.5 V) and enter
+            it here. When dimmed, the PWM duty share is applied.
+    config LK_BOOST_EFFICIENCY_PCT
+        int "Boost converter efficiency (%)"
+        range 50 100
+        default 90
+    config LK_MCU_ON_UA
+        int "Base current while the chain is lit (uA, no light sleep)"
+        default 15000
+    config LK_STANDBY_UA
+        int "Average standby current (uA, chain off)"
+        default 300
+        help
+            Enter the value measured at the battery (see README, power saving check).
 
     config LK_OTA_VALIDATE_TIMEOUT_S
-        int "OTA: neue Firmware muss sich binnen (s) bewaehren"
+        int "OTA: new firmware must prove itself within (s)"
         default 600
         help
-            Nach einem OTA-Update startet die neue Firmware im Zustand "pending verify".
-            Sie gilt als gut, sobald das Geraet wieder im Thread-Netz haengt (bzw. sofort,
-            wenn es noch nicht gekoppelt ist). Klappt das nicht in dieser Zeit, kehrt das
-            Geraet zur vorherigen Firmware zurueck.
+            After an OTA update the new firmware boots in the "pending verify" state.
+            It is considered good once the device is back on the Thread network (or
+            immediately if it is not commissioned yet). If that does not happen within
+            this time, the device rolls back to the previous firmware.
 
     config LK_IDENTIFY_ON_MS
-        int "Identify: Blinktakt (ms)"
+        int "Identify: blink period (ms)"
         default 500
 
 endmenu

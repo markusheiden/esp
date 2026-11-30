@@ -1,15 +1,15 @@
 /*
- * OTA-Rollback.
+ * OTA rollback.
  *
- * Matter-OTA (Requestor, Image-Download per BDX) erledigt das SDK. Es bestaetigt eine neue
- * Firmware aber nie; mit CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE startet sie im Zustand
- * "pending verify". Diese Datei entscheidet, wann sie gut ist:
- *   - Geraet gekoppelt (mind. ein Fabric): sobald es wieder im Thread-Netz haengt
- *     (nur dann ist es fuer Steuerung und weitere OTA-Updates erreichbar),
- *   - Geraet ungekoppelt: sobald der Matter-Server laeuft.
- * Passiert das nicht binnen CONFIG_LK_OTA_VALIDATE_TIMEOUT_S, wird die neue Firmware
- * verworfen und die vorherige gestartet. Stuerzt die neue Firmware vorher ab, faellt der
- * Bootloader beim naechsten Start ebenfalls zurueck.
+ * The SDK handles Matter OTA (requestor, image download via BDX), but it never confirms a
+ * new firmware; with CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE it boots in the "pending verify"
+ * state. This file decides when it is good:
+ *   - device commissioned (at least one fabric): as soon as it is back on the Thread network
+ *     (only then can it be controlled and receive further OTA updates),
+ *   - device not commissioned: as soon as the Matter server is running.
+ * If that does not happen within CONFIG_LK_OTA_VALIDATE_TIMEOUT_S, the new firmware is
+ * discarded and the previous one is started. If the new firmware crashes before that, the
+ * bootloader also falls back on the next boot.
  */
 #include <esp_log.h>
 #include <esp_ota_ops.h>
@@ -33,16 +33,16 @@ static void confirm(const char *why)
     if (err == ESP_OK) {
         s_pending = false;
         esp_timer_stop(s_timer);
-        ESP_LOGW(TAG, "Neue Firmware bestaetigt (%s)", why);
+        ESP_LOGW(TAG, "New firmware confirmed (%s)", why);
     } else {
-        ESP_LOGE(TAG, "Bestaetigen fehlgeschlagen: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "Confirming failed: %s", esp_err_to_name(err));
     }
 }
 
 static void timeout_cb(void *)
 {
     if (s_pending) {
-        ESP_LOGE(TAG, "Neue Firmware nicht bestaetigt - zurueck zur vorherigen");
+        ESP_LOGE(TAG, "New firmware not confirmed - rolling back to the previous one");
         esp_ota_mark_app_invalid_rollback_and_reboot();
     }
 }
@@ -60,7 +60,7 @@ void ota_validation_start()
     a.name = "ota_validate";
     ESP_ERROR_CHECK(esp_timer_create(&a, &s_timer));
     ESP_ERROR_CHECK(esp_timer_start_once(s_timer, (uint64_t)CONFIG_LK_OTA_VALIDATE_TIMEOUT_S * 1000000ULL));
-    ESP_LOGW(TAG, "Neue Firmware %s laeuft auf Probe (%d s)", esp_app_get_description()->version,
+    ESP_LOGW(TAG, "New firmware %s on trial (%d s)", esp_app_get_description()->version,
              CONFIG_LK_OTA_VALIDATE_TIMEOUT_S);
 }
 
@@ -73,12 +73,12 @@ void ota_validation_on_event(const chip::DeviceLayer::ChipDeviceEvent *event)
     switch (event->Type) {
     case DeviceEventType::kServerReady:
         if (chip::Server::GetInstance().GetFabricTable().FabricCount() == 0) {
-            confirm("ungekoppelt, Server bereit");
+            confirm("not commissioned, server ready");
         }
         break;
     case DeviceEventType::kThreadConnectivityChange:
         if (event->ThreadConnectivityChange.Result == kConnectivity_Established) {
-            confirm("Thread verbunden");
+            confirm("Thread connected");
         }
         break;
     default:

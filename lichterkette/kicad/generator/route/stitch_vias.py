@@ -3,28 +3,28 @@ from pcbnew import VECTOR2I, FromMM, ToMM
 import sys
 b = pcbnew.LoadBoard(sys.argv[1])
 gnd = b.FindNet('/GND')
-_e = b.GetBoardEdgesBoundingBox()  # Platinenumriss aus Edge.Cuts
+_e = b.GetBoardEdgesBoundingBox()  # board outline from Edge.Cuts
 X0, Y0, W, H = ToMM(_e.GetLeft()), ToMM(_e.GetTop()), ToMM(_e.GetWidth()), ToMM(_e.GetHeight())
 VIA_D, VIA_DRILL, CLR, EDGE = 0.6, 0.3, 0.3, 1.0
-# Hindernisse: alle Kupferobjekte, die nicht GND sind, auf beiden Lagen
+# obstacles: all copper objects that are not GND, on both layers
 obst = []
 for fp in b.GetFootprints():
     for p in fp.Pads():
         if p.GetNetname() != '/GND':
             obst.append(p.GetEffectiveShape(pcbnew.F_Cu if p.IsOnLayer(pcbnew.F_Cu) else pcbnew.B_Cu))
         else:
-            obst.append(p.GetEffectiveShape(pcbnew.F_Cu if p.IsOnLayer(pcbnew.F_Cu) else pcbnew.B_Cu))  # kein Via in GND-Pads
+            obst.append(p.GetEffectiveShape(pcbnew.F_Cu if p.IsOnLayer(pcbnew.F_Cu) else pcbnew.B_Cu))  # no via in GND pads
 for t in b.GetTracks():
     obst.append(t.GetEffectiveShape(t.GetLayer() if t.GetClass() == 'PCB_TRACK' else pcbnew.F_Cu))
-# Sperrflaechen (Antenne): Polygone
+# keepouts (antenna): polygons
 keep = [z for z in b.Zones() if z.GetIsRuleArea()]
-# Courtyards: keine Vias unter Bauteilen (Bestueckung)
+# courtyards: no vias under parts (assembly)
 for fp in b.GetFootprints():
     fp.BuildCourtyardCaches()
-# U1 ausgenommen: GND-Vias unter dem Modul empfiehlt Espressif
+# U1 excepted: Espressif recommends GND vias under the module
 cy = [fp.GetCourtyard(pcbnew.F_CrtYd) for fp in b.GetFootprints() if fp.GetReference() != 'U1']
-# Kein Via unter Bestueckungsdruck (Referenzen, Texte, Bauteilumrisse): das Loch unterbricht den Druck.
-# Deshalb nach place_refs.py ausfuehren.
+# No via under silkscreen (references, texts, part outlines): the hole would interrupt the print.
+# Therefore run after place_refs.py.
 SILK_GAP = 0.15
 silk_boxes, silk_lines = [], []
 for fp in b.GetFootprints():
@@ -57,7 +57,7 @@ while y <= Y0 + H - EDGE:
     while x <= X0 + W - EDGE:
         pt = VECTOR2I(FromMM(x), FromMM(y))
         c = pcbnew.SHAPE_CIRCLE(pt, FromMM(VIA_D / 2))
-        # Via samt Radius und Abstand ausserhalb der Sperrflaechen (Antenne)
+        # via including radius and clearance outside the keepouts (antenna)
         ok = not any(z.Outline().Collide(pt, FromMM(VIA_D / 2 + CLR)) for z in keep)
         ok = ok and not any(poly.Contains(pt) for poly in cy if poly.OutlineCount())
         ok = ok and not any(s.Collide(c, FromMM(CLR)) for s in obst)
@@ -71,10 +71,10 @@ while y <= Y0 + H - EDGE:
 pcbnew.ZONE_FILLER(b).Fill(b.Zones())
 print('stitching vias', added)
 
-# GND-Inseln: Flaechenstuecke ohne Via/THT-Pad haengen nur ueber SMD-Pads oder gar nicht am Rest (die breiten
-# Versorgungsbahnen schneiden sie ab). Geprueft wird mit 0,5 mm Mindestbreite, damit auch Stuecke erfasst werden,
-# die nur ueber einen schmalen Steg verbunden sind. Jedes solche Stueck bekommt ein Via an einer Stelle, die auf
-# beiden Lagen ganz in der GND-Flaeche liegt (damit automatisch Abstand zu allem Fremden), nicht unter Druck.
+# GND islands: fill fragments without a via/THT pad connect to the rest only via SMD pads or not at all (the wide
+# supply tracks cut them off). Checked with 0.5 mm minimum width, so that fragments connected only via a narrow
+# neck are caught as well. Each such fragment gets a via at a spot that lies fully inside the GND fill on
+# both layers (thus automatically clear of everything foreign), not under silkscreen.
 NECK = 0.5
 gzones = [z for z in b.Zones() if not z.GetIsRuleArea() and z.GetNetname() == '/GND']
 LAYERS = (pcbnew.F_Cu, pcbnew.B_Cu)
@@ -103,7 +103,7 @@ def anchors():
 
 
 def inside(chain, pt, r):
-    """Kreis um pt mit Radius r liegt ganz im Flaechenstueck."""
+    """The circle around pt with radius r lies fully inside the fill fragment."""
     rr = FromMM(r)
     return all(chain.PointInside(VECTOR2I(pt.x + int(rr * cx), pt.y + int(rr * cy_)))
                for cx, cy_ in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (.7, .7), (-.7, .7), (.7, -.7), (-.7, -.7)))
@@ -144,7 +144,7 @@ for _ in range(6):
             hole_obst.append(pcbnew.SHAPE_CIRCLE(pt, FromMM(VIA_DRILL / 2)))
             break
         else:
-            print('GND-Insel ohne Platz fuer ein Via bei (%.1f, %.1f) mm' % (ToMM(c0.x), ToMM(c0.y)))
+            print('GND island without room for a via at (%.1f, %.1f) mm' % (ToMM(c0.x), ToMM(c0.y)))
 fill(0.2)
 b.Save(sys.argv[1])
 print('island vias', island_vias)

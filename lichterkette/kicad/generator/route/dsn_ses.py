@@ -1,16 +1,16 @@
-"""Specctra-Export/-Import fuer Freerouting und Nacharbeit nach dem Routen.
+"""Specctra export/import for Freerouting and post-processing after routing.
 
-Mit dem Python aus KiCad ausfuehren, z. B.
+Run with KiCad's Python, e.g.
   PY=/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3
-  $PY dsn_ses.py prepare lichterkette.kicad_pcb          # gesperrte thermische und GND-Vias, Pin-EP-Bahn
-  $PY place_refs.py lichterkette.kicad_pcb               # Referenzen (meiden Pads, Vias, Druck)
-  $PY dsn_ses.py export lichterkette.kicad_pcb lichterkette.dsn   # + Sperren: Rand, Vias unter Druck
+  $PY dsn_ses.py prepare lichterkette.kicad_pcb          # locked thermal and GND vias, pin-to-EP track
+  $PY place_refs.py lichterkette.kicad_pcb               # references (avoid pads, vias, silkscreen)
+  $PY dsn_ses.py export lichterkette.kicad_pcb lichterkette.dsn   # + keepouts: edge, vias under silkscreen
   java -Djava.awt.headless=true -jar freerouting-2.6.0.jar --gui.enabled=false -de lichterkette.dsn \
        -do lichterkette.ses -mp 200 -mt 1 --router.neck_width_um=200
-  (neck_width_um=200: Freerouting verjuengt sonst bis 0,15 mm, unter der DRC-Mindestbreite)
+  (neck_width_um=200: otherwise Freerouting necks down to 0.15 mm, below the DRC minimum width)
   $PY dsn_ses.py import lichterkette.kicad_pcb lichterkette.ses netlist.net
   (netlist.net: kicad-cli sch export netlist -o netlist.net lichterkette.kicad_sch)
-  $PY stitch_vias.py lichterkette.kicad_pcb              # Stitching-Vias ausserhalb des Drucks
+  $PY stitch_vias.py lichterkette.kicad_pcb              # stitching vias outside the silkscreen
 """
 import re
 import sys
@@ -18,11 +18,11 @@ import sys
 import pcbnew
 
 
-EDGE_CLEARANCE = 0.5  # wie "Kupfer zum Rand" in den Projektregeln; Freerouting kennt die Regel nicht
+EDGE_CLEARANCE = 0.5  # like "copper to edge" in the project rules; Freerouting does not know this rule
 
 
 def edge_keepouts(b):
-    """Sperrstreifen fuer Leiterbahnen/Vias entlang des Platinenrands (nur fuer den DSN-Export)."""
+    """Keepout strips for tracks/vias along the board edge (only for the DSN export)."""
     e = b.GetBoardEdgesBoundingBox()
     x0, y0, x1, y1 = e.GetLeft(), e.GetTop(), e.GetRight(), e.GetBottom()
     d = pcbnew.FromMM(EDGE_CLEARANCE)
@@ -43,39 +43,39 @@ def edge_keepouts(b):
 
 
 def thermal_vias(b):
-    """Thermische Vias im Exposed Pad des Lade-ICs MCP73833 (U2, Pad 11): Waerme in die GND-Flaeche unten.
-    Vor dem Routen setzen (gesperrt), damit Freerouting auf B.Cu nicht unter dem Pad durchlaeuft."""
+    """Thermal vias in the exposed pad of the charger IC MCP73833 (U2, pad 11): heat into the bottom GND fill.
+    Place before routing (locked), so that Freerouting does not route under the pad on B.Cu."""
     ep = [p for p in b.FindFootprintByReference("U2").Pads() if p.GetNumber() == "11"][0]
     c = ep.GetPosition()
-    for t in list(b.GetTracks()):  # bei erneutem Export nicht doppelt setzen
+    for t in list(b.GetTracks()):  # do not place twice on a repeated export
         if t.GetClass() == "PCB_VIA" and ep.GetBoundingBox().Contains(t.GetPosition()):
             b.Remove(t)
-    for dx in (-0.45, 0.45):  # Pad 1,58 x 2,35 mm
+    for dx in (-0.45, 0.45):  # pad 1.58 x 2.35 mm
         for dy in (-0.8, 0.0, 0.8):
             v = pcbnew.PCB_VIA(b)
             v.SetPosition(pcbnew.VECTOR2I(c.x + pcbnew.FromMM(dx), c.y + pcbnew.FromMM(dy)))
-            v.SetWidth(pcbnew.FromMM(0.6))  # Restring 0,15 mm
+            v.SetWidth(pcbnew.FromMM(0.6))  # annular ring 0.15 mm
             v.SetDrill(pcbnew.FromMM(0.3))
             v.SetNet(ep.GetNet())
             v.SetLocked(True)
             b.Add(v)
 
 
-# GND-Vias direkt an Masseanschluessen (Boost-Schleife, LDO, Akku-Rueckstrom): (Bauteil, Pad, dx, dy in mm). Verbinden Pin/Pad auf kurzem Weg mit der GND-Flaeche auf B.Cu.
-# U5: GND-Pin des LDO in der Ecke oben links haengt sonst nur ueber einen schmalen Steg an der Flaeche
-# Q1 Pins 6/7 (S2 = Pack-Minus): Akku-Rueckstrom bis ca. 1 A, zwei Vias direkt hinter den Pins
-# R10 (und R9 daneben): GND-Pads liegen in einer Tasche zwischen VBAT und der Boost-Zelle, sonst eine Insel
+# GND vias directly at ground pins (boost loop, LDO, battery return current): (part, pad, dx, dy in mm). Connect pin/pad to the GND fill on B.Cu by a short path.
+# U5: the LDO's GND pin in the top-left corner otherwise hangs on the fill only via a narrow neck
+# Q1 pins 6/7 (S2 = pack minus): battery return current up to about 1 A, two vias right behind the pins
+# R10 (and R9 next to it): GND pads sit in a pocket between VBAT and the boost cell, otherwise an island
 GND_VIAS = [("U4", "4", 0.8, 0.6), ("C4", "2", 0.0, 1.15), ("C5", "2", 1.0, 0.0), ("C12", "2", 1.0, 0.0),
             ("U5", "2", -1.0, 0.0), ("Q1", "6", 1.33, 0.15), ("Q1", "7", 1.34, -0.16), ("R10", "2", 0.0, 1.0)]
 
 
 def gnd_vias(b):
-    for ref, num, dx, dy in GND_VIAS:  # Versatz des Vias vom Padmittelpunkt in mm
+    for ref, num, dx, dy in GND_VIAS:  # via offset from the pad centre in mm
         fp = b.FindFootprintByReference(ref)
         pad = [p for p in fp.Pads() if p.GetNumber() == num][0]
         p0 = pad.GetPosition()
         pos = pcbnew.VECTOR2I(p0.x + pcbnew.FromMM(dx), p0.y + pcbnew.FromMM(dy))
-        for t in list(b.GetTracks()):  # bei erneutem Export nicht doppelt setzen
+        for t in list(b.GetTracks()):  # do not place twice on a repeated export
             if t.GetClass() == "PCB_VIA" and (t.GetPosition() - pos).EuclideanNorm() < pcbnew.FromMM(0.05):
                 b.Remove(t)
         v = pcbnew.PCB_VIA(b)
@@ -88,13 +88,13 @@ def gnd_vias(b):
 
 
 def silk_via_keepouts(b):
-    """Keine Vias unter Bestueckungsdruck-Linien und Platinentexten (das Loch unterbricht den Druck).
-    Nur im Speicher fuer den DSN-Export; Leiterbahnen duerfen dort weiter laufen."""
-    d = pcbnew.FromMM(0.3 + 0.15)  # Via-Radius + Abstand
+    """No vias under silkscreen lines and board texts (the hole would interrupt the print).
+    Only in memory for the DSN export; tracks may still run there."""
+    d = pcbnew.FromMM(0.3 + 0.15)  # via radius + clearance
     items = [g for fp in b.GetFootprints() for g in fp.GraphicalItems()
              if g.GetLayer() == pcbnew.F_SilkS and not isinstance(g, pcbnew.PCB_TEXT)]
     items += [g for g in b.GetDrawings() if g.GetLayer() == pcbnew.F_SilkS]
-    # Referenzen stehen schon (place_refs.py laeuft vor dem Export)
+    # references are already placed (place_refs.py runs before the export)
     items += [fp.Reference() for fp in b.GetFootprints()
               if fp.Reference().IsVisible() and fp.Reference().GetLayer() == pcbnew.F_SilkS]
     for g in items:
@@ -118,8 +118,8 @@ def silk_via_keepouts(b):
         b.Add(z)
 
 
-# Pin direkt mit dem Thermal-Pad desselben Netzes verbinden (Bauteil, Pin, Thermal-Pad, Breite in mm):
-# U2 VSS (Pin 5) haengt sonst nur ueber einen schmalen Flaechensteg an GND
+# Connect a pin directly to the thermal pad of the same net (part, pin, thermal pad, width in mm):
+# U2 VSS (pin 5) otherwise connects to GND only via a narrow fill neck
 PAD_TIES = [("U2", "5", "11", 0.25)]
 
 
@@ -130,14 +130,14 @@ def pad_ties(b):
         a, e = pads[num], pads[ep]
         assert a.GetNetCode() == e.GetNetCode()
         p0, bb = a.GetPosition(), e.GetBoundingBox()
-        # waagerecht bzw. senkrecht vom Pin bis 0,3 mm in das Thermal-Pad hinein
+        # horizontally or vertically from the pin to 0.3 mm into the thermal pad
         if bb.GetTop() <= p0.y <= bb.GetBottom():
             x = bb.GetLeft() + pcbnew.FromMM(0.3) if p0.x < bb.GetLeft() else bb.GetRight() - pcbnew.FromMM(0.3)
             end = pcbnew.VECTOR2I(x, p0.y)
         else:
             y = bb.GetTop() + pcbnew.FromMM(0.3) if p0.y < bb.GetTop() else bb.GetBottom() - pcbnew.FromMM(0.3)
             end = pcbnew.VECTOR2I(p0.x, y)
-        for t in list(b.GetTracks()):  # bei erneutem Lauf nicht doppelt setzen
+        for t in list(b.GetTracks()):  # do not place twice on a repeated run
             if t.GetClass() == "PCB_TRACK" and t.GetStart() == p0 and t.GetEnd() == end:
                 b.Remove(t)
         t = pcbnew.PCB_TRACK(b)
@@ -150,8 +150,8 @@ def pad_ties(b):
         b.Add(t)
 
 
-# Feste GND-Bahnen (gesperrt, 0,4 mm): (Bauteil, Pad) -> (Bauteil, Pad) oder -> Versatz (dx, dy) zum GND-Via
-# R9/R10: GND-Pads liegen in einer kleinen Tasche zwischen VBAT und Boost-Zelle; die Flaeche allein ist dort zu schmal
+# Fixed GND tracks (locked, 0.4 mm): (part, pad) -> (part, pad) or -> offset (dx, dy) to the GND via
+# R9/R10: GND pads sit in a small pocket between VBAT and the boost cell; the fill alone is too narrow there
 GND_TIES = [(("R9", "2"), ("R10", "2")), (("R10", "2"), (0.0, 1.0))]
 
 
@@ -175,7 +175,7 @@ def gnd_ties(b):
 
 
 def prepare(pcb):
-    """Gesperrte thermische und GND-Vias sowie Pin-Thermal-Pad-Verbindungen setzen; danach place_refs.py, dann export."""
+    """Place locked thermal and GND vias and pin-to-thermal-pad tracks; then place_refs.py, then export."""
     b = pcbnew.LoadBoard(pcb)
     thermal_vias(b)
     gnd_vias(b)
@@ -186,18 +186,18 @@ def prepare(pcb):
 
 def export(pcb, dsn):
     b = pcbnew.LoadBoard(pcb)
-    edge_keepouts(b)  # nur im Speicher, die Platinendatei bleibt unveraendert
-    silk_via_keepouts(b)  # ebenfalls nur im Speicher
+    edge_keepouts(b)  # in memory only, the board file stays unchanged
+    silk_via_keepouts(b)  # also in memory only
     assert pcbnew.ExportSpecctraDSN(b, dsn)
 
 
 class Fit:
-    """Prueft, ob eine Bahn mit einer bestimmten Breite noch Abstand zu allem Fremden haelt (Pads, Bahnen, Vias
-    anderer Netze, Platinenrand, Sperrflaechen fuer Leiterbahnen)."""
+    """Checks whether a track of a given width still keeps clearance to everything foreign (pads, tracks, vias
+    of other nets, board edge, track keepouts)."""
 
     def __init__(self, b, clearance):
         self.c = pcbnew.FromMM(clearance)
-        self.copper = []  # (Netz, Lage, Form) aller Pads
+        self.copper = []  # (net, layer, shape) of all pads
         for fp in b.GetFootprints():
             for p in fp.Pads():
                 for L in (pcbnew.F_Cu, pcbnew.B_Cu):
@@ -229,8 +229,8 @@ class Fit:
 
 
 def widen_necks(b, width, clearance, netclass=None):
-    """Bahnen schmaler als width auf width verbreitern, wo danach noch clearance zu allen fremden Netzen bleibt
-    (optional nur fuer Netze der Netzklasse netclass)."""
+    """Widen tracks narrower than width to width where clearance to all other nets remains afterwards
+    (optionally only for nets of the net class netclass)."""
     w = pcbnew.FromMM(width)
     fit = Fit(b, clearance)
     widened = kept = 0
@@ -250,10 +250,10 @@ def widen_necks(b, width, clearance, netclass=None):
 
 
 def widen_power(b, widths=(0.6, 0.5, 0.4, 0.3), piece=0.4, clearance=0.2):
-    """Verjuengte Versorgungsbahnen (Netzklasse Power) abschnittsweise so breit wie moeglich machen: lange Bahnen
-    in kurze Stuecke teilen, jedes Stueck einzeln verbreitern und gleich breite Nachbarstuecke wieder vereinen.
-    So bleibt eine Bahn nur dort schmal, wo wirklich ein Hindernis ist (z. B. ein Pad am Ende), statt auf
-    ganzer Laenge."""
+    """Make necked-down supply tracks (net class Power) as wide as possible section by section: split long tracks
+    into short pieces, widen each piece individually and merge neighbouring pieces of equal width again.
+    This way a track stays narrow only where there really is an obstacle (e.g. a pad at the end), instead of
+    along its whole length."""
     fit = Fit(b, clearance)
     full = pcbnew.FromMM(widths[0])
     groups = []
@@ -282,7 +282,7 @@ def widen_power(b, widths=(0.6, 0.5, 0.4, 0.3), piece=0.4, clearance=0.2):
                 if fit.ok(u):
                     break
                 u.SetWidth(old)
-    # gleich breite, aufeinanderfolgende Stuecke wieder zu einer Bahn zusammenfassen
+    # merge consecutive pieces of equal width back into one track
     pieces = 0
     for segs in groups:
         run = segs[0]
@@ -299,26 +299,26 @@ def widen_power(b, widths=(0.6, 0.5, 0.4, 0.3), piece=0.4, clearance=0.2):
 def import_(pcb, ses, netlist):
     b = pcbnew.LoadBoard(pcb)
     assert pcbnew.ImportSpecctraSES(b, ses)
-    # Freerouting verjuengt Leiterbahnen zwischen engen Pads (z. B. CC2 am USB-C auf 0,125 mm).
-    # Auf die Signalbreite (0,25 mm) bringen, aber nur, wo danach noch 0,2 mm Abstand zu allen anderen
-    # Netzen bleiben (sonst bleibt die Verjuengung, mindestens 0,2 mm laut Projektregeln).
-    # Versorgungsnetze (Netzklasse Power, 0,6 mm) moeglichst breit: Freerouting verjuengt sie in engen Kanaelen
-    # bis auf die Halsbreite; stufenweise zurueck auf 0,6 / 0,5 / 0,4 / 0,3 mm, soweit der Abstand reicht
+    # Freerouting necks tracks down between tight pads (e.g. CC2 at the USB-C to 0.125 mm).
+    # Bring them to the signal width (0.25 mm), but only where 0.2 mm clearance to all other
+    # nets remains afterwards (otherwise the neck stays, at least 0.2 mm per the project rules).
+    # Supply nets (net class Power, 0.6 mm) as wide as possible: Freerouting necks them down in tight channels
+    # to the neck width; step back up to 0.6 / 0.5 / 0.4 / 0.3 mm as far as clearance allows
     widen_power(b)
     widen_necks(b, 0.25, 0.2)
-    widen_necks(b, 0.2, 0.2)  # wo 0,25 mm nicht passt, wenigstens die Mindestbreite 0,2 mm
-    # Uebrige duenne GND-Bahnen (< 0,2 mm) entfernen: GND laeuft ueber die Flaechen auf beiden Lagen.
-    # Ob danach alles verbunden bleibt, prueft der DRC (unverbunden) und der Hals-Test (Zonen-Mindestbreite).
+    widen_necks(b, 0.2, 0.2)  # where 0.25 mm does not fit, at least the minimum width 0.2 mm
+    # Remove remaining thin GND tracks (< 0.2 mm): GND runs via the fills on both layers.
+    # Whether everything stays connected afterwards is checked by DRC (unconnected) and the neck test (zone minimum width).
     thin = [t for t in b.GetTracks() if t.GetClass() == "PCB_TRACK" and t.GetNetname() == "/GND"
             and t.GetWidth() < pcbnew.FromMM(0.2)]
     for t in thin:
         b.Remove(t)
     print("thin GND tracks removed", len(thin))
-    # GND-Flaechen ohne Thermal-Stege anbinden (Reflow bei JLCPCB), sonst DRC starved_thermal
+    # connect GND fills without thermal spokes (reflow at JLCPCB), otherwise DRC starved_thermal
     for z in b.Zones():
         if not z.GetIsRuleArea() and z.GetNetname() == "/GND":
             z.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
-    # Netze "unconnected-(...)" fuer offene Pins wie bei F8, sonst meldet die Paritaetspruefung net_conflict
+    # nets "unconnected-(...)" for open pins as with F8, otherwise the parity check reports net_conflict
     txt = open(netlist).read()
     for block in re.split(r"\(net\s*\(code", txt)[1:]:
         m = re.search(r'\(name "(unconnected-[^"]+)"\)', block)
@@ -332,7 +332,7 @@ def import_(pcb, ses, netlist):
             for pad in b.FindFootprintByReference(ref).Pads():
                 if pad.GetNumber() == pin and pad.GetNetCode() == 0:
                     pad.SetNet(ni)
-    # Die beiden Haltelaschen (MP) von J2/J3 teilen sich ein Netz: kurz verbinden
+    # the two mounting tabs (MP) of J2/J3 share a net: connect them with a short track
     for ref in ("J2", "J3"):
         mp = [p for p in b.FindFootprintByReference(ref).Pads() if p.GetNumber() == "MP"]
         t = pcbnew.PCB_TRACK(b)

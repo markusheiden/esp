@@ -146,7 +146,7 @@ def extract_block(text, start_pat):
                 return text[i:j + 1]
 
 
-# Libraries wie in gen_pcb.py: LICHTERKETTE_LIBS oder kicad/libs
+# Libraries as in gen_pcb.py: LICHTERKETTE_LIBS or kicad/libs
 LIBS = os.environ.get("LICHTERKETTE_LIBS", os.path.join(os.path.dirname(__file__), "..", "libs"))
 ESP_SYM_FILE = os.path.join(LIBS, "esp/symbols/Espressif.kicad_sym")
 ESP_TXT = open(ESP_SYM_FILE).read()
@@ -313,7 +313,7 @@ def emit(out_path):
         s += f'(property "Footprint" "{LIB}:{p["fp"]}" (at {F(ox)} {F(oy)} 0) {eff(hide=True)})'
         s += f'(property "Datasheet" "" (at {F(ox)} {F(oy)} 0) {eff(hide=True)})'
         s += f'(property "Description" "" (at {F(ox)} {F(oy)} 0) {eff(hide=True)})'
-        if p["mpn"]:  # wie in gen_pcb.py nur mit Wert, sonst meldet DRC footprint_symbol_field_mismatch
+        if p["mpn"]:  # as in gen_pcb.py only with a value, otherwise DRC reports footprint_symbol_field_mismatch
             s += f'(property "MPN" "{p["mpn"]}" (at {F(ox)} {F(oy)} 0) {eff(hide=True)})'
         for n in pins:
             s += f'(pin "{n}" (uuid "{U()}"))'
@@ -351,20 +351,20 @@ def emit(out_path):
         body.append(f'(text "{BLOCK_TITLES[blk]}" (exclude_from_sim no) (at {F(x0)} {F(y0 + 2)} 0)'
                     f' (effects (font (size 2.5 2.5) (bold yes)) (justify left bottom)) (uuid "{U()}"))')
     notes = [
-        "HINWEISE",
-        "GPIO10 = LED_PWM (Kette an/aus/dimmen), GPIO11 = BOOST_EN",
-        "GPIO1 = VBAT_SENSE (Vbat/2), GPIO4 = VBUS_SENSE (Vbus/2), GPIO9 = BOOT/Taster",
-        "Boost: Vout = 0,595 V x (1 + 787k/120k) = 4,50 V",
-        "BOOST_EN=0: TPS61023 trennt den Ausgang (0 V); Q2 (Low-Side) dimmt per PWM",
-        "Akku 1S Li-Ion/LiPo, Ladestrom 590 mA (R3 = 1k69), Verpolschutz Q3",
-        "Polaritaet am Akku-JST pruefen (Pin 1 = Plus)!",
+        "NOTES",
+        "GPIO10 = LED_PWM (chain on/off/dimming), GPIO11 = BOOST_EN",
+        "GPIO1 = VBAT_SENSE (Vbat/2), GPIO4 = VBUS_SENSE (Vbus/2), GPIO9 = BOOT/button",
+        "Boost: Vout = 0.595 V x (1 + 787k/120k) = 4.50 V",
+        "BOOST_EN=0: TPS61023 disconnects the output (0 V); Q2 (low-side) dims via PWM",
+        "Battery 1S Li-ion/LiPo, charge current 590 mA (R3 = 1k69), reverse polarity protection Q3",
+        "Check the battery JST polarity (pin 1 = plus)!",
     ]
     for i, n in enumerate(notes):
         body.append(f'(text "{n}" (exclude_from_sim no) (at 290 {F(95 + i * 4)} 0) {eff(1.5, justify="left bottom")} (uuid "{U()}"))')
 
     out = (f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "{ROOT}") (paper "A3")'
-           f'(title_block (title "Matter-Vorschaltgeraet Lichterkette 4,5 V") (date "2026-11-29") (rev "0.1")'
-           f' (comment 1 "ESP32-H2 Thread/Matter, 1S Li-Ion, TPS61023 Boost") (comment 2 "Generiert - vor Bestellung ERC/DRC pruefen"))'
+           f'(title_block (title "Matter driver for 4.5 V fairy lights") (date "2026-11-29") (rev "0.1")'
+           f' (comment 1 "ESP32-H2 Thread/Matter, 1S Li-Ion, TPS61023 Boost") (comment 2 "Generated - run ERC/DRC before ordering"))'
            f'(lib_symbols {" ".join(libs)})\n' + "\n".join(body) +
            f'\n(sheet_instances (path "/" (page "1"))))\n')
     open(out_path, "w").write(out)

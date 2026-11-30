@@ -1,20 +1,20 @@
 /*
- * Lichterkette: TPS61023-Boost (BOOST_EN) + AO3400 Low-Side-Schalter (LED_PWM).
+ * Fairy light chain: TPS61023 boost (BOOST_EN) + AO3400 low-side switch (LED_PWM).
  *
- * Einschalten: BOOST_EN=1 -> kurz warten -> PWM per Hardware-Fade auf den Sollwert.
- * Ausschalten: PWM per Hardware-Fade auf 0 -> danach BOOST_EN=0 (Timer).
- * Solange der Boost an ist, wird Light Sleep per PM-Lock verhindert (LEDC laeuft
- * im Light Sleep nicht zuverlaessig weiter; die LEDs ziehen ohnehin ein Vielfaches
- * des MCU-Stroms). Im Aus-Zustand halten R10/R19 (Pull-down) beide Pins sicher low.
+ * Switching on: BOOST_EN=1 -> short delay -> PWM hardware fade to the target duty.
+ * Switching off: PWM hardware fade to 0 -> then BOOST_EN=0 (timer).
+ * While the boost is on, light sleep is blocked by a PM lock (LEDC does not keep running
+ * reliably in light sleep; the LEDs draw many times the MCU current anyway).
+ * When off, R10/R19 (pull-downs) hold both pins safely low.
  *
- * Zusaetzlich:
- *   - Helligkeitsbegrenzung bei schwachem Akku (Cap in %, weich ueberblendet)
- *   - langsames Ausblenden, wenn der Akku leer ist (Inhibit)
- *   - Identify: Kette blinkt (Identify-Zeit) bzw. spielt einen Effekt (TriggerEffect)
+ * Additionally:
+ *   - brightness cap with a weak battery (cap in %, faded smoothly)
+ *   - slow fade-out when the battery is empty (inhibit)
+ *   - Identify: chain blinks (identify time) or plays an effect (TriggerEffect)
  *
- * Alle oeffentlichen Funktionen laufen im Matter-Thread (Attribut-Callbacks,
- * ScheduleWork). Die esp_timer-Callbacks reichen ihre Arbeit per ScheduleWork dorthin
- * weiter, damit es keine Nebenlaeufigkeit im Zustand gibt.
+ * All public functions run in the Matter thread (attribute callbacks, ScheduleWork).
+ * The esp_timer callbacks hand their work over via ScheduleWork, so the state is never
+ * accessed concurrently.
  */
 #include <driver/gpio.h>
 #include <driver/ledc.h>
@@ -41,22 +41,22 @@ static constexpr ledc_timer_t k_timer = LEDC_TIMER_0;
 static constexpr ledc_timer_bit_t k_res = LEDC_TIMER_12_BIT;
 static constexpr uint32_t k_duty_max = (1u << 12) - 1;
 
-/* Sollzustand */
-static bool s_want_on = false;      /* aus Matter */
-static uint8_t s_level = 254;       /* Matter-Level 1..254 */
+/* Target state */
+static bool s_want_on = false;      /* from Matter */
+static uint8_t s_level = 254;       /* Matter level 1..254 */
 static std::atomic<bool> s_inhibit{false};
-static uint8_t s_cap_pct = 100;     /* Helligkeitsbegrenzung (schwacher Akku) */
+static uint8_t s_cap_pct = 100;     /* brightness cap (weak battery) */
 
 /* Hardware */
-static bool s_hw_on = false;        /* Boost an, PM-Lock gehalten */
-static bool s_off_pending = false;  /* Ausblenden laeuft, Boost geht danach aus */
-static uint32_t s_off_gen = 0;      /* macht veraltete Ausschalt-Timer unwirksam */
+static bool s_hw_on = false;        /* boost on, PM lock held */
+static bool s_off_pending = false;  /* fade-out running, boost goes off afterwards */
+static uint32_t s_off_gen = 0;      /* invalidates stale switch-off timers */
 static esp_timer_handle_t s_off_timer = nullptr;
 
 /* Identify */
 static bool s_id_active = false;
 static bool s_id_phase_on = false;
-static int s_id_steps = 0;          /* verbleibende Halbperioden, <0 = bis STOP */
+static int s_id_steps = 0;          /* remaining half periods, <0 = until STOP */
 static uint32_t s_id_period_ms = 0;
 static uint32_t s_id_fade_ms = 0;
 static esp_timer_handle_t s_id_timer = nullptr;
@@ -65,7 +65,7 @@ static esp_timer_handle_t s_id_timer = nullptr;
 static esp_pm_lock_handle_t s_pm_lock = nullptr;
 #endif
 
-/* Wahrnehmungsgerechte Kurve: Duty ~ Level^2, dann Begrenzung */
+/* Perceptual curve: duty ~ level^2, then the cap */
 static uint32_t level_to_duty(uint8_t level)
 {
     if (level == 0) {
@@ -91,7 +91,7 @@ static void fade_to(uint32_t duty, uint32_t ms)
 static void hw_power_on()
 {
     if (s_off_pending) {
-        /* Ausblenden abbrechen: Boost ist noch an */
+        /* cancel the fade-out: boost is still on */
         s_off_pending = false;
         s_off_gen++;
         esp_timer_stop(s_off_timer);
@@ -124,7 +124,7 @@ static void off_work(intptr_t gen)
 {
     if (s_off_pending && (uint32_t)gen == s_off_gen) {
         hw_power_off_now();
-        ESP_LOGI(TAG, "Boost aus");
+        ESP_LOGI(TAG, "Boost off");
     }
 }
 
@@ -133,8 +133,8 @@ static void off_timer_cb(void *)
     LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(off_work, (intptr_t)s_off_gen));
 }
 
-/* Ausblenden, danach Boost aus. Laeuft schon ein Ausblenden, wird es nicht neu gestartet
- * (sonst wuerde z. B. das langsame Akku-Ausblenden vom normalen Aus ueberholt). */
+/* Fade out, then switch the boost off. A fade-out already in progress is not restarted
+ * (otherwise e.g. the slow low-battery fade would be overtaken by a normal off). */
 static void fade_off(uint32_t ms)
 {
     if (!s_hw_on || s_off_pending) {
@@ -154,23 +154,24 @@ static void fade_off(uint32_t ms)
 static void apply(uint32_t fade_ms, uint32_t off_fade_ms)
 {
     if (s_id_active) {
-        return; /* Identify steuert die Kette; danach wird der Sollzustand wiederhergestellt */
+        return; /* Identify controls the chain; the target state is restored afterwards */
     }
     bool on = s_want_on && !s_inhibit.load();
     if (on) {
         bool was_on = s_hw_on && !s_off_pending;
         hw_power_on();
         if (!was_on) {
-            ESP_LOGI(TAG, "an (Level %u, max %u%%)", s_level, s_cap_pct);
+            ESP_LOGI(TAG, "on (level %u, max %u%%)", s_level, s_cap_pct);
         }
         fade_to(level_to_duty(s_level), was_on ? fade_ms : CONFIG_LK_FADE_ON_MS);
     } else {
         if (s_hw_on && !s_off_pending) {
-            ESP_LOGI(TAG, "aus (Ausblenden %" PRIu32 " ms)", off_fade_ms);
+            ESP_LOGI(TAG, "off (fade-out %" PRIu32 " ms)", off_fade_ms);
         }
         fade_off(off_fade_ms);
     }
-    /* Debug: Matter-Uebergaenge erzeugen viele Level-Schritte */
+    battery_notify_load_change();
+    /* Debug only: Matter transitions produce many level steps */
     ESP_LOGD(TAG, "want=%d level=%u cap=%u%% inhibit=%d -> hw=%d", s_want_on, s_level, s_cap_pct,
              s_inhibit.load(), s_hw_on && !s_off_pending);
 }
@@ -184,8 +185,8 @@ static void id_stop()
     }
     esp_timer_stop(s_id_timer);
     s_id_active = false;
-    ESP_LOGI(TAG, "Identify Ende");
-    /* Sollzustand wiederherstellen (inkl. Ausblenden, falls die Kette aus sein soll) */
+    ESP_LOGI(TAG, "Identify end");
+    /* restore the target state (including fade-out if the chain should be off) */
     if (s_want_on && !s_inhibit.load()) {
         apply(CONFIG_LK_FADE_LEVEL_MS, CONFIG_LK_FADE_OFF_MS);
     } else {
@@ -206,7 +207,7 @@ static void id_step()
         s_id_steps--;
     }
     s_id_phase_on = !s_id_phase_on;
-    /* Identify blinkt mit voller (ggf. begrenzter) Helligkeit */
+    /* Identify blinks at full (possibly capped) brightness */
     fade_to(s_id_phase_on ? level_to_duty(254) : 0, s_id_fade_ms);
 }
 
@@ -220,12 +221,12 @@ static void id_timer_cb(void *)
     LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(id_work, 0));
 }
 
-/* steps: Anzahl Halbperioden (an/aus), <0 = endlos bis light_driver_identify_stop().
- * start_on: erste Halbperiode hell (sonst dunkel, damit eine leuchtende Kette sichtbar blinkt). */
+/* steps: number of half periods (on/off), <0 = endless until light_driver_identify_stop().
+ * start_on: first half period bright (otherwise dark, so that a lit chain visibly blinks). */
 static void id_start(int steps, uint32_t period_ms, uint32_t fade_ms, bool start_on = false)
 {
     if (s_inhibit.load()) {
-        ESP_LOGW(TAG, "Identify ignoriert: Akku leer");
+        ESP_LOGW(TAG, "Identify ignored: battery empty");
         return;
     }
     esp_timer_stop(s_id_timer);
@@ -234,10 +235,10 @@ static void id_start(int steps, uint32_t period_ms, uint32_t fade_ms, bool start
     s_id_steps = steps;
     s_id_period_ms = period_ms;
     s_id_fade_ms = fade_ms;
-    s_id_phase_on = !start_on; /* id_step() schaltet um */
+    s_id_phase_on = !start_on; /* id_step() toggles */
     id_step();
     esp_timer_start_periodic(s_id_timer, (uint64_t)s_id_period_ms * 1000ULL);
-    ESP_LOGI(TAG, "Identify Start (steps=%d, %" PRIu32 " ms)", steps, period_ms);
+    ESP_LOGI(TAG, "Identify start (steps=%d, %" PRIu32 " ms)", steps, period_ms);
 }
 
 void light_driver_identify_start()
@@ -254,19 +255,19 @@ void light_driver_identify_effect(uint8_t effect_id)
 {
     using Effect = Identify::EffectIdentifierEnum;
     switch (static_cast<Effect>(effect_id)) {
-    case Effect::kBlink:          /* einmal 0,5 s an/aus */
+    case Effect::kBlink:          /* once 0.5 s on/off */
         id_start(2, 500, 0);
         break;
-    case Effect::kBreathe:        /* 15 x 1 s weich auf- und abblenden */
+    case Effect::kBreathe:        /* 15 x 1 s smooth fade up and down */
         id_start(30, 500, 480);
         break;
-    case Effect::kOkay:           /* zweimal kurz aufblitzen */
+    case Effect::kOkay:           /* two short flashes */
         id_start(4, 250, 0);
         break;
-    case Effect::kChannelChange:  /* 8 s volle Helligkeit, dann Ausgangszustand */
+    case Effect::kChannelChange:  /* 8 s full brightness, then previous state */
         id_start(1, 8000, 0, true);
         break;
-    case Effect::kFinishEffect:   /* laufende Periode zu Ende spielen */
+    case Effect::kFinishEffect:   /* finish the current period */
         if (s_id_active) {
             s_id_steps = s_id_phase_on ? 1 : 0;
         }
@@ -317,7 +318,7 @@ esp_err_t light_driver_init()
     ESP_ERROR_CHECK(esp_timer_create(&a, &s_id_timer));
 
 #if CONFIG_PM_ENABLE
-    ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "lichterkette", &s_pm_lock));
+    ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "fairy_light", &s_pm_lock));
 #endif
     return ESP_OK;
 }
@@ -359,11 +360,11 @@ esp_err_t light_driver_apply_from_matter(uint16_t endpoint_id)
 void light_driver_set_inhibit(bool inhibit)
 {
     if (s_inhibit.exchange(inhibit) != inhibit) {
-        ESP_LOGW(TAG, "Akku-Sperre %s", inhibit ? "AKTIV" : "aufgehoben");
+        ESP_LOGW(TAG, "Battery inhibit %s", inhibit ? "ACTIVE" : "released");
         if (inhibit) {
             id_stop();
         }
-        /* Akku leer: langsam ausblenden statt hart abschalten */
+        /* battery empty: fade out slowly instead of a hard cut */
         apply(CONFIG_LK_FADE_LEVEL_MS, CONFIG_LK_LOWBAT_OFF_FADE_MS);
     }
 }
@@ -383,9 +384,21 @@ void light_driver_set_cap(uint8_t max_pct)
     if (max_pct == s_cap_pct) {
         return;
     }
-    ESP_LOGW(TAG, "Helligkeitsbegrenzung %u%% -> %u%%", s_cap_pct, max_pct);
+    ESP_LOGW(TAG, "Brightness cap %u%% -> %u%%", s_cap_pct, max_pct);
     s_cap_pct = max_pct;
     if (s_hw_on && !s_off_pending && !s_id_active) {
         fade_to(level_to_duty(s_level), CONFIG_LK_LOWBAT_CAP_FADE_MS);
     }
+    battery_notify_load_change();
+}
+
+uint32_t light_driver_load_permille()
+{
+    if (s_id_active) {
+        return level_to_duty(254) * 500u / k_duty_max; /* blinking: bright about half the time */
+    }
+    if (!s_want_on || s_inhibit.load() || !s_hw_on || s_off_pending) {
+        return 0;
+    }
+    return level_to_duty(s_level) * 1000u / k_duty_max;
 }

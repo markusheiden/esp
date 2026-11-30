@@ -12,34 +12,38 @@
     { .storage_partition_name = "nvs", .netif_queue_size = 10, .task_queue_size = 10, }
 #endif
 
-/* ---------- Lichterkette (Boost + Low-Side-PWM) ---------- */
+/* ---------- Fairy light chain (boost + low-side PWM) ---------- */
 esp_err_t light_driver_init();
-/* Setzt den Sollzustand; die Hardware folgt nur, wenn der Akku es erlaubt. */
+/* Sets the target state; the hardware only follows if the battery allows it. */
 esp_err_t light_driver_set_power(bool on);
 esp_err_t light_driver_set_level(uint8_t matter_level); /* 1..254 */
-/* Uebernimmt OnOff/CurrentLevel aus dem Matter-Datenmodell (nach dem Start). */
+/* Applies OnOff/CurrentLevel from the Matter data model (after startup). */
 esp_err_t light_driver_apply_from_matter(uint16_t endpoint_id);
-/* Vom Akku-Modul: Kette sperren/freigeben (Tiefentladeschutz in Software). */
+/* From the battery module: block/unblock the chain (software deep-discharge protection). */
 void light_driver_set_inhibit(bool inhibit);
 bool light_driver_is_inhibited();
-/* Vom Akku-Modul: maximale Helligkeit in % (100 = keine Begrenzung), weich ueberblendet. */
+/* From the battery module: maximum brightness in % (100 = no cap), faded smoothly. */
 void light_driver_set_cap(uint8_t max_pct);
-/* Identify: Kette blinkt bis Stop bzw. spielt einen TriggerEffect (Identify::EffectIdentifierEnum). */
+/* Average share of time the chain draws current (PWM duty), in per mille; 0 = off. */
+uint32_t light_driver_load_permille();
+/* Identify: chain blinks until stopped, or plays a TriggerEffect (Identify::EffectIdentifierEnum). */
 void light_driver_identify_start();
 void light_driver_identify_stop();
 void light_driver_identify_effect(uint8_t effect_id);
 
 /* ---------- OTA ---------- */
-/* Nach einem OTA-Update: neue Firmware bestaetigen bzw. nach Timeout zurueckrollen. */
+/* After an OTA update: confirm the new firmware, or roll back after a timeout. */
 void ota_validation_start();
-/* Aus dem Matter-Event-Callback: Thread verbunden bzw. Server bereit. */
+/* From the Matter event callback: Thread connected or server ready. */
 void ota_validation_on_event(const chip::DeviceLayer::ChipDeviceEvent *event);
 
-/* ---------- Taster ---------- */
+/* ---------- Button ---------- */
 esp_err_t button_init(uint16_t endpoint_id);
 
-/* ---------- Akku / Power Source ---------- */
-/* Fuegt den Power-Source-Cluster (Battery + Rechargeable) zum Endpunkt hinzu. */
+/* ---------- Battery / Power Source ---------- */
+/* Adds the Power Source cluster (Battery + Rechargeable) to the endpoint. */
 esp_err_t battery_add_cluster(esp_matter::endpoint_t *endpoint);
-/* Startet ADC und den periodischen Mess-Timer. Nach esp_matter::start() aufrufen. */
+/* Starts the ADC and the periodic measurement timer. Call after esp_matter::start(). */
 esp_err_t battery_start(uint16_t endpoint_id);
+/* From the light driver: the load changed -> recompute the remaining runtime soon (debounced). */
+void battery_notify_load_change();

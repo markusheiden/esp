@@ -1,15 +1,20 @@
 /*
- * Akku-Ueberwachung und Matter Power Source Cluster (Battery + Rechargeable).
+ * Battery monitoring and Matter Power Source cluster (Battery + Rechargeable).
  *
  * VBAT_SENSE = Vbat/2 (1M/1M), VBUS_SENSE = Vbus/2 (100k/100k).
- * Ein esp_timer weckt alle CONFIG_LK_BATTERY_INTERVAL_S Sekunden; Messung und
- * Attribut-Updates laufen ueber ScheduleWork im Matter-Thread (Stack-Lock gehalten).
+ * An esp_timer fires every CONFIG_LK_BATTERY_INTERVAL_S seconds; measurement and
+ * attribute updates run via ScheduleWork in the Matter thread (stack lock held).
  *
- * Schwacher Akku (< LK_VBAT_WARN_MV): Helligkeit auf LK_LOWBAT_MAX_PCT begrenzt.
- * Leerer Akku (< LK_VBAT_CUTOFF_MV): Kette blendet ueber LK_LOWBAT_OFF_FADE_MS aus.
+ * Remaining runtime (BatTimeRemaining): estimated from charge level x capacity and a
+ * current model (standby or MCU current + chain current * PWM share, scaled through the boost).
+ * The board does not measure current; measure the values once and enter them in menuconfig.
+ * On USB: null (the device does not discharge the battery then).
  *
- * Hinweis: Bei leuchtender Kette sackt Vbat unter Last ab. Die Prozentanzeige ist
- * deshalb im Aus-Zustand genauer; fuer die Abschaltschwelle ist der Lastwert richtig.
+ * Weak battery (< LK_VBAT_WARN_MV): brightness capped at LK_LOWBAT_MAX_PCT.
+ * Empty battery (< LK_VBAT_CUTOFF_MV): chain fades out over LK_LOWBAT_OFF_FADE_MS.
+ *
+ * Note: while the chain is lit, Vbat sags under load. The percentage is therefore more
+ * accurate when off; for the cut-off threshold the loaded value is the right one.
  */
 #include <esp_adc/adc_cali.h>
 #include <esp_adc/adc_cali_scheme.h>
@@ -33,8 +38,12 @@ static adc_channel_t s_ch_vbat, s_ch_vbus;
 static adc_cali_handle_t s_cali_vbat = nullptr, s_cali_vbus = nullptr;
 static uint16_t s_endpoint = 0;
 static esp_timer_handle_t s_timer = nullptr;
+static esp_timer_handle_t s_load_timer = nullptr;   /* debounced recomputation after a load change */
 
-/* Power Source enums (Matter-Spezifikation) */
+static constexpr uint32_t k_vled_mv = 4500;
+static constexpr uint32_t k_load_debounce_ms = 2000;
+
+/* Power Source enums (Matter specification) */
 enum : uint8_t { kStatusActive = 1 };
 enum : uint8_t { kChargeOk = 0, kChargeWarning = 1, kChargeCritical = 2 };
 enum : uint8_t { kReplaceUserReplaceable = 2 };
@@ -56,18 +65,21 @@ esp_err_t battery_add_cluster(endpoint_t *endpoint)
 
     cluster_t *c = cluster::power_source::create(endpoint, &cfg, CLUSTER_FLAG_SERVER);
     if (!c) {
-        ESP_LOGE(TAG, "Power Source Cluster konnte nicht angelegt werden");
+        ESP_LOGE(TAG, "Failed to create Power Source cluster");
         return ESP_FAIL;
     }
-    /* Optionale Attribute, die Apple Home / Home Assistant anzeigen */
-    /* Legacy-Datenmodell von esp-matter: create_*(cluster, wert, min, max) */
+    /* Optional attributes shown by Apple Home / Home Assistant */
+    /* esp-matter legacy data model: create_*(cluster, value, min, max) */
     cluster::power_source::attribute::create_bat_voltage(c, nullable<uint32_t>(), nullable<uint32_t>(0),
                                                          nullable<uint32_t>(5000));
-    /* BatPercentRemaining in halben Prozent: 0..200 */
+    /* BatPercentRemaining in half percent: 0..200 */
     cluster::power_source::attribute::create_bat_percent_remaining(c, nullable<uint8_t>(), nullable<uint8_t>(0),
                                                                    nullable<uint8_t>(200));
     cluster::power_source::attribute::create_bat_present(c, true);
     cluster::power_source::attribute::create_bat_capacity(c, CONFIG_LK_BATTERY_CAPACITY_MAH, 0, 100000);
+    /* Remaining runtime in seconds (null = unknown or on USB) */
+    cluster::power_source::attribute::create_bat_time_remaining(c, nullable<uint32_t>(), nullable<uint32_t>(0),
+                                                                nullable<uint32_t>(UINT32_MAX - 1));
     return ESP_OK;
 }
 
@@ -85,7 +97,7 @@ static adc_cali_handle_t make_cali(adc_channel_t ch)
     }
 #endif
     if (!h) {
-        ESP_LOGW(TAG, "Keine ADC-Kalibrierung fuer Kanal %d", ch);
+        ESP_LOGW(TAG, "No ADC calibration for channel %d", ch);
     }
     return h;
 }
@@ -100,13 +112,13 @@ static int read_mv(adc_channel_t ch, adc_cali_handle_t cali)
         if (cali && adc_cali_raw_to_voltage(cali, raw, &mv) == ESP_OK) {
             acc += mv;
         } else {
-            acc += raw * 3300 / 4095; /* grobe Naeherung ohne Kalibrierung */
+            acc += raw * 3300 / 4095; /* rough approximation without calibration */
         }
     }
     return acc / n;
 }
 
-/* Ruhespannungskurve Li-Ion (grob). Rueckgabe in Prozent 0..100 */
+/* Li-ion open-circuit voltage curve (rough). Returns percent 0..100 */
 static uint8_t mv_to_percent(int mv)
 {
     static const struct { int mv; int pct; } t[] = {
@@ -123,15 +135,42 @@ static uint8_t mv_to_percent(int mv)
     return 0;
 }
 
+/* Average battery current in uA according to the current model */
+static uint32_t estimate_current_ua(int vbat_mv)
+{
+    uint32_t load = light_driver_load_permille();
+    if (load == 0) {
+        return CONFIG_LK_STANDBY_UA;
+    }
+    if (vbat_mv < 2500) {
+        vbat_mv = 2500;
+    }
+    /* Chain current at 4.5 V -> battery input current: P_out / (Vbat * eta) */
+    uint64_t chain_ua = (uint64_t)CONFIG_LK_CHAIN_CURRENT_MA * 1000u * load / 1000u;
+    uint64_t bat_ua = chain_ua * k_vled_mv * 100u / ((uint64_t)vbat_mv * CONFIG_LK_BOOST_EFFICIENCY_PCT);
+    return CONFIG_LK_MCU_ON_UA + (uint32_t)bat_ua;
+}
+
+/* Remaining runtime in s, coarsely rounded so that not every measurement triggers a report */
+static uint32_t estimate_runtime_s(uint8_t pct, int vbat_mv)
+{
+    uint64_t rem_uah = (uint64_t)CONFIG_LK_BATTERY_CAPACITY_MAH * 1000u * pct / 100u;
+    uint32_t i_ua = estimate_current_ua(vbat_mv);
+    uint64_t s = rem_uah * 3600u / (i_ua ? i_ua : 1);
+    uint64_t step = s < 2 * 3600 ? 60 : (s < 2 * 86400 ? 600 : 3600);
+    s = (s + step / 2) / step * step;
+    return s > UINT32_MAX - 1 ? UINT32_MAX - 1 : (uint32_t)s;
+}
+
 static void update_attr(uint32_t attr_id, esp_matter_attr_val_t v)
 {
     esp_err_t err = attribute::update(s_endpoint, PowerSource::Id, attr_id, &v);
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "Update Attribut 0x%04" PRIx32 " fehlgeschlagen: %d", attr_id, err);
+        ESP_LOGW(TAG, "Updating attribute 0x%04" PRIx32 " failed: %d", attr_id, err);
     }
 }
 
-/* Laeuft im Matter-Thread */
+/* Runs in the Matter thread */
 static void measure_and_publish(intptr_t)
 {
     int vbat = read_mv(s_ch_vbat, s_cali_vbat) * 2;
@@ -139,16 +178,16 @@ static void measure_and_publish(intptr_t)
     bool usb = vbus > 3000;
     uint8_t pct = mv_to_percent(vbat);
 
-    /* Schwacher Akku: Helligkeit begrenzen (entlastet den Akku, verlaengert die Laufzeit).
-     * Hysterese, weil die Spannung mit der geringeren Last wieder steigt. */
+    /* Weak battery: cap the brightness (reduces the load, extends the runtime).
+     * Hysteresis, because the voltage recovers with the lower load. */
     if (vbat < CONFIG_LK_VBAT_WARN_MV && !usb) {
         light_driver_set_cap(CONFIG_LK_LOWBAT_MAX_PCT);
     } else if (vbat > CONFIG_LK_VBAT_WARN_RELEASE_MV || usb) {
         light_driver_set_cap(100);
     }
 
-    /* Tiefentladeschutz mit Hysterese (S-8261 trennt erst bei 2,50 V). Die Kette blendet
-     * dabei langsam aus (light_driver_set_inhibit), statt hart abzuschalten. */
+    /* Deep-discharge protection with hysteresis (the S-8261 only disconnects at 2.50 V).
+     * The chain fades out slowly (light_driver_set_inhibit) instead of switching off hard. */
     if (vbat < CONFIG_LK_VBAT_CUTOFF_MV && !usb) {
         if (!light_driver_is_inhibited()) {
             light_driver_set_inhibit(true);
@@ -167,20 +206,37 @@ static void measure_and_publish(intptr_t)
     }
     uint8_t state = !usb ? kStateNotCharging : (vbat >= 4150 ? kStateFull : kStateCharging);
 
-    ESP_LOGI(TAG, "Vbat=%d mV (%u%%) Vbus=%d mV usb=%d level=%u", vbat, pct, vbus, usb, level);
+    nullable<uint32_t> runtime;
+    if (!usb) {
+        runtime = nullable<uint32_t>(estimate_runtime_s(pct, vbat));
+    }
+
+    ESP_LOGI(TAG, "Vbat=%d mV (%u%%) Vbus=%d mV usb=%d level=%u load=%" PRIu32 " permille remaining=%" PRIu32 " min", vbat,
+             pct, vbus, usb, level, light_driver_load_permille(), runtime.is_null() ? 0 : runtime.value() / 60);
 
     update_attr(PowerSource::Attributes::BatVoltage::Id, esp_matter_nullable_uint32(nullable<uint32_t>((uint32_t)vbat)));
-    /* BatPercentRemaining ist in halben Prozent (0..200) */
+    /* BatPercentRemaining is in half percent (0..200) */
     update_attr(PowerSource::Attributes::BatPercentRemaining::Id,
                 esp_matter_nullable_uint8(nullable<uint8_t>((uint8_t)(pct * 2))));
     update_attr(PowerSource::Attributes::BatChargeLevel::Id, esp_matter_enum8(level));
     update_attr(PowerSource::Attributes::BatChargeState::Id, esp_matter_enum8(state));
     update_attr(PowerSource::Attributes::BatReplacementNeeded::Id, esp_matter_bool(level == kChargeCritical));
+    update_attr(PowerSource::Attributes::BatTimeRemaining::Id, esp_matter_nullable_uint32(runtime));
 }
 
 static void timer_cb(void *)
 {
     LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(measure_and_publish, 0));
+}
+
+void battery_notify_load_change()
+{
+    /* Matter transitions produce many steps: recompute only 2 s after the last one.
+     * By then the voltage has also settled under the new load. */
+    if (s_load_timer) {
+        esp_timer_stop(s_load_timer);
+        esp_timer_start_once(s_load_timer, (uint64_t)k_load_debounce_ms * 1000ULL);
+    }
 }
 
 esp_err_t battery_start(uint16_t endpoint_id)
@@ -190,7 +246,7 @@ esp_err_t battery_start(uint16_t endpoint_id)
     ESP_ERROR_CHECK(adc_oneshot_io_to_channel(CONFIG_LK_GPIO_VBAT_SENSE, &u1, &s_ch_vbat));
     ESP_ERROR_CHECK(adc_oneshot_io_to_channel(CONFIG_LK_GPIO_VBUS_SENSE, &u2, &s_ch_vbus));
     if (u1 != ADC_UNIT_1 || u2 != ADC_UNIT_1) {
-        ESP_LOGE(TAG, "Sense-Pins muessen an ADC1 liegen");
+        ESP_LOGE(TAG, "Sense pins must be on ADC1");
         return ESP_ERR_INVALID_ARG;
     }
     adc_oneshot_unit_init_cfg_t ucfg = {};
@@ -210,8 +266,10 @@ esp_err_t battery_start(uint16_t endpoint_id)
     args.skip_unhandled_events = true;
     ESP_ERROR_CHECK(esp_timer_create(&args, &s_timer));
     ESP_ERROR_CHECK(esp_timer_start_periodic(s_timer, (uint64_t)CONFIG_LK_BATTERY_INTERVAL_S * 1000000ULL));
+    args.name = "battery_load";
+    ESP_ERROR_CHECK(esp_timer_create(&args, &s_load_timer));
 
-    /* Erste Messung sofort */
+    /* First measurement right away */
     LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(measure_and_publish, 0));
     return ESP_OK;
 }
