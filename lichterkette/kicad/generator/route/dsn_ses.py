@@ -58,9 +58,11 @@ def thermal_vias(b):
             b.Add(v)
 
 
-# GND-Vias direkt an den Masseanschluessen der Boost-Schleife: (Bauteil, Pad, Abstand vom Padmittelpunkt
+# GND-Vias direkt an Masseanschluessen (Boost-Schleife, LDO): (Bauteil, Pad, Abstand vom Padmittelpunkt
 # in mm, vom Bauteilmittelpunkt weg). Verbinden Pin/Pad auf kurzem Weg mit der GND-Flaeche auf B.Cu.
-GND_VIAS = [("U4", "2", 1.25), ("C5", "2", 1.0), ("C4", "2", 1.2)]
+# U5: GND-Pin des LDO in der Ecke oben links haengt sonst nur ueber einen schmalen Steg an der Flaeche
+# Q1 Pins 6/7 (S2 = Pack-Minus): Akku-Rueckstrom bis ca. 1 A, zwei Vias direkt hinter den Pins
+GND_VIAS = [("U4", "2", 1.25), ("C5", "2", 1.0), ("C4", "2", 1.2), ("U5", "2", 1.0), ("Q1", "6", 1.35), ("Q1", "7", 1.35)]
 
 
 def gnd_vias(b):

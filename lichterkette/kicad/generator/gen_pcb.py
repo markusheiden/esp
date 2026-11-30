@@ -26,16 +26,17 @@ U1_EDGE = 3.1
 PLACE = {
     "U1": (117.0, Y0 + U1_EDGE, 0),
     # links neben dem Modul (Pins 3V3, EN, VBAT_SENSE)
-    "U5": (103.0, 102.6, 0), "C7": (106.6, 102.6, 90), "C8": (108.9, 102.8, 90),
-    "R11": (103.0, 105.9, 0), "C9": (107.6, 105.9, 0), "C10": (103.0, 107.9, 0),  # C9 (100n) nah an 3V3
-    "R14": (107.6, 107.9, 0), "R15": (103.0, 109.9, 0), "C11": (107.6, 109.9, 0),
+    "U5": (103.0, 102.6, 0), "C7": (106.6, 102.6, 90), "C8": (108.9, 102.6, 90),
+    # Reihenabstand 3,1 mm: unter jedem Bauteil Platz fuer seine Referenz
+    "R11": (103.0, 107.0, 0), "C9": (107.6, 107.0, 0), "C10": (103.0, 110.1, 0),
+    "R14": (107.6, 110.1, 0), "R15": (103.0, 113.2, 0), "C11": (107.6, 113.2, 0),
     # rechts neben dem Modul
     "R12": (126.2, 109.2, 0), "R13": (130.6, 109.2, 0),
     # Mitte
     "J2": (105.2, 120.3, 270),
     "SW2": (117.0, 118.3, 0),  # RESET-Taster genau in der Mitte (x = X0 + W/2)
     "J3": (128.9, 120.3, 90),
-    "Q1": (105.0, 127.8, 0), "U3": (104.0, 132.3, 0), "R6": (108.0, 132.3, 90), "C3": (110.0, 132.3, 90),
+    "Q1": (105.0, 127.8, 0), "U3": (104.0, 132.3, 0), "R6": (110.0, 132.3, 90), "C3": (112.4, 132.3, 90),
     "R7": (110.6, 127.8, 90),
     # Boost: U4 um 90 Grad gedreht -> SW unten links (zu L1/D1), GND unten Mitte, FB unten rechts.
     # Spannungsteiler R9/R8 direkt rechts am FB-Pin (hochohmiger Knoten, weg vom SW-Knoten),
@@ -43,7 +44,7 @@ PLACE = {
     "C4": (113.0, 127.3, 90), "L1": (117.0, 127.3, 0), "U4": (121.8, 127.0, 90),
     "D1": (121.5, 131.8, 180), "C5": (126.9, 131.9, 0),  # D1 gedreht: SW_NODE zu L1/U4, VLED zu C5
     "R9": (126.6, 128.0, 0), "R8": (126.6, 129.7, 180), "R10": (122.0, 123.9, 0),
-    "Q2": (131.8, 127.8, 0), "R18": (130.0, 131.8, 90), "R19": (132.2, 131.8, 90),
+    "Q2": (131.8, 127.8, 0), "R18": (130.0, 132.4, 90), "R19": (132.2, 132.4, 90),
     # unten
     "J1": (117.0, 146.8, 0),  # Front 0,45 mm ueber der Kante (Datenblatt HRO: ca. 0,49 mm)
     # links neben USB-C: Lade-IC, darunter die Lade-LEDs hochkant an der Kante, mittig zwischen
@@ -53,7 +54,7 @@ PLACE = {
     "D2": (104.7, 148.2, 90), "D3": (107.0, 148.2, 90),
     # Lade-IC-Beschaltung direkt an den Pins, nicht an der Unterkante: R3 rechts am PROG-Pin,
     # C2 ueber dem VBAT-Pin, C1 ueber dem VBUS-Pin (Luecke unter der Schutzschaltung)
-    "R3": (110.2, 139.8, 90), "C2": (103.5, 135.4, 0), "C1": (108.0, 135.4, 0),
+    "R3": (110.85, 139.8, 90), "C2": (103.5, 135.4, 0), "C1": (108.0, 135.4, 0),  # R3 rechts: Platz fuer die U2-Referenz
     "R1": (114.3, 139.4, 0), "R2": (119.7, 139.4, 0),
     "R16": (125.5, 142.2, 0), "R17": (130.0, 142.2, 0),
     # rechts neben USB-C: SW1 seitlich betaetigt (Pads 0,5 mm vom Rand, Stoessel 0,35 mm ueber der Kante)
