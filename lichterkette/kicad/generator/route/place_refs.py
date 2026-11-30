@@ -2,7 +2,8 @@ import pcbnew, sys
 from pcbnew import FromMM, ToMM, VECTOR2I, BOX2I
 path = sys.argv[1]
 b = pcbnew.LoadBoard(path)
-X0, Y0, X1, Y1 = 100.0, 100.0, 166.0, 138.0
+_e = b.GetBoardEdgesBoundingBox()  # Platinenumriss aus Edge.Cuts
+X0, Y0, X1, Y1 = ToMM(_e.GetLeft()), ToMM(_e.GetTop()), ToMM(_e.GetRight()), ToMM(_e.GetBottom())
 CLR = FromMM(0.2)
 def box(item): 
     bb = item.GetBoundingBox(); return bb
@@ -45,27 +46,31 @@ for fp in pending:
     cx, cy = c.GetCenter().x, c.GetCenter().y
     hw, hh = c.GetWidth() // 2, c.GetHeight() // 2
     found = False
-    for size in (1.0, 0.8, 0.6):
+    # Kandidaten auf einem 0,25-mm-Raster bis 6 mm um das Bauteil, naechste zuerst
+    step, rmax = FromMM(0.25), FromMM(6.0)
+    n = int(rmax // step)
+    offs = sorted(((i * step, j * step) for i in range(-n, n + 1) for j in range(-n, n + 1)),
+                  key=lambda o: o[0] * o[0] + o[1] * o[1])
+    for size in (1.0, 0.8):
         t.SetTextSize(VECTOR2I(FromMM(size), FromMM(size))); t.SetTextThickness(FromMM(size * 0.15))
+        best = None
         for ang in (0, 90):
             t.SetTextAngleDegrees(ang)
-            for gap in (0.3, 0.8, 1.4):
-                g = FromMM(gap)
-                tb = t.GetBoundingBox(); tw, th = tb.GetWidth() // 2, tb.GetHeight() // 2
-                cands = [(cx, cy - hh - g - th), (cx, cy + hh + g + th), (cx - hw - g - tw, cy), (cx + hw + g + tw, cy),
-                         (cx - hw - g - tw, cy - hh - g - th), (cx + hw + g + tw, cy - hh - g - th),
-                         (cx - hw - g - tw, cy + hh + g + th), (cx + hw + g + tw, cy + hh + g + th)]
-                for (x, y) in cands:
-                    t.SetPosition(VECTOR2I(int(x), int(y)))
-                    if ok(fp, t, placed):
-                        found = True; break
-                if found: break
-            if found: break
-        if found: break
+            for dx, dy in offs:
+                if best is not None and dx * dx + dy * dy >= best[0]:
+                    break
+                t.SetPosition(VECTOR2I(int(cx + dx), int(cy + dy)))
+                if ok(fp, t, placed):
+                    best = (dx * dx + dy * dy, ang, int(cx + dx), int(cy + dy))
+                    break
+        if best:
+            t.SetTextAngleDegrees(best[1]); t.SetPosition(VECTOR2I(best[2], best[3]))
+            found = True
+            break
     if found:
         placed.append(t.GetBoundingBox()); moved.append(f"{fp.GetReference()}@{size}mm")
     else:
         failed.append(fp.GetReference())
-        t.SetVisible(False)   # nur auf F.Fab sichtbar lassen waere besser; hier: auf Silk ausblenden
+        t.SetVisible(False)   # kein Platz auf dem Bestueckungsdruck; F.Fab zeigt die Referenz weiterhin
 print('moved', moved); print('hidden (kein Platz)', failed)
 b.Save(path)

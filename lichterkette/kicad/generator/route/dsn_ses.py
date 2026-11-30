@@ -15,8 +15,54 @@ import sys
 import pcbnew
 
 
+EDGE_CLEARANCE = 0.5  # wie "Kupfer zum Rand" in den Projektregeln; Freerouting kennt die Regel nicht
+
+
+def edge_keepouts(b):
+    """Sperrstreifen fuer Leiterbahnen/Vias entlang des Platinenrands (nur fuer den DSN-Export)."""
+    e = b.GetBoardEdgesBoundingBox()
+    x0, y0, x1, y1 = e.GetLeft(), e.GetTop(), e.GetRight(), e.GetBottom()
+    d = pcbnew.FromMM(EDGE_CLEARANCE)
+    for (ax, ay, bx, by) in ((x0, y0, x1, y0 + d), (x0, y1 - d, x1, y1), (x0, y0, x0 + d, y1), (x1 - d, y0, x1, y1)):
+        z = pcbnew.ZONE(b)
+        z.SetIsRuleArea(True)
+        z.SetDoNotAllowTracks(True)
+        z.SetDoNotAllowVias(True)
+        z.SetDoNotAllowPads(False)
+        z.SetDoNotAllowZoneFills(False)
+        z.SetDoNotAllowFootprints(False)
+        z.SetLayerSet(pcbnew.LSET.AllCuMask())
+        o = z.Outline()
+        o.NewOutline()
+        for px, py in ((ax, ay), (bx, ay), (bx, by), (ax, by)):
+            o.Append(px, py)
+        b.Add(z)
+
+
+def thermal_vias(b):
+    """Thermische Vias im Exposed Pad des TP4056 (U2, Pad 9): Waerme in die GND-Flaeche unten.
+    Vor dem Routen setzen (gesperrt), damit Freerouting auf B.Cu nicht unter dem Pad durchlaeuft."""
+    ep = [p for p in b.FindFootprintByReference("U2").Pads() if p.GetNumber() == "9"][0]
+    c = ep.GetPosition()
+    for t in list(b.GetTracks()):  # bei erneutem Export nicht doppelt setzen
+        if t.GetClass() == "PCB_VIA" and ep.GetBoundingBox().Contains(t.GetPosition()):
+            b.Remove(t)
+    for dx in (-0.6, 0.6):
+        for dy in (-1.0, 0.0, 1.0):
+            v = pcbnew.PCB_VIA(b)
+            v.SetPosition(pcbnew.VECTOR2I(c.x + pcbnew.FromMM(dx), c.y + pcbnew.FromMM(dy)))
+            v.SetWidth(pcbnew.FromMM(0.5))
+            v.SetDrill(pcbnew.FromMM(0.3))
+            v.SetNet(ep.GetNet())
+            v.SetLocked(True)
+            b.Add(v)
+
+
 def export(pcb, dsn):
     b = pcbnew.LoadBoard(pcb)
+    thermal_vias(b)
+    b.Save(pcb)  # die thermischen Vias gehoeren zur Platine
+    edge_keepouts(b)  # nur im Speicher, die Platinendatei bleibt unveraendert
     assert pcbnew.ExportSpecctraDSN(b, dsn)
 
 

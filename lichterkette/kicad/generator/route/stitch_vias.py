@@ -3,7 +3,8 @@ from pcbnew import VECTOR2I, FromMM, ToMM
 import sys
 b = pcbnew.LoadBoard(sys.argv[1])
 gnd = b.FindNet('/GND')
-X0, Y0, W, H = 100.0, 100.0, 66.0, 38.0
+_e = b.GetBoardEdgesBoundingBox()  # Platinenumriss aus Edge.Cuts
+X0, Y0, W, H = ToMM(_e.GetLeft()), ToMM(_e.GetTop()), ToMM(_e.GetWidth()), ToMM(_e.GetHeight())
 VIA_D, VIA_DRILL, CLR, EDGE = 0.6, 0.3, 0.3, 1.0
 # Hindernisse: alle Kupferobjekte, die nicht GND sind, auf beiden Lagen
 obst = []
@@ -30,7 +31,8 @@ while y <= Y0 + H - EDGE:
     while x <= X0 + W - EDGE:
         pt = VECTOR2I(FromMM(x), FromMM(y))
         c = pcbnew.SHAPE_CIRCLE(pt, FromMM(VIA_D / 2))
-        ok = not any(z.Outline().Contains(pt) for z in keep)
+        # Via samt Radius und Abstand ausserhalb der Sperrflaechen (Antenne)
+        ok = not any(z.Outline().Collide(pt, FromMM(VIA_D / 2 + CLR)) for z in keep)
         ok = ok and not any(poly.Contains(pt) for poly in cy if poly.OutlineCount())
         ok = ok and not any(s.Collide(c, FromMM(CLR)) for s in obst)
         if ok:
