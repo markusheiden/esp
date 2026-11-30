@@ -70,9 +70,10 @@ After the switch to rollback (2026-11-30), flash once completely via USB (`idf.p
 
 ## Commissioning with Apple Home
 - You need a Thread border router, for example a HomePod mini or an Apple TV 4K (2nd gen. or newer).
-- The firmware uses the esp-matter test credentials. The log shows the pairing code at startup (`SetupQRCode` / Manual Pairing Code). The default code is **3497-011-2332**.
-- Apple Home warns about an "uncertified accessory": *Add Anyway*.
-- For several devices you need individual discriminators/passcodes. Generate them with `esp-matter-mfg-tool`, otherwise the devices interfere with each other during commissioning.
+- Each board has its own factory partition (`fctry` at 0x3E0000) with its own passcode, discriminator, serial number (LK-001…) and DAC. The firmware reads its identity only from there; **a board without a flashed factory partition cannot be commissioned.**
+- Generate: `factory/gen_factory.sh [count] [first number]` (default 6 boards). Needs `esp-matter-mfg-tool` (`python3 -m venv ~/esp/mfg-venv && ~/esp/mfg-venv/bin/pip install esp-matter-mfg-tool`) and the chip-cert built in esp-matter. Output in `factory/out/<serial>/` (git-ignored, back it up): `*-partition.bin`, `*-qrcode.png` (print as a sticker) and `*-onb_codes.csv` (QR payload, manual pairing code, discriminator, passcode).
+- Flash once per board (the app and OTA updates never touch it): `esptool --chip esp32h2 -p <port> write-flash 0x3E0000 factory/out/LK-001/<uuid>-partition.bin`. The log shows the pairing code at startup (`SetupQRCode` / Manual Pairing Code).
+- Credentials are test-only: VID 0xFFF1, PID 0x8001, own PAI signed by the SDK test PAA (`Chip-Test-PAA-FFF1`), certification declaration signed with the SDK test CD key. Apple Home warns about an "uncertified accessory": *Add Anyway*.
 
 ## Checking power consumption
 1. After commissioning, set `CONFIG_LOG_DEFAULT_LEVEL_WARN=y` (menuconfig → Log). Debug output otherwise partly prevents light sleep.
