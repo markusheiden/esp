@@ -52,7 +52,7 @@ def thermal_vias(b):
         for dy in (-1.0, 0.0, 1.0):
             v = pcbnew.PCB_VIA(b)
             v.SetPosition(pcbnew.VECTOR2I(c.x + pcbnew.FromMM(dx), c.y + pcbnew.FromMM(dy)))
-            v.SetWidth(pcbnew.FromMM(0.5))
+            v.SetWidth(pcbnew.FromMM(0.6))  # Restring 0,15 mm
             v.SetDrill(pcbnew.FromMM(0.3))
             v.SetNet(ep.GetNet())
             v.SetLocked(True)
@@ -132,14 +132,55 @@ def export(pcb, dsn):
     assert pcbnew.ExportSpecctraDSN(b, dsn)
 
 
+def widen_necks(b, width, clearance):
+    w, c = pcbnew.FromMM(width), pcbnew.FromMM(clearance)
+    copper = []  # (Netz, Lage, Form) aller Pads, Bahnen und Vias
+    for fp in b.GetFootprints():
+        for p in fp.Pads():
+            for L in (pcbnew.F_Cu, pcbnew.B_Cu):
+                if p.IsOnLayer(L):
+                    copper.append((p.GetNetCode(), L, p.GetEffectiveShape(L)))
+    tracks = [t for t in b.GetTracks()]
+    widened = kept = 0
+    for t in tracks:
+        if t.GetClass() != "PCB_TRACK" or t.GetWidth() >= w:
+            continue
+        old_w = t.GetWidth()
+        t.SetWidth(w)
+        L = t.GetLayer()
+        shape = t.GetEffectiveShape(L)
+        hit = any(n != t.GetNetCode() and lay == L and shape.Collide(o, c) for n, lay, o in copper)
+        if not hit:
+            for o in tracks:
+                if o is t or o.GetNetCode() == t.GetNetCode():
+                    continue
+                if o.GetClass() == "PCB_VIA" or o.GetLayer() == L:
+                    if shape.Collide(o.GetEffectiveShape(L), c):
+                        hit = True
+                        break
+        if hit:
+            t.SetWidth(old_w)
+            kept += 1
+        else:
+            widened += 1
+    print("necks widened", widened, "kept", kept)
+
+
 def import_(pcb, ses, netlist):
     b = pcbnew.LoadBoard(pcb)
     assert pcbnew.ImportSpecctraSES(b, ses)
     # Freerouting verjuengt Leiterbahnen zwischen engen Pads (z. B. CC2 am USB-C auf 0,125 mm).
-    # Auf die Mindestbreite der Projektregeln (0,2 mm) bringen; der DRC prueft danach die Abstaende.
-    for t in b.GetTracks():
-        if t.GetClass() == "PCB_TRACK" and t.GetWidth() < pcbnew.FromMM(0.2):
-            t.SetWidth(pcbnew.FromMM(0.2))
+    # Auf die Signalbreite (0,25 mm) bringen, aber nur, wo danach noch 0,2 mm Abstand zu allen anderen
+    # Netzen bleiben (sonst bleibt die Verjuengung, mindestens 0,2 mm laut Projektregeln).
+    widen_necks(b, 0.25, 0.2)
+    widen_necks(b, 0.2, 0.2)  # wo 0,25 mm nicht passt, wenigstens die Mindestbreite 0,2 mm
+    # Uebrige duenne GND-Bahnen (< 0,2 mm) entfernen: GND laeuft ueber die Flaechen auf beiden Lagen.
+    # Ob danach alles verbunden bleibt, prueft der DRC (unverbunden) und der Hals-Test (Zonen-Mindestbreite).
+    thin = [t for t in b.GetTracks() if t.GetClass() == "PCB_TRACK" and t.GetNetname() == "/GND"
+            and t.GetWidth() < pcbnew.FromMM(0.2)]
+    for t in thin:
+        b.Remove(t)
+    print("thin GND tracks removed", len(thin))
     # GND-Flaechen ohne Thermal-Stege anbinden (Reflow bei JLCPCB), sonst DRC starved_thermal
     for z in b.Zones():
         if not z.GetIsRuleArea() and z.GetNetname() == "/GND":

@@ -102,6 +102,10 @@ def build(out_dir, check_only=False):
         fp.tstamp = None
         fp.path = "/" + str(uuid.uuid5(uuid.NAMESPACE_URL, "lichterkette-sym-" + p["ref"]))
         fp.properties = {"MPN": p["mpn"]} if p["mpn"] else {}
+        # USB-C-Buchse: Pads im 0,5-mm-Raster liegen nur 0,2 mm auseinander (Datenblatt). Lokaler Abstand
+        # 0,15 mm fuer die Pads der Buchse; gegen Leiterbahnen gilt weiter der groessere Wert (0,25 mm).
+        if p["ref"] == "J1":
+            fp.clearance = 0.15
         # Footprints im KiCad-10-Format fuehren Referenz/Wert nur als Property; fuer die Platine
         # (kiutils schreibt das aeltere Format) als fp_text anlegen, sonst fehlt die Referenz
         if not any(type(g).__name__ == "FpText" and g.type == "reference" for g in fp.graphicItems):
@@ -175,7 +179,7 @@ def build(out_dir, check_only=False):
         z = Zone(net=netidx["GND"], netName="/GND", layers=[layer], hatch=Hatch("edge", 0.5), minThickness=0.2,
                  fillSettings=FillSettings(yes=False, thermalGap=0.3, thermalBridgeWidth=0.4))
         z.connectPads = None
-        z.clearance = 0.25
+        z.clearance = 0.25  # GND-Flaeche zu anderen Netzen (JLCPCB: 0,1 mm; 0,3 zerteilt die Flaeche)
         z.polygons = [ZonePolygon(coordinates=[Position(X0, Y0), Position(X0 + W, Y0),
                                                Position(X0 + W, Y0 + H), Position(X0, Y0 + H)])]
         b.zones.append(z)
@@ -190,7 +194,7 @@ def build(out_dir, check_only=False):
             mx, my = rot(sum(q.X for q in mp) / len(mp), sum(q.Y for q in mp) / len(mp), fa)
             dx, dy = x1 - mx, y1 - my  # von den Haltelaschen (Oeffnung) zu den Signalpins
             n = math.hypot(dx, dy)
-            b.graphicItems.append(GrText(text="+", position=Position(fx + x1 + dx / n * 2.4, fy + y1 + dy / n * 2.4),
+            b.graphicItems.append(GrText(text="+", position=Position(fx + x1 + dx / n * 2.6, fy + y1 + dy / n * 2.6),
                                          layer="F.SilkS", effects=Effects(font=Font(height=1.2, width=1.2, thickness=0.2))))
     # Versionstext auf der Rueckseite (oben ist kein Platz), gespiegelt
     b.graphicItems.append(GrText(text="Lichterkette-Matter v0.1", position=Position(X0 + W / 2, Y0 + H / 2),
