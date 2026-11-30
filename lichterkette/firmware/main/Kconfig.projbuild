@@ -4,7 +4,7 @@ menu "Lichterkette"
         int "GPIO LED_PWM (Gate Q2)"
         default 10
     config LK_GPIO_BOOST_EN
-        int "GPIO BOOST_EN (MT3608 EN)"
+        int "GPIO BOOST_EN (TPS61023 EN)"
         default 11
     config LK_GPIO_VBAT_SENSE
         int "GPIO VBAT_SENSE (Vbat/2, ADC)"

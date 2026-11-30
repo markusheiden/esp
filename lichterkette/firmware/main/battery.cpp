@@ -136,7 +136,7 @@ static void measure_and_publish(intptr_t)
     bool usb = vbus > 3000;
     uint8_t pct = mv_to_percent(vbat);
 
-    /* Tiefentladeschutz mit Hysterese (DW01A trennt erst bei ~2,4 V) */
+    /* Tiefentladeschutz mit Hysterese (S-8261 trennt erst bei 2,50 V) */
     if (vbat < CONFIG_LK_VBAT_CUTOFF_MV && !usb) {
         if (!light_driver_is_inhibited()) {
             light_driver_set_inhibit(true);

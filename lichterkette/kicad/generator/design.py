@@ -4,20 +4,25 @@ Schematic and PCB are both generated from this file."""
 # ---------------------------------------------------------------- symbols
 # side lists: (pin_number, pin_name, electrical_type)
 SYMBOLS = {
-    "TP4056": dict(ref="U", w=20.32, left=[("4", "VCC", "power_in"), ("8", "CE", "input"),
-                                           ("1", "TEMP", "input"), ("2", "PROG", "passive")],
-                   right=[("5", "BAT", "power_out"), ("7", "~{CHRG}", "open_collector"),
-                          ("6", "~{STDBY}", "open_collector")],
-                   bottom=[("3", "GND", "power_in"), ("9", "EP", "passive")]),
-    "DW01A": dict(ref="U", w=15.24, left=[("5", "VCC", "power_in"), ("2", "CS", "input"), ("4", "TD", "input")],
-                  right=[("1", "OD", "output"), ("3", "OC", "output")],
-                  bottom=[("6", "VSS", "power_in")]),
-    "FS8205A": dict(ref="Q", w=15.24, left=[("4", "G1", "input"), ("5", "G2", "input")],
-                    right=[("2", "S1", "passive"), ("3", "S1", "passive"), ("6", "S2", "passive"), ("7", "S2", "passive")],
-                    top=[("1", "D", "passive"), ("8", "D", "passive")]),
-    "MT3608": dict(ref="U", w=15.24, left=[("5", "IN", "power_in"), ("4", "EN", "input"), ("6", "NC", "no_connect")],
-                   right=[("1", "SW", "output"), ("3", "FB", "input")],
-                   bottom=[("2", "GND", "power_in")]),
+    # Lade-IC Microchip MCP73833 (DFN-10): Pins laut Datenblatt DS22005B, EP (11) an VSS
+    "MCP73833": dict(ref="U", w=20.32, left=[("1", "VDD", "power_in"), ("2", "VDD", "power_in"),
+                                             ("8", "THERM", "input"), ("6", "PROG", "passive")],
+                     right=[("9", "VBAT", "power_out"), ("10", "VBAT", "passive"),
+                            ("3", "~{STAT1}", "open_collector"), ("4", "~{STAT2}", "open_collector"),
+                            ("7", "~{PG}", "open_collector")],
+                     bottom=[("5", "VSS", "power_in"), ("11", "EP", "passive")]),
+    # Akkuschutz ABLIC S-8261 (SOT-23-6), Pinbelegung wie DW01A; DP (4) bleibt offen
+    "S-8261": dict(ref="U", w=15.24, left=[("5", "VDD", "power_in"), ("2", "VM", "input"), ("4", "DP", "input")],
+                   right=[("1", "DO", "output"), ("3", "CO", "output")],
+                   bottom=[("6", "VSS", "power_in")]),
+    # Dual-N-MOSFET Diodes DMN2024UTS (TSSOP-8): 1/8 D, 2/3 S1, 4 G1, 5 G2, 6/7 S2
+    "DMN2024UTS": dict(ref="Q", w=15.24, left=[("4", "G1", "input"), ("5", "G2", "input")],
+                       right=[("2", "S1", "passive"), ("3", "S1", "passive"), ("6", "S2", "passive"), ("7", "S2", "passive")],
+                       top=[("1", "D", "passive"), ("8", "D", "passive")]),
+    # Boost TI TPS61023 (SOT-563): 1 FB, 2 EN, 3 VIN, 4 GND, 5 SW, 6 VOUT; synchron, Trennung im Shutdown
+    "TPS61023": dict(ref="U", w=15.24, left=[("3", "VIN", "power_in"), ("2", "EN", "input"), ("1", "FB", "input")],
+                     right=[("5", "SW", "passive"), ("6", "VOUT", "power_out")],
+                     bottom=[("4", "GND", "power_in")]),
     "RT9080-33": dict(ref="U", w=15.24, left=[("1", "VIN", "power_in"), ("3", "EN", "input")],
                       right=[("5", "VOUT", "power_out"), ("4", "NC", "no_connect")],
                       bottom=[("2", "GND", "power_in")]),
@@ -30,7 +35,7 @@ SYMBOLS = {
                              ("A7", "D-", "bidirectional"), ("B7", "D-", "bidirectional"),
                              ("A8", "SBU1", "bidirectional"), ("B8", "SBU2", "bidirectional")],
                       bottom=[("A1", "GND", "passive"), ("A12", "GND", "passive"), ("B1", "GND", "passive"),
-                              ("B12", "GND", "passive"), ("S1", "SHIELD", "passive")]),
+                              ("B12", "GND", "passive"), ("SH", "SHIELD", "passive")]),
     "JST_2P_MP": dict(ref="J", w=10.16, right=[("1", "1", "passive"), ("2", "2", "passive")],
                       bottom=[("MP", "MP", "passive")]),
     # two-pin vertical parts (pin "a" top, pin "b" bottom)
@@ -49,13 +54,13 @@ FP_SRC = {
     "C_0805_2012Metric": "fp/Capacitor_SMD.pretty",
     "LED_0603_1608Metric": "fp/LED_SMD.pretty",
     "L_Bourns-SRN4018": "fp/Inductor_SMD.pretty",
-    "D_SMA": "fp/Diode_SMD.pretty",
     "SOT-23": "fp/Package_TO_SOT_SMD.pretty",
     "SOT-23-5": "fp/Package_TO_SOT_SMD.pretty",
     "SOT-23-6": "fp/Package_TO_SOT_SMD.pretty",
     "TSSOP-8_4.4x3mm_P0.65mm": "fp/Package_SO.pretty",
-    "SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm": "fp/Package_SO.pretty",
-    "USB_C_Receptacle_HRO_TYPE-C-31-M-12": "fp/Connector_USB.pretty",
+    "DFN-10-1EP_3x3mm_P0.5mm_EP1.58x2.35mm": "fp/Package_DFN_QFN.pretty",
+    "SOT-563": "fp/Package_TO_SOT_SMD.pretty",
+    "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal": "fp/Connector_USB.pretty",
     "JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal": "fp/Connector_JST.pretty",
     "SW_SPST_TL3342": "fp/Button_Switch_SMD.pretty",
     "SW_SPST_EVQP7C": "fp/Button_Switch_SMD.pretty",
@@ -71,16 +76,18 @@ def part(ref, sym, value, fp, mpn, pins, block):
     P.append(dict(ref=ref, sym=sym, value=value, fp=fp, mpn=mpn, pins=pins, block=block))
 
 # --- USB + Laden
-part("J1", "USB_C_16P", "USB-C", "USB_C_Receptacle_HRO_TYPE-C-31-M-12", "HRO TYPE-C-31-M-12",
+part("J1", "USB_C_16P", "USB-C", "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal", "GCT USB4105-GF-A",
      {"A4": "VBUS", "A9": "VBUS", "B4": "VBUS", "B9": "VBUS", "A5": "CC1", "B5": "CC2",
       "A6": "USB_DP", "B6": "USB_DP", "A7": "USB_DN", "B7": "USB_DN", "A8": None, "B8": None,
-      "A1": "GND", "A12": "GND", "B1": "GND", "B12": "GND", "S1": "GND"}, "usb")
+      "A1": "GND", "A12": "GND", "B1": "GND", "B12": "GND", "SH": "GND"}, "usb")
 part("R1", "R", "5k1", R0603, "", {"1": "CC1", "2": "GND"}, "usb")
 part("R2", "R", "5k1", R0603, "", {"1": "CC2", "2": "GND"}, "usb")
-part("U2", "TP4056", "TP4056", "SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm", "TOP POWER TP4056-42-ESOP8",
-     {"4": "VBUS", "8": "VBUS", "1": "GND", "2": "PROG", "5": "VBAT", "7": "CHRG", "6": "STDBY",
-      "3": "GND", "9": "GND"}, "usb")
-part("R3", "R", "2k (580mA)", R0603, "", {"1": "PROG", "2": "GND"}, "usb")
+# Lade-IC: STAT1 = laedt (rote LED), STAT2 = fertig (gruene LED), PG unbenutzt, THERM ohne NTC mit 10k an VSS
+part("U2", "MCP73833", "MCP73833-AMI/MF", "DFN-10-1EP_3x3mm_P0.5mm_EP1.58x2.35mm", "Microchip MCP73833-AMI/MF",
+     {"1": "VBUS", "2": "VBUS", "3": "CHRG", "4": "STDBY", "5": "GND", "6": "PROG", "7": None, "8": "THERM",
+      "9": "VBAT", "10": "VBAT", "11": "GND"}, "usb")
+part("R3", "R", "1k69 1% (592mA)", R0603, "", {"1": "PROG", "2": "GND"}, "usb")
+part("R20", "R", "10k", R0603, "", {"1": "THERM", "2": "GND"}, "usb")
 part("C1", "C", "10u", C0805, "", {"1": "VBUS", "2": "GND"}, "usb")
 part("C2", "C", "10u", C0805, "", {"1": "VBAT", "2": "GND"}, "usb")
 part("R4", "R", "1k", R0603, "", {"1": "VBUS", "2": "LED_CHRG"}, "usb")
@@ -93,27 +100,28 @@ part("R17", "R", "100k", R0603, "", {"1": "VBUS_SENSE", "2": "GND"}, "usb")
 # --- Akku + Schutz
 part("J2", "JST_2P_MP", "Akku 1S (1=+)", "JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal", "JST S2B-PH-SM4-TB(LF)(SN)",
      {"1": "VBAT", "2": "BAT_N", "MP": None}, "bat")
-part("U3", "DW01A", "DW01A", "SOT-23-6", "PUOLOP DW01A",
+part("U3", "S-8261", "S-8261AAJMD", "SOT-23-6", "ABLIC S-8261AAJMD-G2JT2G",
      {"5": "DW_VCC", "2": "DW_CS", "4": None, "1": "DW_OD", "3": "DW_OC", "6": "BAT_N"}, "bat")
-part("Q1", "FS8205A", "FS8205A", "TSSOP-8_4.4x3mm_P0.65mm", "Fortune FS8205A",
+part("Q1", "DMN2024UTS", "DMN2024UTS", "TSSOP-8_4.4x3mm_P0.65mm", "Diodes DMN2024UTS-13",
      {"4": "DW_OD", "5": "DW_OC", "2": "BAT_N", "3": "BAT_N", "6": "GND", "7": "GND",
       "1": "FET_D", "8": "FET_D"}, "bat")
-part("R6", "R", "100R", R0603, "", {"1": "VBAT", "2": "DW_VCC"}, "bat")
+part("R6", "R", "470R", R0603, "", {"1": "VBAT", "2": "DW_VCC"}, "bat")
 part("C3", "C", "100n", C0603, "", {"1": "DW_VCC", "2": "BAT_N"}, "bat")
-part("R7", "R", "1k", R0603, "", {"1": "DW_CS", "2": "GND"}, "bat")
+part("R7", "R", "2k", R0603, "", {"1": "DW_CS", "2": "GND"}, "bat")
 part("R14", "R", "1M", R0603, "", {"1": "VBAT", "2": "VBAT_SENSE"}, "bat")
 part("R15", "R", "1M", R0603, "", {"1": "VBAT_SENSE", "2": "GND"}, "bat")
 part("C11", "C", "100n", C0603, "", {"1": "VBAT_SENSE", "2": "GND"}, "bat")
 
 # --- Boost 4,5 V + Schalter
-part("U4", "MT3608", "MT3608", "SOT-23-6", "Aerosemi MT3608",
-     {"5": "VBAT", "4": "BOOST_EN", "6": None, "1": "SW_NODE", "3": "FB", "2": "GND"}, "boost")
-part("L1", "L", "10u", "L_Bourns-SRN4018", "Bourns SRN4018-100M", {"1": "VBAT", "2": "SW_NODE"}, "boost")
-part("D1", "D_Schottky", "SS34", "D_SMA", "MDD SS34", {"2": "SW_NODE", "1": "VLED"}, "boost")
+part("U4", "TPS61023", "TPS61023", "SOT-563", "TI TPS61023DRLR",
+     {"3": "VBAT", "2": "BOOST_EN", "1": "FB", "5": "SW_NODE", "6": "VLED", "4": "GND"}, "boost")
+part("L1", "L", "1u", "L_Bourns-SRN4018", "Bourns SRN4018-1R0Y", {"1": "VBAT", "2": "SW_NODE"}, "boost")
 part("C4", "C", "22u", C0805, "", {"1": "VBAT", "2": "GND"}, "boost")
 part("C5", "C", "22u", C0805, "", {"1": "VLED", "2": "GND"}, "boost")
-part("R8", "R", "649k 1%", R0603, "", {"1": "VLED", "2": "FB"}, "boost")
-part("R9", "R", "100k 1%", R0603, "", {"1": "FB", "2": "GND"}, "boost")
+part("C12", "C", "22u", C0805, "", {"1": "VLED", "2": "GND"}, "boost")
+# Vout = 0,595 V * (1 + 787k/120k) = 4,50 V (TI: R unten < 300k)
+part("R8", "R", "787k 1%", R0603, "", {"1": "VLED", "2": "FB"}, "boost")
+part("R9", "R", "120k 1%", R0603, "", {"1": "FB", "2": "GND"}, "boost")
 part("R10", "R", "100k", R0603, "", {"1": "BOOST_EN", "2": "GND"}, "boost")
 part("J3", "JST_2P_MP", "Lichterkette 4,5V (1=+)", "JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal",
      "JST S2B-PH-SM4-TB(LF)(SN)", {"1": "VLED", "2": "LED_N", "MP": None}, "boost")
@@ -149,8 +157,8 @@ part("SW2", "SW_Push", "RESET", "SW_SPST_TL3342", "E-Switch TL3342F160QG", {"1":
 PWR_FLAGS = ["VBUS", "GND", "DW_VCC", "BAT_N"]
 
 BLOCK_TITLES = {
-    "usb": "USB-C + Laden (TP4056, 580 mA)",
-    "bat": "Akku-Schutz (DW01A + FS8205A) + Akkuspannung",
-    "boost": "Boost 4,5 V (MT3608) + Low-Side-Schalter",
+    "usb": "USB-C + Laden (MCP73833, 590 mA)",
+    "bat": "Akku-Schutz (S-8261 + DMN2024UTS) + Akkuspannung",
+    "boost": "Boost 4,5 V (TPS61023) + Low-Side-Schalter",
     "mcu": "ESP32-H2 (Thread / Matter) + 3,3 V LDO RT9080 (Iq 2 uA)",
 }

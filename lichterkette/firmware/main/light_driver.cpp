@@ -1,5 +1,5 @@
 /*
- * Lichterkette: MT3608-Boost (BOOST_EN) + AO3400 Low-Side-Schalter (LED_PWM).
+ * Lichterkette: TPS61023-Boost (BOOST_EN) + AO3400 Low-Side-Schalter (LED_PWM).
  *
  * Reihenfolge Einschalten: BOOST_EN=1 -> kurz warten -> PWM-Duty setzen.
  * Reihenfolge Ausschalten: Duty=0 -> BOOST_EN=0.

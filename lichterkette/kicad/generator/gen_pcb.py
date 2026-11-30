@@ -41,20 +41,23 @@ PLACE = {
     # Boost: U4 um 90 Grad gedreht -> SW unten links (zu L1/D1), GND unten Mitte, FB unten rechts.
     # Spannungsteiler R9/R8 direkt rechts am FB-Pin (hochohmiger Knoten, weg vom SW-Knoten),
     # C5 direkt an der Kathode von D1.
-    "C4": (113.0, 127.3, 90), "L1": (117.0, 127.3, 0), "U4": (121.8, 127.0, 90),
-    "D1": (121.5, 131.8, 180), "C5": (126.9, 131.9, 0),  # D1 gedreht: SW_NODE zu L1/U4, VLED zu C5
-    "R9": (126.6, 128.0, 0), "R8": (126.6, 129.7, 180), "R10": (122.0, 123.9, 0),
+    # TPS61023: links FB/EN/VIN, rechts VOUT/SW/GND. C4 direkt unter VIN/GND (Eingang), L1 rechts am SW,
+    # C5/C12 ueber VOUT (Ausgang), Teiler R8/R9 und EN-Pulldown R10 links an FB/EN
+    "U4": (122.0, 129.5, 0), "C4": (122.0, 133.6, 0), "L1": (126.6, 131.1, 180),
+    "C5": (121.9, 127.1, 0), "C12": (121.9, 125.0, 0),
+    "R8": (118.6, 127.3, 0), "R9": (118.6, 129.0, 180), "R10": (118.6, 130.7, 180),
     "Q2": (131.8, 127.8, 0), "R18": (130.0, 132.4, 90), "R19": (132.2, 132.4, 90),
     # unten
-    "J1": (117.0, 146.8, 0),  # Front 0,45 mm ueber der Kante (Datenblatt HRO: ca. 0,49 mm)
+    "J1": (117.0, 146.325, 0),  # GCT USB4105: Front buendig mit der Kante (Footprint-Markierung "PCB Edge")
     # links neben USB-C: Lade-IC, darunter die Lade-LEDs hochkant an der Kante, mittig zwischen
     # Platinenrand (x = 100) und USB-C-Courtyard (x = 111,7)
-    "U2": (105.0, 139.5, 180),  # gedreht: PROG zeigt nach rechts, VBAT nach oben links
+    "U2": (105.0, 139.5, 0),  # MCP73833 DFN-10: links VDD/STAT/VSS, rechts VBAT/THERM/PROG
     "R4": (104.7, 144.6, 90), "R5": (107.0, 144.6, 90),
     "D2": (104.7, 148.2, 90), "D3": (107.0, 148.2, 90),
     # Lade-IC-Beschaltung direkt an den Pins, nicht an der Unterkante: R3 rechts am PROG-Pin,
     # C2 ueber dem VBAT-Pin, C1 ueber dem VBUS-Pin (Luecke unter der Schutzschaltung)
-    "R3": (110.85, 139.8, 90), "C2": (103.5, 135.4, 0), "C1": (108.0, 135.4, 0),  # R3 rechts: Platz fuer die U2-Referenz
+    "C1": (103.5, 136.6, 0), "C2": (107.3, 136.6, 0),  # C1 an VDD, C2 an VBAT
+    "R20": (109.0, 139.0, 0), "R3": (109.0, 140.9, 0),  # THERM- und PROG-Widerstand rechts an den Pins
     "R1": (114.3, 139.4, 0), "R2": (119.7, 139.4, 0),
     "R16": (125.5, 142.2, 0), "R17": (130.0, 142.2, 0),
     # rechts neben USB-C: SW1 seitlich betaetigt (Pads 0,5 mm vom Rand, Stoessel 0,35 mm ueber der Kante)
@@ -67,8 +70,36 @@ def rot(x, y, a):
     return x * math.cos(r) + y * math.sin(r), -x * math.sin(r) + y * math.cos(r)
 
 
+def _mod_usb_c(fp):
+    # GCT USB4105: Pads im 0,5-mm-Raster liegen 0,2 mm auseinander -> lokaler Abstand 0,15 mm (Bahnen daneben
+    # behalten den groesseren Netzklassen-Abstand). Die GND-Pads A1/B12/A12/B1 enden nur 0,175 mm vor den
+    # Zentrierloechern; um 0,08 mm zur Lochseite gekuerzt sind es 0,255 mm (Regel: 0,25 mm).
+    fp.clearance = 0.15
+    for pad in fp.pads:
+        if str(pad.number) in ("A1", "B12", "A12", "B1"):
+            pad.size.Y = round(pad.size.Y - 0.08, 3)
+            pad.position.Y = round(pad.position.Y - 0.04, 3)
+
+
+def _mod_sot563(fp):
+    # SOT-563 (TPS61023): Pads nach TI-Land-Pattern DRL0006A (6x 0,67 x 0,3 mm) statt 0,675 x 0,35 mm;
+    # damit bleiben 0,2 mm zwischen den Pads im 0,5-mm-Raster (Netzklassen-Abstand, ohne Ausnahme)
+    for pad in fp.pads:
+        pad.size.X, pad.size.Y = 0.67, 0.3
+
+
+# Anpassungen an Bibliotheks-Footprints; gelten fuer Platine und Projektbibliothek gleichermassen
+FP_MODS = {
+    "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal": _mod_usb_c,
+    "SOT-563": _mod_sot563,
+}
+
+
 def load_fp(name):
-    return Footprint.from_file(os.path.join(LIBS, FP_SRC[name], name + ".kicad_mod"))
+    fp = Footprint.from_file(os.path.join(LIBS, FP_SRC[name], name + ".kicad_mod"))
+    if name in FP_MODS:
+        FP_MODS[name](fp)
+    return fp
 
 
 def courtyard(fp):
@@ -102,10 +133,6 @@ def build(out_dir, check_only=False):
         fp.tstamp = None
         fp.path = "/" + str(uuid.uuid5(uuid.NAMESPACE_URL, "lichterkette-sym-" + p["ref"]))
         fp.properties = {"MPN": p["mpn"]} if p["mpn"] else {}
-        # USB-C-Buchse: Pads im 0,5-mm-Raster liegen nur 0,2 mm auseinander (Datenblatt). Lokaler Abstand
-        # 0,15 mm fuer die Pads der Buchse; gegen Leiterbahnen gilt weiter der groessere Wert (0,25 mm).
-        if p["ref"] == "J1":
-            fp.clearance = 0.15
         # Footprints im KiCad-10-Format fuehren Referenz/Wert nur als Property; fuer die Platine
         # (kiutils schreibt das aeltere Format) als fp_text anlegen, sonst fehlt die Referenz
         if not any(type(g).__name__ == "FpText" and g.type == "reference" for g in fp.graphicItems):
@@ -166,12 +193,12 @@ def build(out_dir, check_only=False):
         s, e = corners[i], corners[(i + 1) % 4]
         b.graphicItems.append(GrLine(start=Position(*s), end=Position(*e), layer="Edge.Cuts", width=0.1))
     # Keine eigene Antennen-Sperrflaeche mehr: die Antenne liegt ausserhalb, die Zone im Modul-Footprint reicht
-    # Boost-Schleife U4 -> D1 -> C5 -> GND: auf B.Cu keine Leiterbahnen darunter, damit die GND-Flaeche
+    # Boost-Schleife U4 (SW -> VOUT) -> C5/C12 -> GND: auf B.Cu keine Leiterbahnen darunter, damit die GND-Flaeche
     # als Rueckleiter direkt unter der Schleife durchgehend bleibt (Vias erlaubt fuer die GND-Anbindung)
     ko = Zone(netName="", layers=["B.Cu"], hatch=Hatch("edge", 0.5), name="Boost-Rueckstrom",
               keepoutSettings=KeepoutSettings("not_allowed", "allowed", "allowed", "allowed", "allowed"))
-    ko.polygons = [ZonePolygon(coordinates=[Position(118.0, 127.6), Position(129.0, 127.6),
-                                            Position(129.0, 134.0), Position(118.0, 134.0)])]
+    ko.polygons = [ZonePolygon(coordinates=[Position(120.0, 126.0), Position(129.2, 126.0),
+                                            Position(129.2, 134.7), Position(120.0, 134.7)])]
     ko.connectPads = None
     b.zones.append(ko)
     # GND pours on both layers (fill with 'B' in KiCad)
@@ -213,7 +240,10 @@ def build(out_dir, check_only=False):
     lib_dir = os.path.join(out_dir, f"{LIB}.pretty")
     os.makedirs(lib_dir, exist_ok=True)
     for name, src in FP_SRC.items():
-        shutil.copy(os.path.join(LIBS, src, name + ".kicad_mod"), lib_dir)
+        if name in FP_MODS:
+            load_fp(name).to_file(os.path.join(lib_dir, name + ".kicad_mod"))
+        else:
+            shutil.copy(os.path.join(LIBS, src, name + ".kicad_mod"), lib_dir)
     return b, rects, probs
 
 

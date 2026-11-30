@@ -1,31 +1,33 @@
 Referenzen;Anzahl;Wert;Hersteller-Teil;LCSC;Footprint;ca. EUR/Stk;ca. EUR;Hinweis
-J1;1;USB-C;HRO TYPE-C-31-M-12;C165948;USB_C_Receptacle_HRO_TYPE-C-31-M-12;0.15;0.15;
+J1;1;USB-C;GCT USB4105-GF-A;;USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal;0.71;0.71;Schlitze im Footprint 0,6 mm (AISLER verlangt ≥ 0,7 mm)
 R1,R2;2;5k1;;;R_0603_1608Metric;0.02;0.04;
-U2;1;TP4056;TOP POWER TP4056-42-ESOP8;C16581;SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm;0.10;0.10;Andere Hersteller: Pinbelegung prüfen
-R3;1;2k (580mA);;;R_0603_1608Metric;0.02;0.02;1 %
+U2;1;MCP73833-AMI/MF;Microchip MCP73833-AMI/MF;C635264;DFN-10-1EP_3x3mm_P0.5mm_EP1.58x2.35mm;1.20;1.20;MCP73833T-AMI/MF = gleiches Teil auf Rolle
+R3;1;1k69 1 % (592 mA);;;R_0603_1608Metric;0.02;0.02;I = 1000 V / R_PROG
+R20;1;10k;;;R_0603_1608Metric;0.02;0.02;THERM nach GND (kein NTC)
 C1,C2,C8;3;10u;;;C_0805_2012Metric;0.03;0.09;X5R/X7R, mind. 10 V
-R4,R5,R7;3;1k;;;R_0603_1608Metric;0.02;0.06;
+R4,R5;2;1k;;;R_0603_1608Metric;0.02;0.04;
 D2;1;rot;;;LED_0603_1608Metric;0.02;0.02;Kathode = Pad 1 (im LED-Datenblatt prüfen)
 D3;1;grün;;;LED_0603_1608Metric;0.02;0.02;Kathode = Pad 1 (im LED-Datenblatt prüfen)
-R16,R17,R10,R19;4;100k;;;R_0603_1608Metric;0.02;0.08;
-J2;1;Akku 1S (1=+);JST S2B-PH-SM4-TB(LF)(SN);;JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal;0.10;0.10;Polarität des Akkusteckers prüfen
-U3;1;DW01A;PUOLOP DW01A;C351410;SOT-23-6;0.05;0.05;Andere Hersteller: Pinbelegung prüfen
-Q1;1;FS8205A;Fortune FS8205A (TSSOP-8);C16052;TSSOP-8_4.4x3mm_P0.65mm;0.05;0.05;Nicht C32254 (SOT-23-6, andere Pinbelegung)
-R6,R18;2;100R;;;R_0603_1608Metric;0.02;0.04;
+R10,R16,R17,R19;4;100k;;;R_0603_1608Metric;0.02;0.08;
+J2;1;Akku 1S (1=+);JST S2B-PH-SM4-TB(LF)(SN);C295747;JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal;0.10;0.10;Polarität des Akkusteckers prüfen
+U3;1;S-8261AAJMD;ABLIC S-8261AAJMD-G2JT2G;;SOT-23-6;1.03;1.03;4,325 V / 2,50 V / 0,15 V
+Q1;1;DMN2024UTS;Diodes DMN2024UTS-13;;TSSOP-8_4.4x3mm_P0.65mm;0.83;0.83;Dual-N-MOSFET, gemeinsamer Drain
+R6;1;470R;;;R_0603_1608Metric;0.02;0.02;
+R7;1;2k;;;R_0603_1608Metric;0.02;0.02;
+R18;1;100R;;;R_0603_1608Metric;0.02;0.02;
 C3,C11,C9;3;100n;;;C_0603_1608Metric;0.02;0.06;
 R14,R15;2;1M;;;R_0603_1608Metric;0.02;0.04;
-U4;1;MT3608;Aerosemi MT3608;C84817;SOT-23-6;0.10;0.10;
-L1;1;10u;Bourns SRN4018-100M;;L_Bourns-SRN4018;0.20;0.20;Isat 1,4 A: Kette max. ca. 0,6 A
-D1;1;SS34;MDD SS34 (SMA/DO-214AC);C8678;D_SMA;0.03;0.03;Nur SMA, nicht SMC
-C4,C5;2;22u;;;C_0805_2012Metric;0.03;0.06;X5R/X7R, mind. 10 V
-R8;1;649k 1%;;;R_0603_1608Metric;0.02;0.02;1 %
-R9;1;100k 1%;;;R_0603_1608Metric;0.02;0.02;1 %
-J3;1;Lichterkette 4,5V (1=+);JST S2B-PH-SM4-TB(LF)(SN);;JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal;0.10;0.10;
-Q2;1;AO3400A;AOS AO3400A;;SOT-23;0.03;0.03;
+U4;1;TPS61023;TI TPS61023DRLR;;SOT-563;1.23;1.23;Boost mit echter Lasttrennung (EN = 0 → Ausgang 0 V)
+L1;1;1u;Bourns SRN4018-1R0Y;;L_Bourns-SRN4018;0.33;0.33;Isat 3,7 A
+C4,C5,C12;3;22u;;;C_0805_2012Metric;0.03;0.09;X5R/X7R, mind. 10 V
+R8;1;787k 1 %;;;R_0603_1608Metric;0.02;0.02;Vout = 0,595 V × (1 + 787k/120k) = 4,50 V
+R9;1;120k 1 %;;;R_0603_1608Metric;0.02;0.02;
+J3;1;Lichterkette 4,5V (1=+);JST S2B-PH-SM4-TB(LF)(SN);C295747;JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal;0.10;0.10;
+Q2;1;AO3400A;AOS AO3400A;C20917;SOT-23;0.03;0.03;
 U5;1;RT9080-33GJ5;Richtek RT9080-33GJ5;C841192;SOT-23-5;0.10;0.10;TSOT-23-5, passt auf SOT-23-5
 C7,C10;2;1u;;;C_0603_1608Metric;0.02;0.04;C7: X5R/X7R, mind. 10 V
 U1;1;ESP32-H2-MINI-1-H4S;Espressif ESP32-H2-MINI-1-H4S;;ESP32-H2-MINI-1;3.00;3.00;Ersetzt -N4 (PCN20250104, Chip v1.2); Firmware unterstützt bis v1.99
 R11,R12,R13;3;10k;;;R_0603_1608Metric;0.02;0.06;
 SW1;1;BOOT / Taster (seitlich);Panasonic EVQ-P7C01P;C388883;SW_SPST_EVQP7C;0.30;0.30;EVQ-P7C01K ist abgekündigt
-SW2;1;RESET;E-Switch TL3342F160QG;;SW_SPST_TL3342;0.15;0.15;
-;;;;;Summe Bauteile (ohne Akku, PCB, Versand);;5.13;
+SW2;1;RESET;E-Switch TL3342F160QG;;SW_SPST_TL3342;0.52;0.52;
+;;;;;Summe Bauteile (ohne Akku, PCB, Versand);;10.20;

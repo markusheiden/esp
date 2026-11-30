@@ -8,7 +8,7 @@ Gerätetyp **Dimmable Light** mit **Power Source**-Cluster (Akku, wiederaufladba
 | GPIO | Funktion |
 |---|---|
 | 10 | LED_PWM → Gate Q2 (AO3400), 2 kHz, 12 Bit, quadratische Helligkeitskurve |
-| 11 | BOOST_EN → MT3608 |
+| 11 | BOOST_EN → TPS61023 EN |
 | 1 | VBAT_SENSE (Vbat/2, ADC1) |
 | 4 | VBUS_SENSE (Vbus/2, ADC1) → Ladeanzeige |
 | 9 | Taster: kurz = an/aus, 10 s halten = Werksreset |
