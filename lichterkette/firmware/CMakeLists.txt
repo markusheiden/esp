@@ -5,6 +5,9 @@ if(NOT DEFINED ENV{ESP_MATTER_PATH})
     message(FATAL_ERROR "Please set ESP_MATTER_PATH to the path of esp-matter repo")
 endif(NOT DEFINED ENV{ESP_MATTER_PATH})
 
+# Firmware-Version. PROJECT_VER_NUMBER muss bei jedem OTA-Release steigen (Matter vergleicht
+# nur die Zahl). Hier im Release-Commit hochzaehlen; bewusst keine Uebersteuerung per -D oder
+# Umgebungsvariable, die bliebe im CMake-Cache haengen und spaetere Builds truegen die alte Version.
 set(PROJECT_VER "0.1.0")
 set(PROJECT_VER_NUMBER 1)
 

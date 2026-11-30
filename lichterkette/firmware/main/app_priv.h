@@ -22,6 +22,18 @@ esp_err_t light_driver_apply_from_matter(uint16_t endpoint_id);
 /* Vom Akku-Modul: Kette sperren/freigeben (Tiefentladeschutz in Software). */
 void light_driver_set_inhibit(bool inhibit);
 bool light_driver_is_inhibited();
+/* Vom Akku-Modul: maximale Helligkeit in % (100 = keine Begrenzung), weich ueberblendet. */
+void light_driver_set_cap(uint8_t max_pct);
+/* Identify: Kette blinkt bis Stop bzw. spielt einen TriggerEffect (Identify::EffectIdentifierEnum). */
+void light_driver_identify_start();
+void light_driver_identify_stop();
+void light_driver_identify_effect(uint8_t effect_id);
+
+/* ---------- OTA ---------- */
+/* Nach einem OTA-Update: neue Firmware bestaetigen bzw. nach Timeout zurueckrollen. */
+void ota_validation_start();
+/* Aus dem Matter-Event-Callback: Thread verbunden bzw. Server bereit. */
+void ota_validation_on_event(const chip::DeviceLayer::ChipDeviceEvent *event);
 
 /* ---------- Taster ---------- */
 esp_err_t button_init(uint16_t endpoint_id);

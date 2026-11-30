@@ -14,7 +14,7 @@ Ein Matter-Gerät (Apple Home), das handelsübliche 4,5-V-Lichterketten (für 3�
 - 4,5 V: TI TPS61023DRLR (synchroner Boost, SOT-563, echte Lasttrennung, 0,1 µA aus), L1 Bourns SRN4018-1R0Y 1 µH, Cout 2 × 22 µF (C5/C12), Cin C4 22 µF, FB 787k/120k → 4,50 V (VREF 0,595 V).
 - Schalten/Dimmen: AO3400A low-side in der Minus-Leitung der Kette, PWM 2 kHz (Dimmen; der TPS61023 trennt bei BOOST_EN=0 den Ausgang selbst).
 - GPIO10 LED_PWM, GPIO11 BOOST_EN, GPIO1 Vbat/2 (1M/1M), GPIO4 Vbus/2 (100k/100k), GPIO9 BOOT/Taster, GPIO8 10k Pull-up, USB D-/D+ = GPIO26/27
-- Matter: Vendor-ID 0xFFF1 (Test), Product-ID **0x8001** geplant (0x8000 nicht verwenden, die nutzen alle Beispiele). Test-DAC/-CD aus dem SDK decken 0x8000–0x801F ab.
+- Matter: Vendor-ID 0xFFF1 (Test), Product-ID **0x8001** (seit 30.11.2026 in `sdkconfig.defaults`; 0x8000 nicht verwenden, die nutzen alle Beispiele). Test-DAC/-CD aus dem SDK decken 0x8000–0x801F ab.
 - OTA: über **Home Assistant Matter Server** als OTA-Provider (Multi-Admin neben Apple Home). GitHub Releases dienen nur als Ablage der `.ota`-Dateien. Apple Home verteilt kein OTA für unzertifizierte Geräte.
 
 ## Stand
@@ -42,14 +42,15 @@ Ein Matter-Gerät (Apple Home), das handelsübliche 4,5-V-Lichterketten (für 3�
 - `generator/`: Python-Skripte (design.py = Single Source of Truth, gen_sch.py, gen_pcb.py, verify.py). Sie brauchen kiutils und die Libraries unter `kicad/libs` oder `$LICHTERKETTE_LIBS`: Footprints in den Unterordnern laut `design.FP_SRC` (z. B. `fp/Resistor_SMD.pretty`), Espressif-Symbole unter `esp/symbols/Espressif.kicad_sym` (github.com/espressif/kicad-libraries). Am 30.11.2026 so gelaufen: kiutils in einem venv, Footprint-Baum aus `Lichterkette.pretty` nach `FP_SRC` nachgebaut (gleiche Dateien), `Espressif.kicad_sym` aus kicad-libraries @ d5b68fd. Liegt nicht im Projekt, bei Bedarf neu anlegen. Ablauf: `gen_sch.py <dir>/lichterkette.kicad_sch`, `gen_pcb.py <dir>`, `verify.py <dir>`. `verify.py` kann nur frisch erzeugte Platinen lesen; eine von KiCad 10 gespeicherte (geroutete) Platine parst kiutils nicht. Erst in ein Testverzeichnis erzeugen, prüfen, dann kopieren. Achtung: Routing in KiCad geht beim Neuerzeugen der Platine verloren.
 
 ### firmware/ (esp-matter, ESP-IDF)
-- Baut fehlerfrei (30.11.2026) mit esp-matter main @ d6e9332 und **ESP-IDF v6.0.2** (lokal `~/esp/esp-idf-v6.0.2`, `~/esp/esp-matter`). Auf Hardware **nicht getestet**. App 1,68 MB = 85 % der OTA-Partition.
+- Baut fehlerfrei (30.11.2026) mit esp-matter main @ d6e9332 und **ESP-IDF v6.0.2** (lokal `~/esp/esp-idf-v6.0.2`, `~/esp/esp-matter`). Auf Hardware **nicht getestet**. App 0x19c5f0 ≈ 1,69 MB = 86 % der OTA-Partition. `sdkconfig` ist gitignored; nach Änderungen an `sdkconfig.defaults` die `sdkconfig` löschen (sonst gelten die alten Werte weiter).
 - Build-Fallen: gn aus esp-matter (`…/.environment/cipd/packages/pigweed`) vor Homebrew-gn in den PATH stellen. esp-matter `install.sh` braucht Rosetta (zap-cli ist x86_64); seit 30.11.2026 installiert, chip-tool/chip-cert sind gebaut.
 - Beim ersten Build behoben: Power-Source-Attribute brauchen im Legacy-Datenmodell min/max, `ScheduleWork` ist `[[nodiscard]]` (jetzt `LogErrorOnFailure`), `CONFIG_GPIO_BUTTON_SUPPORT_POWER_SAVE` gibt es in button v4 nicht mehr (Power Save per `enable_power_save`).
 - Gerätetyp Dimmable Light + Power Source Cluster (Battery + Rechargeable) am Licht-Endpunkt
-- light_driver.cpp: Reihenfolge Boost/PWM, PM-Lock während die Kette an ist
-- battery.cpp: ADC, Tiefentladeschutz (aus < 3,3 V, wieder an > 3,5 V oder mit USB)
+- light_driver.cpp: Reihenfolge Boost/PWM, PM-Lock während der Boost an ist, LEDC-Hardware-Fades (ein/aus 500 ms, Level 200 ms), Boost erst nach dem Ausblenden aus (esp_timer → ScheduleWork; alles läuft im Matter-Thread). Identify: Blinken bis STOP, TriggerEffect Blink/Breathe/Okay/ChannelChange/Finish/Stop. `OnOffTransitionTime` = 5 (0,5 s), weil das SDK bei On/Off sonst CurrentLevel auf Minimum und zurück springen lässt.
+- battery.cpp: ADC; < 3,55 V Helligkeit auf 40 % begrenzt (aufgehoben ab 3,7 V oder USB); < 3,3 V 30 s Ausblenden + Sperre (frei ab 3,5 V oder mit USB). Ladezustand „voll“ nur geschätzt (Vbat ≥ 4,15 V bei USB), STAT1/STAT2 des Laders hängen nicht am ESP.
 - button.cpp: kurz drücken = Toggle, 10 s = Werksreset
-- **Offen:** Test auf Hardware (bzw. einem ESP32-H2-DevKit): Koppeln, Light Sleep, Strom. Power Source auf dem Licht-Endpunkt prüfen (alternativ Endpunkt 0, falls Apple Home den Akku nicht anzeigt). Danach Product-ID 0x8001 und eigene Factory-Partition per esp-matter-mfg-tool, CONFIG_CHIP_OTA_IMAGE_BUILD=y, GitHub-Actions-Workflow für .ota-Releases.
+- ota.cpp: Rollback (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`). Neue Firmware wird bestätigt bei Thread-Verbindung (gekoppelt) bzw. kServerReady (ungekoppelt), sonst nach 600 s Rollback. Das SDK selbst bestätigt nie. `CONFIG_CHIP_OTA_IMAGE_BUILD=y` erzeugt `build/lichterkette-ota.bin`. Version: `PROJECT_VER`/`PROJECT_VER_NUMBER` nur in CMakeLists.txt (Übersteuerung per Env/-D bleibt im CMake-Cache hängen, getestet).
+- **Offen:** Test auf Hardware (bzw. einem ESP32-H2-DevKit): Koppeln, Light Sleep, Strom, Fades/Identify, OTA mit Rollback (Testablauf in firmware/README.md). Power Source auf dem Licht-Endpunkt prüfen (alternativ Endpunkt 0, falls Apple Home den Akku nicht anzeigt). Eigene Factory-Partition per esp-matter-mfg-tool, GitHub-Actions-Workflow für .ota-Releases. Ideen: Taster-Doppelklick/Halten zum Dimmen, Effekte (Kerze) per Mode Select, Restlaufzeit (BatTimeRemaining); Hardware: STAT1/STAT2 an freie GPIOs (2, 3, 5, 12, 22, 25, 0) für echten Ladezustand.
 
 ## Kosten (Schätzung)
 ~5 € Bauteile pro Platine, Akku 6–10 €. Erste Bestellung mit 3 Geräten ca. 60–80 € inkl. Versand.

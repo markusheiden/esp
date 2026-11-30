@@ -23,6 +23,23 @@ menu "Lichterkette"
         int "Wartezeit nach BOOST_EN (ms)"
         default 3
 
+    config LK_FADE_ON_MS
+        int "Einblenden beim Einschalten (ms)"
+        default 500
+        help
+            Gilt fuer den Taster. Fuer Matter-On/Off-Befehle setzt die Firmware daraus den
+            Startwert von OnOffTransitionTime (1/10 s); dann blendet das SDK ueber die
+            Helligkeit ein und aus, Controller koennen den Wert aendern.
+    config LK_FADE_OFF_MS
+        int "Ausblenden beim Ausschalten (ms)"
+        default 500
+    config LK_FADE_LEVEL_MS
+        int "Ueberblenden bei Helligkeitsaenderung (ms)"
+        default 200
+        help
+            Matter-Uebergaenge (TransitionTime) kommen als viele kleine Level-Schritte;
+            jeder Schritt wird so weich ueberblendet.
+
     config LK_VBAT_CUTOFF_MV
         int "Kette abschalten unter (mV)"
         default 3300
@@ -30,13 +47,47 @@ menu "Lichterkette"
         int "Kette wieder erlauben ab (mV)"
         default 3500
     config LK_VBAT_WARN_MV
-        int "Akku-Warnung unter (mV)"
+        int "Akku-Warnung und Helligkeitsbegrenzung unter (mV)"
         default 3550
+    config LK_VBAT_WARN_RELEASE_MV
+        int "Helligkeitsbegrenzung aufheben ab (mV)"
+        default 3700
+        help
+            Hysterese: Unter Last sackt der Akku ab; die Begrenzung entlastet ihn,
+            die Spannung steigt wieder. Ohne Abstand zur Warnschwelle wuerde die
+            Begrenzung bei jeder Messung an- und ausgehen.
+    config LK_LOWBAT_MAX_PCT
+        int "Maximale Helligkeit bei schwachem Akku (%)"
+        range 5 100
+        default 40
+    config LK_LOWBAT_CAP_FADE_MS
+        int "Ueberblenden auf die Begrenzung (ms)"
+        default 3000
+    config LK_LOWBAT_OFF_FADE_MS
+        int "Langsames Ausblenden bei leerem Akku (ms)"
+        default 30000
+        help
+            Bei Unterschreiten der Abschaltschwelle blendet die Kette ueber diese
+            Zeit aus statt hart abzuschalten. Die Schutzschaltung trennt erst bei
+            2,50 V, es bleibt also reichlich Reserve.
     config LK_BATTERY_INTERVAL_S
         int "Akku-Messintervall (s)"
         default 60
     config LK_BATTERY_CAPACITY_MAH
         int "Akkukapazitaet (mAh, nur Info)"
         default 2000
+
+    config LK_OTA_VALIDATE_TIMEOUT_S
+        int "OTA: neue Firmware muss sich binnen (s) bewaehren"
+        default 600
+        help
+            Nach einem OTA-Update startet die neue Firmware im Zustand "pending verify".
+            Sie gilt als gut, sobald das Geraet wieder im Thread-Netz haengt (bzw. sofort,
+            wenn es noch nicht gekoppelt ist). Klappt das nicht in dieser Zeit, kehrt das
+            Geraet zur vorherigen Firmware zurueck.
+
+    config LK_IDENTIFY_ON_MS
+        int "Identify: Blinktakt (ms)"
+        default 500
 
 endmenu

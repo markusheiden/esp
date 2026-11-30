@@ -5,6 +5,9 @@
  * Ein esp_timer weckt alle CONFIG_LK_BATTERY_INTERVAL_S Sekunden; Messung und
  * Attribut-Updates laufen ueber ScheduleWork im Matter-Thread (Stack-Lock gehalten).
  *
+ * Schwacher Akku (< LK_VBAT_WARN_MV): Helligkeit auf LK_LOWBAT_MAX_PCT begrenzt.
+ * Leerer Akku (< LK_VBAT_CUTOFF_MV): Kette blendet ueber LK_LOWBAT_OFF_FADE_MS aus.
+ *
  * Hinweis: Bei leuchtender Kette sackt Vbat unter Last ab. Die Prozentanzeige ist
  * deshalb im Aus-Zustand genauer; fuer die Abschaltschwelle ist der Lastwert richtig.
  */
@@ -136,7 +139,16 @@ static void measure_and_publish(intptr_t)
     bool usb = vbus > 3000;
     uint8_t pct = mv_to_percent(vbat);
 
-    /* Tiefentladeschutz mit Hysterese (S-8261 trennt erst bei 2,50 V) */
+    /* Schwacher Akku: Helligkeit begrenzen (entlastet den Akku, verlaengert die Laufzeit).
+     * Hysterese, weil die Spannung mit der geringeren Last wieder steigt. */
+    if (vbat < CONFIG_LK_VBAT_WARN_MV && !usb) {
+        light_driver_set_cap(CONFIG_LK_LOWBAT_MAX_PCT);
+    } else if (vbat > CONFIG_LK_VBAT_WARN_RELEASE_MV || usb) {
+        light_driver_set_cap(100);
+    }
+
+    /* Tiefentladeschutz mit Hysterese (S-8261 trennt erst bei 2,50 V). Die Kette blendet
+     * dabei langsam aus (light_driver_set_inhibit), statt hart abzuschalten. */
     if (vbat < CONFIG_LK_VBAT_CUTOFF_MV && !usb) {
         if (!light_driver_is_inhibited()) {
             light_driver_set_inhibit(true);

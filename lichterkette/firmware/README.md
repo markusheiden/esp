@@ -14,10 +14,14 @@ Gerätetyp **Dimmable Light** mit **Power Source**-Cluster (Akku, wiederaufladba
 | 9 | Taster: kurz = an/aus, 10 s halten = Werksreset |
 
 ## Verhalten
-- **Ein:** BOOST_EN=1 → 3 ms warten → PWM. **Aus:** PWM 0 → BOOST_EN=0.
+- **Ein:** BOOST_EN=1 → 3 ms warten → PWM blendet per Hardware-Fade ein (Taster: 500 ms). **Aus:** PWM blendet auf 0 aus → danach BOOST_EN=0.
+- **Matter On/Off:** Die Firmware setzt `OnOffTransitionTime` auf 0,5 s. Dann fährt das SDK die Helligkeit selbst hoch und runter; Controller (z. B. Home Assistant) können den Wert ändern. Helligkeitsänderungen werden über 200 ms überblendet, auch die vielen kleinen Schritte eines Matter-Übergangs.
+- **Identify** (z. B. „Identifizieren“ in Home Assistant oder Apple Home): Die Kette blinkt im 0,5-s-Takt, bis die Identify-Zeit abläuft. TriggerEffect: Blink (1×), Breathe (15× weich), Okay (2× kurz), Channel Change (8 s hell), Finish/Stop. Danach stellt sie den vorherigen Zustand wieder her. Bei leerem Akku wird Identify ignoriert.
 - Solange die Kette leuchtet, ist Light Sleep gesperrt (PM-Lock). Ist sie aus, schläft der Chip zwischen den Thread-Polls (1 s).
 - Die Akkumessung läuft alle 60 s und meldet BatVoltage, BatPercentRemaining, BatChargeLevel und BatChargeState.
-- **Unter 3,3 V** (ohne USB) schaltet die Firmware die Kette ab und meldet „kritisch“. Einschalten wird dann abgelehnt. Ab 3,5 V oder mit USB ist sie wieder freigegeben.
+- **Unter 3,55 V** (ohne USB) begrenzt die Firmware die Helligkeit auf 40 % (über 3 s übergeblendet) und meldet „Warnung“. Das entlastet den Akku. Die Begrenzung endet ab 3,7 V oder mit USB (Hysterese, weil die Spannung mit weniger Last wieder steigt). Das Matter-Level bleibt dabei unverändert, nur die Kette ist dunkler.
+- **Unter 3,3 V** (ohne USB) blendet die Firmware die Kette über 30 s aus, statt hart abzuschalten, und meldet „kritisch“. Einschalten wird dann abgelehnt. Ab 3,5 V oder mit USB ist sie wieder freigegeben. Die Schutzschaltung trennt erst bei 2,50 V.
+- Alle Schwellen und Zeiten stehen in `idf.py menuconfig` → *Lichterkette*.
 - Nach einem Neustart stellt die Firmware den letzten Zustand und die letzte Helligkeit wieder her (StartUpOnOff/StartUpCurrentLevel = null).
 
 ## Einrichten (einmalig)
@@ -47,7 +51,17 @@ idf.py -p /dev/cu.usbmodem* flash monitor     # USB-C direkt (USB-Serial-JTAG de
 ```
 Falls der Chip nicht in den Download-Modus geht: BOOT gedrückt halten, RESET kurz drücken, BOOT loslassen.
 
-Die App ist ca. 1,68 MB groß, das sind 85 % der OTA-Partition (1,875 MB) bei Log-Level INFO.
+Die App ist ca. 1,69 MB groß, das sind 86 % der OTA-Partition (1,875 MB) bei Log-Level INFO.
+
+Nach dem Wechsel auf Rollback (30.11.2026) einmal komplett per USB flashen (`idf.py flash`), weil der neue Bootloader nötig ist. Ein OTA-Update tauscht nur die App.
+
+## OTA-Updates
+- Matter-OTA-Requestor ist an. Provider ist der **Home Assistant Matter Server** (Apple Home verteilt kein OTA für unzertifizierte Geräte).
+- Jeder Build erzeugt zusätzlich `build/lichterkette-ota.bin`: die App mit Matter-OTA-Header (VID 0xFFF1, PID 0x8001, Versionsnummer, Versionstext, SHA-256). Prüfen mit `python3 $ESP_MATTER_PATH/connectedhomeip/connectedhomeip/src/app/ota_image_tool.py show build/lichterkette-ota.bin`.
+- **Version:** Matter vergleicht nur die Zahl `PROJECT_VER_NUMBER`. Sie muss bei jedem Release steigen. Sie steht mit dem Versionstext in `CMakeLists.txt` und wird im Release-Commit hochgezählt (CMake übernimmt die Änderung beim nächsten `idf.py build` automatisch).
+- **Rollback:** Eine neue Firmware startet „auf Probe“. `main/ota.cpp` bestätigt sie, sobald das Gerät wieder im Thread-Netz ist (ungekoppelt: sobald der Matter-Server läuft). Gelingt das nicht binnen 600 s oder stürzt sie vorher ab, startet wieder die vorherige Firmware.
+- Ein Update dauert einige Minuten, weil das Gerät als ICD nur zeitweise empfängt (geschätzt, nicht gemessen).
+- **Auf Hardware noch nicht getestet.** Test: v1 flashen und koppeln, v2 (`PROJECT_VER_NUMBER` 2) per OTA einspielen → im Log „Neue Firmware bestätigt“. Rollback: v3 einspielen und direkt danach den Border Router vom Netz nehmen → nach 600 s startet v2 wieder.
 
 ## Koppeln mit Apple Home
 - Du brauchst einen Thread Border Router, zum Beispiel einen HomePod mini oder ein Apple TV 4K (2. Gen. oder neuer).
@@ -61,8 +75,9 @@ Die App ist ca. 1,68 MB groß, das sind 85 % der OTA-Partition (1,875 MB) bei Lo
 3. Kommt es nicht auf Reaktionszeit an, kannst du `CONFIG_ICD_SLOW_POLL_INTERVAL_MS` erhöhen (2000 oder 3000). Das spart Strom, dafür reagiert die Kette entsprechend langsamer.
 
 ## Dateien
-- `main/app_main.cpp`: Matter-Node, Dimmable-Light-Endpunkt, Attribut-Callbacks
-- `main/light_driver.cpp`: Boost und PWM mit Einschaltreihenfolge und PM-Lock
-- `main/battery.cpp`: ADC, Power Source Cluster, Tiefentladeschutz
+- `main/app_main.cpp`: Matter-Node, Dimmable-Light-Endpunkt, Attribut- und Identify-Callbacks
+- `main/light_driver.cpp`: Boost und PWM mit Einschaltreihenfolge, Hardware-Fades, PM-Lock, Helligkeitsbegrenzung, Identify-Effekte
+- `main/battery.cpp`: ADC, Power Source Cluster, Helligkeitsbegrenzung und Tiefentladeschutz
+- `main/ota.cpp`: Bestätigung bzw. Rollback nach einem OTA-Update
 - `main/button.cpp`: Taster (an/aus, Werksreset)
-- `sdkconfig.defaults`: H2, Thread-MTD, Light Sleep, ICD-Parameter
+- `sdkconfig.defaults`: H2, Thread-MTD, Light Sleep, ICD-Parameter, VID/PID, OTA-Image, Rollback

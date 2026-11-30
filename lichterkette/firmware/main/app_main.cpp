@@ -4,6 +4,8 @@
  * mit Power Source Cluster (Akkuspannung, Ladezustand).
  *
  * Basis: esp-matter examples/icd_app + examples/light
+ *
+ * OTA: Matter-OTA-Requestor (Provider z. B. Home Assistant Matter Server), Rollback siehe ota.cpp.
  */
 #include <esp_err.h>
 #include <esp_log.h>
@@ -33,6 +35,7 @@ constexpr auto k_timeout_seconds = 300;
 
 static void app_event_cb(const ChipDeviceEvent *event, intptr_t)
 {
+    ota_validation_on_event(event);
     switch (event->Type) {
     case chip::DeviceLayer::DeviceEventType::kCommissioningComplete:
         ESP_LOGI(TAG, "Kopplung abgeschlossen");
@@ -61,6 +64,20 @@ static esp_err_t app_identification_cb(identification::callback_type_t type, uin
                                        uint8_t effect_variant, void *)
 {
     ESP_LOGI(TAG, "Identify: type %u effect %u", type, effect_id);
+    if (endpoint_id != s_light_endpoint) {
+        return ESP_OK;
+    }
+    switch (type) {
+    case identification::START:
+        light_driver_identify_start();
+        break;
+    case identification::STOP:
+        light_driver_identify_stop();
+        break;
+    case identification::EFFECT:
+        light_driver_identify_effect(effect_id);
+        break;
+    }
     return ESP_OK;
 }
 
@@ -120,6 +137,13 @@ extern "C" void app_main()
     ABORT_APP_ON_FAILURE(ep != nullptr, ESP_LOGE(TAG, "Licht-Endpunkt konnte nicht angelegt werden"));
     s_light_endpoint = endpoint::get_id(ep);
 
+    /* Ein-/Ausblenden bei On/Off-Befehlen: Matter koppelt OnOff an LevelControl und faehrt
+     * CurrentLevel ueber OnOffTransitionTime (1/10 s) hoch bzw. runter. Ohne das Attribut
+     * springt das SDK auf Minimum und zurueck und wuerde das Einblenden im Treiber abschneiden.
+     * Controller koennen den Wert aendern. */
+    cluster::level_control::attribute::create_on_off_transition_time(cluster::get(ep, LevelControl::Id),
+                                                                     CONFIG_LK_FADE_ON_MS / 100);
+
     /* Akku als Power Source am Licht-Endpunkt */
     ABORT_APP_ON_FAILURE(battery_add_cluster(ep) == ESP_OK, ESP_LOGE(TAG, "Power Source fehlgeschlagen"));
 
@@ -135,6 +159,9 @@ extern "C" void app_main()
     };
     set_openthread_platform_config(&ot_config);
 #endif
+
+    /* Nach einem OTA-Update: Probelauf starten, bevor Events eintreffen */
+    ota_validation_start();
 
     err = esp_matter::start(app_event_cb);
     ABORT_APP_ON_FAILURE(err == ESP_OK, ESP_LOGE(TAG, "Matter-Start fehlgeschlagen: %d", err));
