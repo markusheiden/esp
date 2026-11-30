@@ -58,10 +58,36 @@ def thermal_vias(b):
             b.Add(v)
 
 
+# GND-Vias direkt an den Masseanschluessen der Boost-Schleife: (Bauteil, Pad, Abstand vom Padmittelpunkt
+# in mm, vom Bauteilmittelpunkt weg). Verbinden Pin/Pad auf kurzem Weg mit der GND-Flaeche auf B.Cu.
+GND_VIAS = [("U4", "2", 1.25), ("C5", "2", 1.0), ("C4", "2", 1.2)]
+
+
+def gnd_vias(b):
+    for ref, num, dist in GND_VIAS:
+        fp = b.FindFootprintByReference(ref)
+        pad = [p for p in fp.Pads() if p.GetNumber() == num][0]
+        c, p0 = fp.GetPosition(), pad.GetPosition()
+        dx, dy = p0.x - c.x, p0.y - c.y
+        n = (dx * dx + dy * dy) ** 0.5
+        pos = pcbnew.VECTOR2I(int(p0.x + dx / n * pcbnew.FromMM(dist)), int(p0.y + dy / n * pcbnew.FromMM(dist)))
+        for t in list(b.GetTracks()):  # bei erneutem Export nicht doppelt setzen
+            if t.GetClass() == "PCB_VIA" and (t.GetPosition() - pos).EuclideanNorm() < pcbnew.FromMM(0.05):
+                b.Remove(t)
+        v = pcbnew.PCB_VIA(b)
+        v.SetPosition(pos)
+        v.SetWidth(pcbnew.FromMM(0.6))
+        v.SetDrill(pcbnew.FromMM(0.3))
+        v.SetNet(pad.GetNet())
+        v.SetLocked(True)
+        b.Add(v)
+
+
 def export(pcb, dsn):
     b = pcbnew.LoadBoard(pcb)
     thermal_vias(b)
-    b.Save(pcb)  # die thermischen Vias gehoeren zur Platine
+    gnd_vias(b)
+    b.Save(pcb)  # thermische und GND-Vias gehoeren zur Platine
     edge_keepouts(b)  # nur im Speicher, die Platinendatei bleibt unveraendert
     assert pcbnew.ExportSpecctraDSN(b, dsn)
 

@@ -161,6 +161,14 @@ def build(out_dir, check_only=False):
         s, e = corners[i], corners[(i + 1) % 4]
         b.graphicItems.append(GrLine(start=Position(*s), end=Position(*e), layer="Edge.Cuts", width=0.1))
     # Keine eigene Antennen-Sperrflaeche mehr: die Antenne liegt ausserhalb, die Zone im Modul-Footprint reicht
+    # Boost-Schleife U4 -> D1 -> C5 -> GND: auf B.Cu keine Leiterbahnen darunter, damit die GND-Flaeche
+    # als Rueckleiter direkt unter der Schleife durchgehend bleibt (Vias erlaubt fuer die GND-Anbindung)
+    ko = Zone(netName="", layers=["B.Cu"], hatch=Hatch("edge", 0.5), name="Boost-Rueckstrom",
+              keepoutSettings=KeepoutSettings("not_allowed", "allowed", "allowed", "allowed", "allowed"))
+    ko.polygons = [ZonePolygon(coordinates=[Position(118.0, 127.6), Position(129.0, 127.6),
+                                            Position(129.0, 134.0), Position(118.0, 134.0)])]
+    ko.connectPads = None
+    b.zones.append(ko)
     # GND pours on both layers (fill with 'B' in KiCad)
     for layer in ("F.Cu", "B.Cu"):
         z = Zone(net=netidx["GND"], netName="/GND", layers=[layer], hatch=Hatch("edge", 0.5), minThickness=0.2,
