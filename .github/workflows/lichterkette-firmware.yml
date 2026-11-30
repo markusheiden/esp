@@ -24,7 +24,9 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  # Only superseded pull-request runs are cancelled; on main and tags a newer run waits, so a
+  # half-finished toolchain setup still gets cached.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -48,7 +50,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       number: ${{ steps.version.outputs.number }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Read firmware version
         id: version
@@ -80,7 +82,7 @@ jobs:
 
       - name: Restore ESP-IDF
         id: cache-idf
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ${{ env.IDF_PATH }}
@@ -97,7 +99,7 @@ jobs:
 
       - name: Save ESP-IDF
         if: steps.cache-idf.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ${{ env.IDF_PATH }}
@@ -106,7 +108,7 @@ jobs:
 
       - name: Restore esp-matter
         id: cache-matter
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.ESP_MATTER_PATH }}
           key: esp-matter-${{ env.ESP_MATTER_SHA }}-idf-${{ env.IDF_VERSION }}-ubuntu-24.04
@@ -127,19 +129,20 @@ jobs:
 
       - name: Save esp-matter
         if: steps.cache-matter.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ env.ESP_MATTER_PATH }}
           key: ${{ steps.cache-matter.outputs.cache-primary-key }}
 
       - name: Restore compiler cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ env.IDF_VERSION }}-${{ env.ESP_MATTER_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-${{ env.IDF_VERSION }}-${{ env.ESP_MATTER_SHA }}-
 
       - name: Build
+        id: build
         working-directory: lichterkette/firmware
         run: |
           . "$IDF_PATH/export.sh"
@@ -154,8 +157,8 @@ jobs:
           ccache --show-stats
 
       - name: Save compiler cache
-        if: always()
-        uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        uses: actions/cache/save@v6
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ env.IDF_VERSION }}-${{ env.ESP_MATTER_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -184,7 +187,7 @@ jobs:
           (cd dist && sha256sum lichterkette-* > SHA256SUMS)
           ls -l dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: lichterkette-firmware-${{ steps.version.outputs.version }}
           path: dist/
@@ -216,7 +219,7 @@ jobs:
             echo "::error::PROJECT_VER_NUMBER $NUMBER is not higher than the released $highest"; exit 1
           fi
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: lichterkette-firmware-${{ env.VERSION }}
           path: dist
