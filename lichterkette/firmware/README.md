@@ -10,7 +10,9 @@ Device type **Dimmable Light** with a **Power Source** cluster (battery, recharg
 | 10 | LED_PWM → gate Q2 (AO3400), 2 kHz, 12 bit, quadratic brightness curve |
 | 11 | BOOST_EN → TPS61023 EN |
 | 1 | VBAT_SENSE (Vbat/2, ADC1) |
-| 4 | VBUS_SENSE (Vbus/2, ADC1) → charging indication |
+| 4 | VBUS_SENSE (Vbus/2, ADC1) → USB present |
+| 12 | CHG_STAT ← MCP73833 STAT1 via Schottky (low = charging), pull-up only while USB is present |
+| 5 | DONE_STAT ← MCP73833 STAT2 via Schottky (low = full); both high with USB = standby or temperature/timer fault |
 | 9 | Button: short = on/off, hold 10 s = factory reset |
 
 ## Behaviour

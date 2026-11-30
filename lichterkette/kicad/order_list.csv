@@ -1,35 +1,38 @@
-Part;Manufacturer part;Qty/board;Order for 5 boards;Order for 10 boards;LCSC;Conrad;DigiKey
-ESP32-H2-MINI-1-H4S;Espressif ESP32-H2-MINI-1-H4S;1;6;11;– (0 pcs);3453351;1965-ESP32-H2-MINI-1-H4SCT-ND
-MCP73833 charger IC DFN-10;Microchip MCP73833T-AMI/MF (= -AMI/MF on reel);1;7;12;C635264 (-AMI/MF);–;MCP73833T-AMI/MFCT-ND (-AMI/MF-ND currently backordered)
-S-8261 battery protection;ABLIC S-8261AAJMD-G2JT2G;1;7;12;–;–;1662-S-8261AAJMD-G2JT2GCT-ND
-Dual MOSFET TSSOP-8;Diodes DMN2024UTS-13;1;7;12;–;–;31-DMN2024UTS-13CT-ND
-TPS61023 boost SOT-563;TI TPS61023DRLR;1;7;12;–;–;296-TPS61023DRLRCT-ND
-RT9080-33 LDO;Richtek RT9080-33GJ5;1;7;12;C841192;–;1028-1509-1-ND
-AO3400A MOSFET;AOS AO3400A;1;7;12;C20917;938100260 (marketplace);785-1000-1-ND
-Inductor 1 µH;Bourns SRN4018-1R0Y;1;7;12;–;–;SRN4018-1R0YCT-ND
-USB-C receptacle;GCT USB4105-GF-A;1;6;11;–;–;2073-USB4105-GF-ACT-ND
-USB ESD protection SOT-23-6;ST USBLC6-2SC6;1;7;12;–;–;497-5235-1-ND (code unchecked)
-P-MOSFET reverse-polarity protection;AOS AO3401A;1;7;12;–;–;785-1001-1-ND (code unchecked)
-JST PH 2-pin side entry;JST S2B-PH-SM4-TB(LF)(SN);2;11;21;C295747;1217299;455-S2B-PH-SM4-TBCT-ND
-Side-actuated button (SW1);Panasonic EVQ-P7C01P;1;6;11;C388883;–;P16765CT-ND
-RESET button (SW2);E-Switch TL3342F160QG;1;6;11;– (0 pcs);–;EG2531CT-ND
-LED red 0603;e.g. Lite-On LTST-C191KRKT;1;8;13;C2286 (KENTO);1127460 (LTST-C190KRKT);160-1447-1-ND
-LED green 0603;e.g. Lite-On LTST-C191KGKT;1;8;13;C12624 (KENTO);1127464;160-1446-1-ND
-R 0603 5k1;;2;15;25;;;
-R 0603 1k69 1 %;;1;10;15;;;
-R 0603 2k;;1;10;15;;;
-R 0603 470R;;1;10;15;;;
-R 0603 1k;;2;15;25;;;
-R 0603 100k;;4;25;48;;;
-R 0603 100R;;1;10;15;;;
-R 0603 1M;;2;15;25;;;
-R 0603 787k 1 %;;1;10;15;;;
-R 0603 120k 1 %;;1;10;15;;;
-R 0603 10k;;4;25;48;;;
-C 0603 100n X7R;;3;20;36;C14663;;
-C 0603 1u X5R ≥10 V;;2;15;25;C15849;;
-C 0805 10u X5R ≥10 V;;3;20;36;C15850;;
-C 0805 22u X5R ≥10 V;;3;20;36;C45783;;
+Part;Manufacturer part;Qty/board;Order for 6 boards;LCSC;Conrad;DigiKey
+ESP32-H2-MINI-1-H4S;Espressif ESP32-H2-MINI-1-H4S;1;7;– (0 pcs);3453351;1965-ESP32-H2-MINI-1-H4SCT-ND
+MCP73833 charger IC DFN-10;Microchip MCP73833T-AMI/MF (= -AMI/MF on reel);1;8;C635264 (-AMI/MF);–;MCP73833T-AMI/MFCT-ND (-AMI/MF-ND currently backordered)
+S-8261 battery protection;ABLIC S-8261AAJMD-G2JT2G;1;8;–;–;1662-S-8261AAJMD-G2JT2GCT-ND
+Dual MOSFET TSSOP-8;Diodes DMN2024UTS-13;1;8;–;–;31-DMN2024UTS-13CT-ND
+TPS61023 boost SOT-563;TI TPS61023DRLR;1;8;–;–;296-TPS61023DRLRCT-ND
+RT9080-33 LDO;Richtek RT9080-33GJ5;1;8;C841192;–;1028-1509-1-ND
+AO3400A MOSFET;AOS AO3400A;1;8;C20917;938100260 (marketplace);785-1000-1-ND
+Inductor 1 µH;Bourns SRN4018-1R0Y;1;8;–;–;SRN4018-1R0YCT-ND
+USB-C receptacle;GCT USB4105-GF-A;1;7;–;–;2073-USB4105-GF-ACT-ND
+USB ESD protection SOT-23-6;ST USBLC6-2SC6;1;8;–;–;497-5235-1-ND (code unchecked)
+P-MOSFET reverse-polarity protection;AOS AO3401A;1;8;–;–;785-1001-1-ND (code unchecked)
+Schottky SOD-323 (D4, D5, charge state);Diodes BAT54WS-7-F;2;14;–;–;BAT54WS-FDICT-ND (code unchecked)
+JST PH 2-pin side entry (J3);JST S2B-PH-SM4-TB(LF)(SN);1;7;C295747;1217299;455-S2B-PH-SM4-TBCT-ND
+JST PH 3-pin side entry (J2, battery);JST S3B-PH-SM4-TB(LF)(SN);1;7;–;–;455-S3B-PH-SM4-TBCT-ND (code unchecked)
+Side-actuated button (SW1);Panasonic EVQ-P7C01P;1;7;C388883;–;P16765CT-ND
+RESET button (SW2);E-Switch TL3342F160QG;1;7;– (0 pcs);–;EG2531CT-ND
+LED red 0603;e.g. Lite-On LTST-C191KRKT;1;9;C2286 (KENTO);1127460 (LTST-C190KRKT);160-1447-1-ND
+LED green 0603;e.g. Lite-On LTST-C191KGKT;1;9;C12624 (KENTO);1127464;160-1446-1-ND
+R 0603 5k1;;2;17;;;
+R 0603 1k69 1 %;;1;11;;;
+R 0603 2k;;1;11;;;
+R 0603 470R;;1;11;;;
+R 0603 1k;;2;17;;;
+R 0603 100k;;4;29;;;
+R 0603 100R;;1;11;;;
+R 0603 1M;;2;17;;;
+R 0603 787k 1 %;;1;11;;;
+R 0603 120k 1 %;;1;11;;;
+R 0603 10k;;3;23;;;
+C 0603 100n X7R;;3;23;C14663;;
+C 0603 1u X5R ≥10 V;;2;17;C15849;;
+C 0805 10u X5R ≥10 V;;3;23;C15850;;
+C 0805 22u X5R ≥10 V;;3;23;C45783;;
+Battery (not on the board);LiPol Battery LP103450A 2000 mAh, PCM, 10k NTC B3435, ask for JST PHR-3 (1 = +, 2 = NTC, 3 = −);1;6;–;–;– (lithium-polymer-akkus.de, on request, MOQ 5)
 
-LCSC column "–" for the new parts (S-8261, DMN2024UTS, TPS61023, SRN4018-1R0Y, USB4105, USBLC6-2SC6, AO3401A): not looked up, not "unavailable". DigiKey.de 2026-11-30: everything in stock (MCP73833 only as T variant; ESP32-H2-MINI-1-H4S only approx. 200 pcs, then 17 weeks; S-8261 approx. 2800 pcs). Yageo RC0603FR-07100KL (100k) sold out until 2026-12-21 → choose another brand.
-Spares: +1 module/mechanical, +2 ICs/semiconductors, +3 LEDs, passives +20 % (at least +5). LCSC mostly sells 0603 resistors in lots of 100 (a few cents).
+Quantities for 6 boards (AISLER sells boards in sets of 3). LCSC column "–": not looked up, not "unavailable". DigiKey.de 2026-11-30: everything in stock (MCP73833 only as T variant; ESP32-H2-MINI-1-H4S only approx. 200 pcs, then 17 weeks; S-8261 approx. 2800 pcs). Yageo RC0603FR-07100KL (100k) sold out until 2026-12-21 → choose another brand.
+Spares: +1 module/mechanical, +2 ICs/semiconductors, +3 LEDs, passives +20 % (at least +5). Mating plugs for the fairy light (JST PHR-2 + crimp contacts) are not included.

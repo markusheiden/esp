@@ -2,6 +2,9 @@
  * Battery monitoring and Matter Power Source cluster (Battery + Rechargeable).
  *
  * VBAT_SENSE = Vbat/2 (1M/1M), VBUS_SENSE = Vbus/2 (100k/100k).
+ * Charge state from the charger's status outputs: STAT1 -> Schottky -> CHG_STAT (GPIO12, low = charging),
+ * STAT2 -> Schottky -> DONE_STAT (GPIO5, low = full). The GPIO pull-ups are enabled only while USB is present:
+ * without USB the charger is unpowered and its pins could leak the pull-up current (months of standby).
  * An esp_timer fires every CONFIG_LK_BATTERY_INTERVAL_S seconds; measurement and
  * attribute updates run via ScheduleWork in the Matter thread (stack lock held).
  *
@@ -19,6 +22,8 @@
 #include <esp_adc/adc_cali.h>
 #include <esp_adc/adc_cali_scheme.h>
 #include <esp_adc/adc_oneshot.h>
+#include <driver/gpio.h>
+#include <esp_rom_sys.h>
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <inttypes.h>
@@ -170,6 +175,41 @@ static void update_attr(uint32_t attr_id, esp_matter_attr_val_t v)
     }
 }
 
+/* MCP73833 status (STAT1/STAT2, open drain, low = active):
+ *   L/Hi-Z charging (preconditioning, fast charge, constant voltage)   Hi-Z/L charge complete
+ *   Hi-Z/Hi-Z standby, shutdown, temperature fault (NTC outside ~2..46 degC) or timer fault   L/L test mode */
+static uint8_t charger_state(bool usb)
+{
+    static bool s_pullups = false;
+    if (!usb) {
+        if (s_pullups) {
+            gpio_pullup_dis((gpio_num_t)CONFIG_LK_GPIO_CHG_STAT);
+            gpio_pullup_dis((gpio_num_t)CONFIG_LK_GPIO_DONE_STAT);
+            s_pullups = false;
+        }
+        return kStateNotCharging;
+    }
+    if (!s_pullups) {
+        gpio_pullup_en((gpio_num_t)CONFIG_LK_GPIO_CHG_STAT);
+        gpio_pullup_en((gpio_num_t)CONFIG_LK_GPIO_DONE_STAT);
+        s_pullups = true;
+        esp_rom_delay_us(200); /* settle: internal pull-up ~45 kOhm against the diode/trace capacitance */
+    }
+    bool charging = gpio_get_level((gpio_num_t)CONFIG_LK_GPIO_CHG_STAT) == 0;
+    bool full = gpio_get_level((gpio_num_t)CONFIG_LK_GPIO_DONE_STAT) == 0;
+    if (charging && !full) {
+        return kStateCharging;
+    }
+    if (full && !charging) {
+        return kStateFull;
+    }
+    if (charging && full) {
+        return kStateUnknown; /* test mode */
+    }
+    ESP_LOGW(TAG, "Charger idle with USB: standby, temperature fault (battery NTC) or timer fault");
+    return kStateNotCharging;
+}
+
 /* Runs in the Matter thread */
 static void measure_and_publish(intptr_t)
 {
@@ -204,15 +244,15 @@ static void measure_and_publish(intptr_t)
     } else if (vbat < CONFIG_LK_VBAT_WARN_MV) {
         level = kChargeWarning;
     }
-    uint8_t state = !usb ? kStateNotCharging : (vbat >= 4150 ? kStateFull : kStateCharging);
+    uint8_t state = charger_state(usb);
 
     nullable<uint32_t> runtime;
     if (!usb) {
         runtime = nullable<uint32_t>(estimate_runtime_s(pct, vbat));
     }
 
-    ESP_LOGI(TAG, "Vbat=%d mV (%u%%) Vbus=%d mV usb=%d level=%u load=%" PRIu32 " permille remaining=%" PRIu32 " min", vbat,
-             pct, vbus, usb, level, light_driver_load_permille(), runtime.is_null() ? 0 : runtime.value() / 60);
+    ESP_LOGI(TAG, "Vbat=%d mV (%u%%) Vbus=%d mV usb=%d charge_state=%u level=%u load=%" PRIu32
+             " permille remaining=%" PRIu32 " min", vbat, pct, vbus, usb, state, level, light_driver_load_permille(), runtime.is_null() ? 0 : runtime.value() / 60);
 
     update_attr(PowerSource::Attributes::BatVoltage::Id, esp_matter_nullable_uint32(nullable<uint32_t>((uint32_t)vbat)));
     /* BatPercentRemaining is in half percent (0..200) */
@@ -242,6 +282,12 @@ void battery_notify_load_change()
 esp_err_t battery_start(uint16_t endpoint_id)
 {
     s_endpoint = endpoint_id;
+    gpio_config_t io = {};
+    io.pin_bit_mask = (1ULL << CONFIG_LK_GPIO_CHG_STAT) | (1ULL << CONFIG_LK_GPIO_DONE_STAT);
+    io.mode = GPIO_MODE_INPUT;
+    io.pull_up_en = GPIO_PULLUP_DISABLE; /* enabled in charger_state() while USB is present */
+    io.pull_down_en = GPIO_PULLDOWN_DISABLE;
+    ESP_ERROR_CHECK(gpio_config(&io));
     adc_unit_t u1, u2;
     ESP_ERROR_CHECK(adc_oneshot_io_to_channel(CONFIG_LK_GPIO_VBAT_SENSE, &u1, &s_ch_vbat));
     ESP_ERROR_CHECK(adc_oneshot_io_to_channel(CONFIG_LK_GPIO_VBUS_SENSE, &u2, &s_ch_vbus));

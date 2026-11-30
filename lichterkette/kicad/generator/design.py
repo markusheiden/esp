@@ -43,6 +43,8 @@ SYMBOLS = {
                              ("A8", "SBU1", "bidirectional"), ("B8", "SBU2", "bidirectional")],
                       bottom=[("A1", "GND", "passive"), ("A12", "GND", "passive"), ("B1", "GND", "passive"),
                               ("B12", "GND", "passive"), ("SH", "SHIELD", "passive")]),
+    "JST_3P_MP": dict(ref="J", w=10.16, right=[("1", "1", "passive"), ("2", "2", "passive"), ("3", "3", "passive")],
+                      bottom=[("MP", "MP", "passive")]),
     "JST_2P_MP": dict(ref="J", w=10.16, right=[("1", "1", "passive"), ("2", "2", "passive")],
                       bottom=[("MP", "MP", "passive")]),
     # two-pin vertical parts (pin "a" top, pin "b" bottom)
@@ -69,6 +71,8 @@ FP_SRC = {
     "SOT-563": "fp/Package_TO_SOT_SMD.pretty",
     "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal": "fp/Connector_USB.pretty",
     "JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal": "fp/Connector_JST.pretty",
+    "JST_PH_S3B-PH-SM4-TB_1x03-1MP_P2.00mm_Horizontal": "fp/Connector_JST.pretty",
+    "D_SOD-323": "fp/Diode_SMD.pretty",
     "SW_SPST_TL3342": "fp/Button_Switch_SMD.pretty",
     "SW_SPST_EVQP7C": "fp/Button_Switch_SMD.pretty",
     "ESP32-H2-MINI-1": "esp/footprints/Espressif.pretty",
@@ -92,24 +96,31 @@ part("U6", "USBLC6-2SC6", "USBLC6-2SC6", "SOT-23-6", "ST USBLC6-2SC6",
      {"1": "USB_DN", "6": "USB_DN", "3": "USB_DP", "4": "USB_DP", "5": "VBUS", "2": "GND"}, "usb")
 part("R1", "R", "5k1", R0603, "", {"1": "CC1", "2": "GND"}, "usb")
 part("R2", "R", "5k1", R0603, "", {"1": "CC2", "2": "GND"}, "usb")
-# Charger IC: STAT1 = charging (red LED), STAT2 = done (green LED), PG unused, THERM without NTC via 10k to VSS
+# Charger IC: STAT1 = charging (red LED), STAT2 = done (green LED), PG unused.
+# THERM to the battery's 10k NTC (J2 pin 2; 50 uA source, charges between 1.23 V and 0.25 V = 24.6k..5k,
+# about 2..46 degC with B3435). Without an NTC connected THERM floats high and the charger reports a fault.
 part("U2", "MCP73833", "MCP73833-AMI/MF", "DFN-10-1EP_3x3mm_P0.5mm_EP1.58x2.35mm", "Microchip MCP73833-AMI/MF",
      {"1": "VBUS", "2": "VBUS", "3": "CHRG", "4": "STDBY", "5": "GND", "6": "PROG", "7": None, "8": "THERM",
       "9": "VBAT", "10": "VBAT", "11": "GND"}, "usb")
 part("R3", "R", "1k69 1% (592mA)", R0603, "", {"1": "PROG", "2": "GND"}, "usb")
-part("R20", "R", "10k", R0603, "", {"1": "THERM", "2": "GND"}, "usb")
 part("C1", "C", "10u", C0805, "", {"1": "VBUS", "2": "GND"}, "usb")
 part("C2", "C", "10u", C0805, "", {"1": "VBAT", "2": "GND"}, "usb")
 part("R4", "R", "1k", R0603, "", {"1": "VBUS", "2": "LED_CHRG"}, "usb")
 part("D2", "LED", "red", "LED_0603_1608Metric", "", {"2": "LED_CHRG", "1": "CHRG"}, "usb")
 part("R5", "R", "1k", R0603, "", {"1": "VBUS", "2": "LED_STDBY"}, "usb")
 part("D3", "LED", "green", "LED_0603_1608Metric", "", {"2": "LED_STDBY", "1": "STDBY"}, "usb")
+# Charge state for the ESP: Schottky from the GPIO (anode) to STAT (cathode). STAT low -> GPIO low via the diode
+# (internal pull-up, enabled by the firmware only while USB is present); the diode keeps the LED/VBUS side (up to
+# ~5 V) away from the 3.3 V GPIO. GPIO12/GPIO5 are not strapping pins.
+part("D4", "D_Schottky", "BAT54WS", "D_SOD-323", "Diodes BAT54WS-7-F", {"2": "CHG_STAT", "1": "CHRG"}, "usb")
+part("D5", "D_Schottky", "BAT54WS", "D_SOD-323", "Diodes BAT54WS-7-F", {"2": "DONE_STAT", "1": "STDBY"}, "usb")
 part("R16", "R", "100k", R0603, "", {"1": "VBUS", "2": "VBUS_SENSE"}, "usb")
 part("R17", "R", "100k", R0603, "", {"1": "VBUS_SENSE", "2": "GND"}, "usb")
 
 # --- Battery + protection
-part("J2", "JST_2P_MP", "Battery 1S (1=+)", "JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal", "JST S2B-PH-SM4-TB(LF)(SN)",
-     {"1": "BAT_P", "2": "BAT_N", "MP": None}, "bat")
+# Battery LiPol LP103450A (2000 mAh, PCM, 10k NTC B3435) with JST PHR-3: 1 = +, 2 = NTC, 3 = -
+part("J2", "JST_3P_MP", "Battery 1S (1=+ 2=NTC 3=-)", "JST_PH_S3B-PH-SM4-TB_1x03-1MP_P2.00mm_Horizontal",
+     "JST S3B-PH-SM4-TB(LF)(SN)", {"1": "BAT_P", "2": "THERM", "3": "BAT_N", "MP": None}, "bat")
 # Reverse-polarity protection: P-MOSFET in the plus line, gate to battery minus (BAT_N, not GND: GND is behind Q1).
 # Correct polarity: body diode conducts, then Vgs = -Vbat -> channel on, in both directions (charging works).
 # Reversed: gate at +, channel off, body diode blocks -> no current.
@@ -154,10 +165,10 @@ part("C8", "C", "10u", C0805, "", {"1": "+3V3", "2": "GND"}, "mcu")
 # --- ESP32-H2
 esp_pins = {"3": "+3V3", "15": "+3V3", "8": "EN", "22": "GPIO8", "23": "BOOT",
             "10": "VBAT_SENSE", "18": "VBUS_SENSE", "20": "LED_PWM", "21": "BOOST_EN",
-            "26": "USB_DN", "27": "USB_DP"}
+            "26": "USB_DN", "27": "USB_DP", "16": "CHG_STAT", "19": "DONE_STAT"}  # GPIO12, GPIO5
 for g in ["1", "2", "11", "14"] + [str(i) for i in range(36, 54)]:
     esp_pins[g] = "GND"
-for nc in ["4", "7", "17", "28", "29", "32", "33", "34", "35", "9", "5", "6", "19", "12", "13", "16", "24", "25", "30", "31"]:
+for nc in ["4", "7", "17", "28", "29", "32", "33", "34", "35", "9", "5", "6", "12", "13", "24", "25", "30", "31"]:
     esp_pins[nc] = None
 part("U1", "ESP32-H2-MINI-1", "ESP32-H2-MINI-1-H4S", "ESP32-H2-MINI-1", "Espressif ESP32-H2-MINI-1-H4S", esp_pins, "mcu")
 part("C9", "C", "100n", C0603, "", {"1": "+3V3", "2": "GND"}, "mcu")

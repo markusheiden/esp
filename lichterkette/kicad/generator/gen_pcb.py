@@ -57,7 +57,8 @@ PLACE = {
     # charger IC parts directly at the pins, not at the bottom edge: R3 right at the PROG pin,
     # C2 above the VBAT pin, C1 above the VBUS pin (gap below the protection circuit)
     "C1": (103.5, 136.6, 0), "C2": (107.3, 136.6, 0),  # C1 at VDD, C2 at VBAT
-    "R20": (109.0, 139.0, 0), "R3": (109.0, 140.9, 0),  # THERM and PROG resistors right at the pins
+    "R3": (109.0, 140.9, 0),  # PROG resistor right at the pin
+    "D4": (111.0, 135.3, 0), "D5": (111.0, 137.6, 0),  # STAT diodes for the ESP (in place of R20)
     "R1": (113.0, 139.4, 0), "R2": (120.4, 139.4, 0), "U6": (117.0, 139.4, 90),  # U6 ESD right behind J1
     "Q3": (112.1, 123.3, 90),  # reverse-polarity protection between J2 and SW2
     "R16": (125.5, 142.2, 0), "R17": (130.0, 142.2, 0),
@@ -228,13 +229,10 @@ def build(out_dir, check_only=False):
             mx, my = rot(sum(q.X for q in mp) / len(mp), sum(q.Y for q in mp) / len(mp), fa)
             dx, dy = x1 - mx, y1 - my  # from the mounting tabs (opening) to the signal pins
             n = math.hypot(dx, dy)
-            b.graphicItems.append(GrText(text="+", position=Position(fx + x1 + dx / n * 2.6, fy + y1 + dy / n * 2.6),
+            off = 3.3 if len(mp) and ref == "J2" else 2.6  # 3-pin J2 is wider: keep the "+" clear of its outline
+            b.graphicItems.append(GrText(text="+", position=Position(fx + x1 + dx / n * off, fy + y1 + dy / n * off),
                                          layer="F.SilkS", effects=Effects(font=Font(height=1.2, width=1.2, thickness=0.2))))
-    # version text on the back side (no room on top), mirrored
-    b.graphicItems.append(GrText(text="Lichterkette-Matter v0.1", position=Position(X0 + W / 2, Y0 + H / 2),
-                                 layer="B.SilkS",
-                                 effects=Effects(font=Font(height=1.5, width=1.5, thickness=0.2),
-                                                 justify=Justify(mirror=True))))
+    # no version/date/name text on the board (owner decision 2026-11-30)
     b.setup.padToMaskClearance = 0
     pcb = os.path.join(out_dir, "lichterkette.kicad_pcb")
     b.to_file(pcb)

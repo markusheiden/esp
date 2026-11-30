@@ -15,6 +15,12 @@ menu "Fairy light driver"
     config LK_GPIO_BUTTON
         int "GPIO button (BOOT)"
         default 9
+    config LK_GPIO_CHG_STAT
+        int "GPIO CHG_STAT (MCP73833 STAT1 via Schottky, low = charging)"
+        default 12
+    config LK_GPIO_DONE_STAT
+        int "GPIO DONE_STAT (MCP73833 STAT2 via Schottky, low = full)"
+        default 5
 
     config LK_PWM_FREQ_HZ
         int "PWM frequency (Hz)"

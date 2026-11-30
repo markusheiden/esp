@@ -1,16 +1,22 @@
 """Specctra export/import for Freerouting and post-processing after routing.
 
+Two routing passes, so that supply tracks (net class Power, 0.6 mm) never neck below 0.4 mm except in the short
+pin exits at the fine-pitch ICs (U2 DFN-10, U4 SOT-563), whose pads are only 0.25-0.3 mm wide.
 Run with KiCad's Python, e.g.
   PY=/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3
-  $PY dsn_ses.py prepare lichterkette.kicad_pcb          # locked thermal and GND vias, pin-to-EP track
+  FR="java -Djava.awt.headless=true -jar freerouting-2.6.0.jar --gui.enabled=false -mp 150 -mt 1"
+  $PY dsn_ses.py prepare lichterkette.kicad_pcb          # locked thermal/GND vias, pin-to-EP and GND tie tracks
   $PY place_refs.py lichterkette.kicad_pcb               # references (avoid pads, vias, silkscreen)
-  $PY dsn_ses.py export lichterkette.kicad_pcb lichterkette.dsn   # + keepouts: edge, vias under silkscreen
-  java -Djava.awt.headless=true -jar freerouting-2.6.0.jar --gui.enabled=false -de lichterkette.dsn \
-       -do lichterkette.ses -mp 200 -mt 1 --router.neck_width_um=200
-  (neck_width_um=200: otherwise Freerouting necks down to 0.15 mm, below the DRC minimum width)
-  $PY dsn_ses.py import lichterkette.kicad_pcb lichterkette.ses netlist.net
+  cp lichterkette.kicad_pcb pre.kicad_pcb
+  $PY dsn_ses.py export pre.kicad_pcb pass1.dsn          # + keepouts: edge, vias under silkscreen
+  $FR -de pass1.dsn -do pass1.ses --router.neck_width_um=400       # pass 1: necks >= 0.4 mm
+  $PY dsn_ses.py lock pre.kicad_pcb pass1.ses mid.kicad_pcb        # pass-1 wiring as fixed wiring
+  $PY dsn_ses.py export mid.kicad_pcb pass2.dsn
+  $FR -de pass2.dsn -do pass2.ses --router.neck_width_um=200       # pass 2: only the remaining pin connections
+  $PY dsn_ses.py import lichterkette.kicad_pcb pass1.ses,pass2.ses netlist.net
   (netlist.net: kicad-cli sch export netlist -o netlist.net lichterkette.kicad_sch)
-  $PY stitch_vias.py lichterkette.kicad_pcb              # stitching vias outside the silkscreen
+  $PY stitch_vias.py lichterkette.kicad_pcb              # stitching vias outside the silkscreen, GND island vias
+Freerouting results vary with -mp; pick a run with DRC 0 and a clean GND neck test.
 """
 import re
 import sys
@@ -296,9 +302,35 @@ def widen_power(b, widths=(0.6, 0.5, 0.4, 0.3), piece=0.4, clearance=0.2):
     print("power tracks", len(groups), "width steps", pieces)
 
 
+def merge_ses(b, pcb, ses):
+    """Add the wiring of a further session (2nd routing pass) to board b: the 2nd pass saw the 1st pass as fixed
+    wiring and only outputs its new wires. Locked items (prepare) are already in b."""
+    b2 = pcbnew.LoadBoard(pcb)
+    assert pcbnew.ImportSpecctraSES(b2, ses)
+    n = 0
+    for t in b2.GetTracks():
+        if t.IsLocked():
+            continue
+        if t.GetClass() == "PCB_VIA":
+            u = pcbnew.PCB_VIA(b)
+            u.SetPosition(t.GetPosition()); u.SetWidth(t.GetWidth(pcbnew.F_Cu)); u.SetDrill(t.GetDrill())
+        else:
+            u = pcbnew.PCB_TRACK(b)
+            u.SetStart(t.GetStart()); u.SetEnd(t.GetEnd()); u.SetWidth(t.GetWidth()); u.SetLayer(t.GetLayer())
+        u.SetNet(b.FindNet(t.GetNetname()))
+        b.Add(u)
+        n += 1
+    print("2nd pass items merged", n)
+
+
 def import_(pcb, ses, netlist):
+    """ses: one session file, or "pass1.ses,pass2.ses" for two-pass routing (pass 1 with 0.4 mm neck width for
+    the supply nets, pass 2 only for the remaining pin connections at fine-pitch ICs with 0.2 mm)."""
+    sessions = ses.split(",")
     b = pcbnew.LoadBoard(pcb)
-    assert pcbnew.ImportSpecctraSES(b, ses)
+    assert pcbnew.ImportSpecctraSES(b, sessions[0])
+    for extra in sessions[1:]:
+        merge_ses(b, pcb, extra)
     # Freerouting necks tracks down between tight pads (e.g. CC2 at the USB-C to 0.125 mm).
     # Bring them to the signal width (0.25 mm), but only where 0.2 mm clearance to all other
     # nets remains afterwards (otherwise the neck stays, at least 0.2 mm per the project rules).
@@ -346,9 +378,20 @@ def import_(pcb, ses, netlist):
     b.Save(pcb)
 
 
+def lock(pcb, ses, out):
+    """Import the pass-1 session and lock all wiring, so pass 2 treats it as fixed."""
+    b = pcbnew.LoadBoard(pcb)
+    assert pcbnew.ImportSpecctraSES(b, ses)
+    for t in b.GetTracks():
+        t.SetLocked(True)
+    b.Save(out)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "prepare":
         prepare(sys.argv[2])
+    elif sys.argv[1] == "lock":
+        lock(sys.argv[2], sys.argv[3], sys.argv[4])
     elif sys.argv[1] == "export":
         export(sys.argv[2], sys.argv[3])
     else:

@@ -95,15 +95,42 @@ def frags(layer):
     return out
 
 
-def anchors():
-    pts = [v.GetPosition() for v in b.GetTracks() if v.GetClass() == 'PCB_VIA' and v.GetNetname() == '/GND']
-    pts += [p.GetPosition() for fp in b.GetFootprints() for p in fp.Pads()
-            if p.GetNetname() == '/GND' and p.HasHole()]
-    return pts
+def components(frs):
+    """Union-find over fill fragments [(layer, chain)]: linked by GND vias/THT pads (both layers) and GND tracks."""
+    parent = list(range(len(frs)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(i, j):
+        parent[find(i)] = find(j)
+
+    def at(pt, layers):
+        return [i for i, (L, ch) in enumerate(frs) if L in layers and ch.PointInside(pt)]
+
+    for v in b.GetTracks():
+        if v.GetNetname() != '/GND':
+            continue
+        if v.GetClass() == 'PCB_VIA':
+            hit = at(v.GetPosition(), LAYERS)
+        else:
+            hit = at(v.GetStart(), (v.GetLayer(),)) + at(v.GetEnd(), (v.GetLayer(),))
+        for i in hit[1:]:
+            union(hit[0], i)
+    for fp in b.GetFootprints():
+        for p in fp.Pads():
+            if p.GetNetname() == '/GND' and p.HasHole():
+                hit = at(p.GetPosition(), LAYERS)
+                for i in hit[1:]:
+                    union(hit[0], i)
+    return [find(i) for i in range(len(frs))]
 
 
 def inside(chain, pt, r):
-    """The circle around pt with radius r lies fully inside the fill fragment."""
+    """Circle around pt with radius r lies entirely in the fill fragment."""
     rr = FromMM(r)
     return all(chain.PointInside(VECTOR2I(pt.x + int(rr * cx), pt.y + int(rr * cy_)))
                for cx, cy_ in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (.7, .7), (-.7, .7), (.7, -.7), (-.7, -.7)))
@@ -111,14 +138,23 @@ def inside(chain, pt, r):
 
 hole_obst = [p.GetEffectiveHoleShape() for fp in b.GetFootprints() for p in fp.Pads() if p.HasHole()]
 island_vias = 0
-for _ in range(6):
+for _ in range(8):
     fill(NECK)
-    pts = anchors()
-    todo = [(L, ch) for L in LAYERS for ch in frags(L) if not any(ch.PointInside(q) for q in pts)]
+    frs = [(L, ch) for L in LAYERS for ch in frags(L)]
+    comp = components(frs)
+    area = {}
+    for i, (L, ch) in enumerate(frs):
+        area[comp[i]] = area.get(comp[i], 0) + abs(ch.Area())
+    main = max(area, key=area.get)
+    todo = [i for i in range(len(frs)) if comp[i] != main]
     if not todo:
         break
-    for L, ch in todo:
-        other = frags(pcbnew.B_Cu if L == pcbnew.F_Cu else pcbnew.F_Cu)
+    done_comps = set()
+    for i in todo:
+        if comp[i] in done_comps:
+            continue
+        L, ch = frs[i]
+        other = [c for j, (L2, c) in enumerate(frs) if L2 != L and comp[j] == main]
         bb = ch.BBox()
         c0 = bb.GetCenter()
         cands = []
@@ -136,15 +172,19 @@ for _ in range(6):
             cc = pcbnew.SHAPE_CIRCLE(pt, FromMM(VIA_D / 2))
             if under_silk(pt) or any(h.Collide(cc, FromMM(0.25)) for h in hole_obst):
                 continue
-            if any(s.Collide(cc, FromMM(0.2)) for s in obst):
+            if any(s_.Collide(cc, FromMM(0.2)) for s_ in obst):
                 continue
             v = pcbnew.PCB_VIA(b); v.SetPosition(pt); v.SetWidth(FromMM(VIA_D)); v.SetDrill(FromMM(VIA_DRILL))
             v.SetNet(gnd); b.Add(v); island_vias += 1
             obst.append(v.GetEffectiveShape(pcbnew.F_Cu))
             hole_obst.append(pcbnew.SHAPE_CIRCLE(pt, FromMM(VIA_DRILL / 2)))
+            done_comps.add(comp[i])
             break
-        else:
+    if not done_comps:
+        for i in todo:
+            c0 = frs[i][1].BBox().GetCenter()
             print('GND island without room for a via at (%.1f, %.1f) mm' % (ToMM(c0.x), ToMM(c0.y)))
+        break
 fill(0.2)
 b.Save(sys.argv[1])
 print('island vias', island_vias)
