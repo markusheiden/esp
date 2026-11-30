@@ -44,6 +44,8 @@ errors = 0
 members = collections.defaultdict(list)
 for p in P:
     for pin, net in p["pins"].items():
+        if net is None and (p["ref"], pin) not in pinpts:
+            continue  # rein mechanisches Pad (z. B. Haltelaschen MP) ohne Symbol-Pin
         pt = pinpts[(p["ref"], pin)]
         got = rootname.get(find(pt))
         if net is None:

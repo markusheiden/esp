@@ -25,7 +25,7 @@ GPIOs: GPIO10 = LED_PWM, GPIO11 = BOOST_EN, GPIO1 = Vbat/2 (ADC), GPIO4 = Vbus/2
 2. Platine: geroutet (Freerouting), GND-Flächen gefüllt, DRC ohne Fehler. Netzklasse „Power“ (0,6 mm) für VBAT/VBUS/VLED/GND/BAT_N/SW_NODE/LED_N/+3V3. Nach Änderungen Flächen neu füllen (Taste B) und DRC ausführen.
    - Die Schleife MT3608 – L1 – D1 – C5 – C4 kurz halten. SW_NODE nur auf F.Cu und so klein wie möglich.
    - Der Antennenteil des Moduls ragt 5,4 mm über die Oberkante hinaus: keine Platine und kein Akku unter der Antenne.
-   - Die Platine hat die Grundfläche des Akkus (LiPo 103450, 34×50 mm). USB-C und die Lade-LEDs sitzen an der Unterkante, SW1 (BOOT/Taster) oben rechts in der Ecke, Akku- und Kettenstecker an den Seiten.
+   - Die Platine hat die Grundfläche des Akkus (LiPo 103450, 34×50 mm). An der Unterkante sitzen USB-C, SW1 (BOOT/Ein-Aus, seitlich von unten zu drücken, Panasonic EVQ-P7C) und die Lade-LEDs; Akku- und Kettenstecker an den Seiten.
 3. Die Polarität des Akku-JST prüfen (Pin 1 = Plus). LiPo-Hersteller belegen die Stecker unterschiedlich!
 4. Alle Footprints gegen die Datenblätter der gekauften Teile prüfen, besonders USB-C (HRO TYPE-C-31-M-12) und JST S2B-PH-SM4-TB.
 

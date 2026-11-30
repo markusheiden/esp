@@ -7,6 +7,7 @@ from kiutils.items.common import Net, Position
 from kiutils.items.gritems import GrLine, GrText
 from kiutils.items.zones import Zone, ZonePolygon, KeepoutSettings, FillSettings, Hatch
 from kiutils.items.common import Effects, Font, Justify
+from kiutils.items.fpitems import FpText
 
 # KiCad- und Espressif-Footprint-Libraries (Unterordner laut design.FP_SRC)
 LIBS = os.environ.get("LICHTERKETTE_LIBS", os.path.join(os.path.dirname(__file__), "..", "libs"))
@@ -29,7 +30,7 @@ PLACE = {
     "R11": (103.0, 105.9, 0), "C10": (107.6, 105.9, 0), "C9": (103.0, 107.9, 0),
     "R14": (107.6, 107.9, 0), "R15": (103.0, 109.9, 0), "C11": (107.6, 109.9, 0),
     # rechts neben dem Modul
-    "SW1": (129.3, 103.6, 0), "R12": (126.2, 109.2, 0), "R13": (130.6, 109.2, 0),
+    "R12": (126.2, 109.2, 0), "R13": (130.6, 109.2, 0),
     # Mitte
     "J2": (105.2, 120.3, 270),
     "SW2": (115.8, 118.3, 0),
@@ -45,8 +46,11 @@ PLACE = {
     "U2": (105.0, 141.5, 0), "R3": (103.0, 146.0, 0), "C2": (103.3, 148.4, 0), "C1": (108.8, 146.8, 90),
     "R1": (114.3, 139.4, 0), "R2": (119.7, 139.4, 0),
     "R16": (125.5, 142.2, 0), "R17": (130.0, 142.2, 0),
-    "R4": (125.5, 146.4, 0), "R5": (130.0, 146.4, 0),
-    "D2": (125.5, 148.7, 0), "D3": (130.0, 148.7, 0),
+    # rechts neben USB-C an der Unterkante: SW1 seitlich betaetigt (Pads 0,5 mm vom Rand, der Stoessel
+    # steht 0,35 mm ueber die Kante) und die Lade-LEDs hochkant
+    "SW1": (125.45, 148.25, 0),
+    "R4": (129.6, 144.6, 90), "R5": (132.4, 144.6, 90),
+    "D2": (129.6, 148.2, 90), "D3": (132.4, 148.2, 90),
 }
 
 
@@ -90,6 +94,14 @@ def build(out_dir, check_only=False):
         fp.tstamp = None
         fp.path = "/" + str(uuid.uuid5(uuid.NAMESPACE_URL, "lichterkette-sym-" + p["ref"]))
         fp.properties = {"MPN": p["mpn"]} if p["mpn"] else {}
+        # Footprints im KiCad-10-Format fuehren Referenz/Wert nur als Property; fuer die Platine
+        # (kiutils schreibt das aeltere Format) als fp_text anlegen, sonst fehlt die Referenz
+        if not any(type(g).__name__ == "FpText" and g.type == "reference" for g in fp.graphicItems):
+            top = courtyard(fp)[1]
+            fp.graphicItems.append(FpText(type="reference", text=p["ref"], position=Position(0, top - 0.8),
+                                          layer="F.SilkS", effects=Effects(font=Font(height=1.0, width=1.0, thickness=0.15))))
+            fp.graphicItems.append(FpText(type="value", text=p["value"], position=Position(0, -top + 0.8),
+                                          layer="F.Fab", effects=Effects(font=Font(height=1.0, width=1.0, thickness=0.15))))
         for g in fp.graphicItems:
             if type(g).__name__ == "FpText":
                 if g.type == "reference":

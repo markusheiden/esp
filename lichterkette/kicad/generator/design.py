@@ -58,6 +58,7 @@ FP_SRC = {
     "USB_C_Receptacle_HRO_TYPE-C-31-M-12": "fp/Connector_USB.pretty",
     "JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal": "fp/Connector_JST.pretty",
     "SW_SPST_TL3342": "fp/Button_Switch_SMD.pretty",
+    "SW_SPST_EVQP7C": "fp/Button_Switch_SMD.pretty",
     "ESP32-H2-MINI-1": "esp/footprints/Espressif.pretty",
 }
 
@@ -140,7 +141,9 @@ part("R11", "R", "10k", R0603, "", {"1": "+3V3", "2": "EN"}, "mcu")
 part("C10", "C", "1u", C0603, "", {"1": "EN", "2": "GND"}, "mcu")
 part("R12", "R", "10k", R0603, "", {"1": "+3V3", "2": "BOOT"}, "mcu")
 part("R13", "R", "10k", R0603, "", {"1": "+3V3", "2": "GPIO8"}, "mcu")
-part("SW1", "SW_Push", "BOOT / Taster", "SW_SPST_TL3342", "TL3342", {"1": "BOOT", "2": "GND"}, "mcu")
+# SW1 seitlich betaetigt (Stoessel zur Unterkante): Panasonic EVQ-P7C (mit Zentrierstiften)
+part("SW1", "SW_Push", "BOOT / Taster", "SW_SPST_EVQP7C", "Panasonic EVQ-P7C01K",
+     {"1": "BOOT", "2": "GND"}, "mcu")
 part("SW2", "SW_Push", "RESET", "SW_SPST_TL3342", "TL3342", {"1": "EN", "2": "GND"}, "mcu")
 
 PWR_FLAGS = ["VBUS", "GND", "DW_VCC", "BAT_N"]
