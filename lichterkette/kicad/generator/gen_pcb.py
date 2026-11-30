@@ -13,33 +13,35 @@ LIBS = os.environ.get("LICHTERKETTE_LIBS", os.path.join(os.path.dirname(__file__
 LIB = "Lichterkette"
 # Platine so gross wie der Akku (LiPo 103450: 34 x 50 mm)
 X0, Y0, W, H = 100.0, 100.0, 34.0, 50.0
-# Antenne oben: Sperrstreifen ueber die ganze Breite (Modul-Antennenbereich endet 5,6 mm unter der Kante)
-ANT_H = 5.8
+# Antenne oben: Der Antennenteil des Moduls ragt ueber die Oberkante hinaus (Espressif-Empfehlung: keine
+# Platine und kein Akku unter der Antenne). Kante 3,1 mm ueber der Modulmitte-Referenz: oberste Pads
+# (y = -2,6) behalten 0,5 mm Randabstand, vom Antennenbereich (ab y = -2,9) liegen nur 0,2 mm auf der Platine.
+U1_EDGE = 3.1
 
 # ref: (x, y, rot)  — absolute mm, rot in degrees (KiCad CCW)
-# oben: Modul (Antenne an der Oberkante), links LDO/EN/Akkumessung, rechts BOOT-Taster
+# oben: Modul (Antenne ragt ueber die Oberkante), links LDO/EN/Akkumessung, rechts oben in der Ecke SW1
 # Mitte: links Akkustecker + Schutz, rechts Kettenstecker + Low-Side-FET, dazwischen Boost
 # unten: USB-C mittig an der Unterkante, Lade-IC links, Lade-LEDs rechts an der Kante
 PLACE = {
-    "U1": (117.0, 108.5, 0),
+    "U1": (117.0, Y0 + U1_EDGE, 0),
     # links neben dem Modul (Pins 3V3, EN, VBAT_SENSE)
-    "U5": (103.0, 108.0, 0), "C7": (106.6, 108.0, 90), "C8": (108.9, 108.2, 90),
-    "R11": (103.0, 111.3, 0), "C10": (107.6, 111.3, 0), "C9": (103.0, 113.3, 0),
-    "R14": (107.6, 113.3, 0), "R15": (103.0, 115.3, 0), "C11": (107.6, 115.3, 0),
+    "U5": (103.0, 102.6, 0), "C7": (106.6, 102.6, 90), "C8": (108.9, 102.8, 90),
+    "R11": (103.0, 105.9, 0), "C10": (107.6, 105.9, 0), "C9": (103.0, 107.9, 0),
+    "R14": (107.6, 107.9, 0), "R15": (103.0, 109.9, 0), "C11": (107.6, 109.9, 0),
     # rechts neben dem Modul
-    "SW1": (129.3, 109.0, 0), "R12": (126.2, 114.6, 0), "R13": (130.6, 114.6, 0),
+    "SW1": (129.3, 103.6, 0), "R12": (126.2, 109.2, 0), "R13": (130.6, 109.2, 0),
     # Mitte
-    "J2": (105.2, 123.0, 270),
-    "SW2": (115.8, 121.0, 0),
-    "J3": (128.9, 123.0, 90),
-    "Q1": (105.0, 130.5, 0), "U3": (104.0, 135.0, 0), "R6": (108.0, 135.0, 90), "C3": (110.0, 135.0, 90),
-    "R7": (110.6, 130.5, 90),
-    "C4": (113.0, 130.0, 90), "L1": (117.0, 130.0, 0), "U4": (122.0, 130.0, 0),
-    "D1": (121.5, 134.5, 180), "C5": (126.5, 134.5, 90),  # D1 gedreht: SW_NODE zu L1/U4, VLED zu C5
-    "R8": (126.0, 129.8, 90), "R9": (128.0, 129.8, 90), "R10": (122.0, 126.6, 0),
-    "Q2": (131.8, 130.5, 0), "R18": (130.0, 134.5, 90), "R19": (132.2, 134.5, 90),
+    "J2": (105.2, 120.3, 270),
+    "SW2": (115.8, 118.3, 0),
+    "J3": (128.9, 120.3, 90),
+    "Q1": (105.0, 127.8, 0), "U3": (104.0, 132.3, 0), "R6": (108.0, 132.3, 90), "C3": (110.0, 132.3, 90),
+    "R7": (110.6, 127.8, 90),
+    "C4": (113.0, 127.3, 90), "L1": (117.0, 127.3, 0), "U4": (122.0, 127.3, 0),
+    "D1": (121.5, 131.8, 180), "C5": (126.5, 131.8, 90),  # D1 gedreht: SW_NODE zu L1/U4, VLED zu C5
+    "R8": (126.0, 127.1, 90), "R9": (128.0, 127.1, 90), "R10": (122.0, 123.9, 0),
+    "Q2": (131.8, 127.8, 0), "R18": (130.0, 131.8, 90), "R19": (132.2, 131.8, 90),
     # unten
-    "J1": (117.0, 146.35, 0),
+    "J1": (117.0, 146.3, 0),
     "U2": (105.0, 141.5, 0), "R3": (103.0, 146.0, 0), "C2": (103.3, 148.4, 0), "C1": (108.8, 146.8, 90),
     "R1": (114.3, 139.4, 0), "R2": (119.7, 139.4, 0),
     "R16": (125.5, 142.2, 0), "R17": (130.0, 142.2, 0),
@@ -126,9 +128,8 @@ def build(out_dir, check_only=False):
     for i, r1 in enumerate(refs):
         A = rects[r1]
         if A[0] < X0 - 1.2 or A[1] < Y0 - 0.1 or A[2] > X0 + W + 1.2 or A[3] > Y0 + H + 1.2:
-            probs.append(f"{r1} outside board {tuple(round(v, 2) for v in A)}")
-        if r1 != "U1" and A[1] < Y0 + ANT_H:
-            probs.append(f"{r1} im Antennenstreifen")
+            if r1 != "U1" or A[1] >= Y0 - 0.1:  # U1 ragt mit der Antenne absichtlich oben hinaus
+                probs.append(f"{r1} outside board {tuple(round(v, 2) for v in A)}")
         for r2 in refs[i + 1:]:
             B = rects[r2]
             if A[0] < B[2] and B[0] < A[2] and A[1] < B[3] and B[1] < A[3]:
@@ -140,13 +141,7 @@ def build(out_dir, check_only=False):
     for i in range(4):
         s, e = corners[i], corners[(i + 1) % 4]
         b.graphicItems.append(GrLine(start=Position(*s), end=Position(*e), layer="Edge.Cuts", width=0.1))
-    # Antennen-Sperrflaeche: Streifen ueber die ganze Breite an der Oberkante
-    ko = Zone(netName="", layers=["F.Cu", "B.Cu"], hatch=Hatch("edge", 0.5), name="Antenne",
-              keepoutSettings=KeepoutSettings("not_allowed", "not_allowed", "not_allowed", "not_allowed", "allowed"))
-    ko.polygons = [ZonePolygon(coordinates=[Position(X0 - 1, Y0 - 1), Position(X0 + W + 1, Y0 - 1),
-                                            Position(X0 + W + 1, Y0 + ANT_H), Position(X0 - 1, Y0 + ANT_H)])]
-    ko.connectPads = None
-    b.zones.append(ko)
+    # Keine eigene Antennen-Sperrflaeche mehr: die Antenne liegt ausserhalb, die Zone im Modul-Footprint reicht
     # GND pours on both layers (fill with 'B' in KiCad)
     for layer in ("F.Cu", "B.Cu"):
         z = Zone(net=netidx["GND"], netName="/GND", layers=[layer], hatch=Hatch("edge", 0.5), minThickness=0.2,

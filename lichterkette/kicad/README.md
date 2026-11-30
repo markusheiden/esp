@@ -24,8 +24,8 @@ GPIOs: GPIO10 = LED_PWM, GPIO11 = BOOST_EN, GPIO1 = Vbat/2 (ADC), GPIO4 = Vbus/2
 1. Schaltplan: ERC ist sauber (0 Verstöße, KiCad 10.0.8). Das Netz `FET_D` hat absichtlich nur Q1 (gemeinsamer Drain).
 2. Platine: geroutet (Freerouting), GND-Flächen gefüllt, DRC ohne Fehler. Netzklasse „Power“ (0,6 mm) für VBAT/VBUS/VLED/GND/BAT_N/SW_NODE/LED_N/+3V3. Nach Änderungen Flächen neu füllen (Taste B) und DRC ausführen.
    - Die Schleife MT3608 – L1 – D1 – C5 – C4 kurz halten. SW_NODE nur auf F.Cu und so klein wie möglich.
-   - Über dem Modul liegt an der Oberkante der Antennen-Sperrstreifen (5,8 mm, ganze Breite, beide Lagen): dort kein Kupfer.
-   - Die Platine hat die Grundfläche des Akkus (LiPo 103450, 34×50 mm). USB-C und die Lade-LEDs sitzen an der Unterkante, Akku- und Kettenstecker an den Seiten.
+   - Der Antennenteil des Moduls ragt 5,4 mm über die Oberkante hinaus: keine Platine und kein Akku unter der Antenne.
+   - Die Platine hat die Grundfläche des Akkus (LiPo 103450, 34×50 mm). USB-C und die Lade-LEDs sitzen an der Unterkante, SW1 (BOOT/Taster) oben rechts in der Ecke, Akku- und Kettenstecker an den Seiten.
 3. Die Polarität des Akku-JST prüfen (Pin 1 = Plus). LiPo-Hersteller belegen die Stecker unterschiedlich!
 4. Alle Footprints gegen die Datenblätter der gekauften Teile prüfen, besonders USB-C (HRO TYPE-C-31-M-12) und JST S2B-PH-SM4-TB.
 
