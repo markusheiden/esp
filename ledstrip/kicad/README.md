@@ -33,8 +33,8 @@ Current rating: tracks of the supply paths (battery → Q3 → boost, boost → 
 | AISLER boards, 2 layers, ENIG, 23 × 97.5 mm, 2 sets of 3 | approx. €34 |
 | AISLER SMD stencil | approx. €8 |
 | Parts from DigiKey (quantities in `order_list.csv`, incl. spares and 7 holders at €2.97, free shipping) | approx. €140 |
-| Solder paste (Chip Quik SMD291AXT4), stencil squeegee, tack flux from DigiKey (in `order_list.csv`) | approx. €45 |
-| **Total without batteries** | **approx. €227 (about €38 per board)** |
+| Lead-free solder paste (Chip Quik SMD291SNL10T4), stencil squeegee, tack flux from DigiKey (in `order_list.csv`) | approx. €59 |
+| **Total without batteries** | **approx. €241 (about €40 per board)** |
 | Protected 18650 cells × 6 (e.g. Keeppower P1835C2) | approx. €60–75 |
 
 - Assembly with a hot-air station (available): print the paste with the stencil and squeegee (board taped flat between two spare boards), place the parts, reflow with hot air; BT1 on the bottom with the iron. DFN-10, SOT-563, USB-C and the module (pads underneath) need paste; the rest could also be soldered with the iron and flux. Isopropyl alcohol and Kapton tape from a local shop.
