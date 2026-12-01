@@ -5,12 +5,12 @@
       "Application": "Pcbnew",
       "Version": "10.0.8"
     },
-    "CreationDate": "2026-12-01T11:18:07+01:00"
+    "CreationDate": "2026-12-01T17:58:43+01:00"
   },
   "GeneralSpecs": {
     "ProjectId": {
-      "Name": "lichterkette",
-      "GUID": "6c696368-7465-4726-9b65-7474652e6b69",
+      "Name": "ledstrip",
+      "GUID": "6c656473-7472-4697-902e-6b696361645f",
       "Revision": "rev?"
     },
     "Size": {
@@ -34,47 +34,47 @@
   ],
   "FilesAttributes": [
     {
-      "Path": "lichterkette-F_Cu.gtl",
+      "Path": "ledstrip-F_Cu.gtl",
       "FileFunction": "Copper,L1,Top",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "lichterkette-B_Cu.gbl",
+      "Path": "ledstrip-B_Cu.gbl",
       "FileFunction": "Copper,L2,Bot",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "lichterkette-F_Paste.gtp",
+      "Path": "ledstrip-F_Paste.gtp",
       "FileFunction": "SolderPaste,Top",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "lichterkette-B_Paste.gbp",
+      "Path": "ledstrip-B_Paste.gbp",
       "FileFunction": "SolderPaste,Bot",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "lichterkette-F_Silkscreen.gto",
+      "Path": "ledstrip-F_Silkscreen.gto",
       "FileFunction": "Legend,Top",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "lichterkette-B_Silkscreen.gbo",
+      "Path": "ledstrip-B_Silkscreen.gbo",
       "FileFunction": "Legend,Bot",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "lichterkette-F_Mask.gts",
+      "Path": "ledstrip-F_Mask.gts",
       "FileFunction": "SolderMask,Top",
       "FilePolarity": "Negative"
     },
     {
-      "Path": "lichterkette-B_Mask.gbs",
+      "Path": "ledstrip-B_Mask.gbs",
       "FileFunction": "SolderMask,Bot",
       "FilePolarity": "Negative"
     },
     {
-      "Path": "lichterkette-Edge_Cuts.gm1",
+      "Path": "ledstrip-Edge_Cuts.gm1",
       "FileFunction": "Profile",
       "FilePolarity": "Positive"
     }

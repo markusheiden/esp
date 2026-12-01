@@ -5,18 +5,18 @@ pin exits at the fine-pitch ICs (U2 DFN-10, U4 SOT-563), whose pads are only 0.2
 Run with KiCad's Python, e.g.
   PY=/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3
   FR="java -Djava.awt.headless=true -jar freerouting-2.6.0.jar --gui.enabled=false --router.fanout.enabled=false -mp 150 -mt 1"
-  $PY dsn_ses.py prepare lichterkette.kicad_pcb          # locked thermal/GND vias, pin-to-EP and GND tie tracks
-  $PY place_refs.py lichterkette.kicad_pcb               # references (avoid pads, vias, silkscreen)
-  cp lichterkette.kicad_pcb pre.kicad_pcb
+  $PY dsn_ses.py prepare ledstrip.kicad_pcb          # locked thermal/GND vias, pin-to-EP and GND tie tracks
+  $PY place_refs.py ledstrip.kicad_pcb               # references (avoid pads, vias, silkscreen)
+  cp ledstrip.kicad_pcb pre.kicad_pcb
   $PY dsn_ses.py export pre.kicad_pcb pass1.dsn          # + keepouts: edge, vias under silkscreen and in SMD pads
   $FR -de pass1.dsn -do pass1.ses --router.neck_width_um=400       # pass 1: necks >= 0.4 mm
   $PY dsn_ses.py lock pre.kicad_pcb pass1.ses mid.kicad_pcb        # pass-1 wiring as fixed wiring
   $PY dsn_ses.py export mid.kicad_pcb pass2.dsn
   $FR -de pass2.dsn -do pass2.ses --router.neck_width_um=200       # pass 2: only the remaining pin connections
-  $PY dsn_ses.py import lichterkette.kicad_pcb pass1.ses,pass2.ses netlist.net
-  (netlist.net: kicad-cli sch export netlist -o netlist.net lichterkette.kicad_sch)
-  $PY stitch_vias.py lichterkette.kicad_pcb              # stitching vias outside the silkscreen, GND island vias
-  $PY vias_out_of_pads.py lichterkette.kicad_pcb         # safety net: move any via that still sits in an SMD pad
+  $PY dsn_ses.py import ledstrip.kicad_pcb pass1.ses,pass2.ses netlist.net
+  (netlist.net: kicad-cli sch export netlist -o netlist.net ledstrip.kicad_sch)
+  $PY stitch_vias.py ledstrip.kicad_pcb              # stitching vias outside the silkscreen, GND island vias
+  $PY vias_out_of_pads.py ledstrip.kicad_pcb         # safety net: move any via that still sits in an SMD pad
 Freerouting results vary with -mp; run several in parallel and pick one with DRC 0 and a clean GND neck test.
 """
 import re

@@ -4,7 +4,7 @@ from design import P
 from kiutils.schematic import Schematic
 from kiutils.board import Board
 d = sys.argv[1]
-s = Schematic.from_file(f"{d}/lichterkette.kicad_sch")
+s = Schematic.from_file(f"{d}/ledstrip.kicad_sch")
 libs = {l.libId: l for l in s.libSymbols}
 R = lambda v: round(v, 3)
 parent = {}
@@ -60,7 +60,7 @@ for (ref, pin) in pinpts:
         print("unmapped sch pin", ref, pin); errors += 1
 single = [n for n, m in members.items() if len({x.split('.')[0] for x in m}) < 2]
 print("schematic: symbols", len(s.schematicSymbols), "nets", len(members), "errors", errors, "single-part nets", single)
-b = Board.from_file(f"{d}/lichterkette.kicad_pcb")
+b = Board.from_file(f"{d}/ledstrip.kicad_pcb")
 perr = 0
 want = {p["ref"]: p for p in P}
 for fp in b.footprints:

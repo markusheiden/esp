@@ -267,7 +267,7 @@
     "pinned_symbol_libs": []
   },
   "meta": {
-    "filename": "lichterkette.kicad_pro",
+    "filename": "ledstrip.kicad_pro",
     "version": 3
   },
   "net_settings": {
@@ -372,8 +372,8 @@
     "legacy_lib_list": [],
     "top_level_sheets": [
       {
-        "filename": "lichterkette.kicad_sch",
-        "name": "lichterkette",
+        "filename": "ledstrip.kicad_sch",
+        "name": "ledstrip",
         "uuid": "00000000-0000-0000-0000-000000000000"
       }
     ]

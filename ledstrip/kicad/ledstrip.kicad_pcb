@@ -92,7 +92,7 @@
 			(outputdirectory "")
 		)
 	)
-	(footprint "Lichterkette:ESP32-H2-MINI-1"
+	(footprint "Ledstrip:ESP32-H2-MINI-1"
 		(layer "F.Cu")
 		(uuid "015d62f7-ccba-4f53-a34a-a535ad07fc2a")
 		(at 111.5 103.1)
@@ -891,7 +891,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "07e6c7c6-291e-40fd-a6ed-dbed6db6a5b7")
 		(at 101.6 190.4 90)
@@ -1084,7 +1084,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:LED_0603_1608Metric"
+	(footprint "Ledstrip:LED_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "0823c022-3059-40d7-a627-3d337e42d6c0")
 		(at 101.6 195.7 90)
@@ -1308,7 +1308,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:C_0603_1608Metric"
+	(footprint "Ledstrip:C_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "0da1c351-6257-447f-bf65-1f9db918b804")
 		(at 102.9 102.5 90)
@@ -1501,7 +1501,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:D_SOD-323"
+	(footprint "Ledstrip:D_SOD-323"
 		(layer "F.Cu")
 		(uuid "1828d5b7-a937-4b71-bcbe-fc3b4dc61e79")
 		(at 102.6 182.5)
@@ -1775,7 +1775,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:SOT-23-5"
+	(footprint "Ledstrip:SOT-23-5"
 		(layer "F.Cu")
 		(uuid "1845f538-8966-4e82-aea0-68aba71b25ee")
 		(at 104 115.8)
@@ -2033,7 +2033,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "2320d234-ca10-4fac-a598-590bd8c09b17")
 		(at 116 125.6)
@@ -2226,7 +2226,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal"
+	(footprint "Ledstrip:JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal"
 		(layer "F.Cu")
 		(uuid "23b342b2-c4b6-417e-a506-cb923a2487b2")
 		(at 117.9 152 90)
@@ -2586,7 +2586,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "28684d9b-4c03-40ba-8fa4-43e7fc7f06d3")
 		(at 104 125.6)
@@ -2779,7 +2779,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "2ad04833-7d2a-46e7-8ad7-3038106f0f06")
 		(at 119.6 186.4 90)
@@ -2972,7 +2972,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:LED_0603_1608Metric"
+	(footprint "Ledstrip:LED_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "30cbab4b-c249-4991-bcf5-84e66bece273")
 		(at 104 195.7 90)
@@ -3196,7 +3196,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:C_0805_2012Metric"
+	(footprint "Ledstrip:C_0805_2012Metric"
 		(layer "F.Cu")
 		(uuid "31e05aa8-de3f-4423-94bd-5a0a77c82f50")
 		(at 104 119.6)
@@ -3389,7 +3389,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:C_0805_2012Metric"
+	(footprint "Ledstrip:C_0805_2012Metric"
 		(layer "F.Cu")
 		(uuid "347773e3-5ef8-46bd-96cb-17594261dbb7")
 		(at 113.3 163 180)
@@ -3582,7 +3582,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:SW_SPST_EVQP7C"
+	(footprint "Ledstrip:SW_SPST_EVQP7C"
 		(layer "F.Cu")
 		(uuid "34bb9c57-1f0a-4e6f-a0d9-229c02fbbd46")
 		(at 120 195.75)
@@ -3896,7 +3896,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "400bd996-aa6e-47a2-b157-0c20ad0332c3")
 		(at 110 168.7 180)
@@ -4089,7 +4089,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:C_0603_1608Metric"
+	(footprint "Ledstrip:C_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "408ac685-4319-48a5-8488-7f443cb0e0d7")
 		(at 107.8 124.1 90)
@@ -4282,7 +4282,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "41714a4a-2dda-47e4-8554-ff29a2934686")
 		(at 120.2 106 90)
@@ -4475,7 +4475,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "4710700d-f1b7-4d29-9fd0-fc9e1febb525")
 		(at 103.5 140)
@@ -4679,7 +4679,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:C_0805_2012Metric"
+	(footprint "Ledstrip:C_0805_2012Metric"
 		(layer "F.Cu")
 		(uuid "4f002d33-3bcd-4ea0-8a46-6e9d27134cc8")
 		(at 113.4 171.6)
@@ -4872,7 +4872,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "50aade92-0c47-4c5b-a8e0-9946794b1cd3")
 		(at 110 165.3)
@@ -5065,7 +5065,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:SOT-23"
+	(footprint "Ledstrip:SOT-23"
 		(layer "F.Cu")
 		(uuid "5574d974-35be-461e-9fb9-7abfbc809b91")
 		(at 106.5 186.4)
@@ -5304,7 +5304,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "5c4f4e7d-b823-4070-a7ae-b6f7eedfdaea")
 		(at 110 167 180)
@@ -5497,7 +5497,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "5c534050-db64-42c9-bb46-34be7ce4f26e")
 		(at 119.6 181.8 90)
@@ -5690,7 +5690,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:SW_SPST_TL3342"
+	(footprint "Ledstrip:SW_SPST_TL3342"
 		(layer "F.Cu")
 		(uuid "5cefe414-cd9f-439b-a23a-c1a20bb7fa15")
 		(at 111.5 131.5)
@@ -6257,7 +6257,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "5f345197-2118-46ce-b87b-2fe7bd841cc3")
 		(at 121.7 121.6 90)
@@ -6450,7 +6450,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:C_0805_2012Metric"
+	(footprint "Ledstrip:C_0805_2012Metric"
 		(layer "F.Cu")
 		(uuid "628c5300-f576-4bab-bdaf-401debf5028b")
 		(at 102.7 174.6)
@@ -6643,7 +6643,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:DFN-10-1EP_3x3mm_P0.5mm_EP1.58x2.35mm"
+	(footprint "Ledstrip:DFN-10-1EP_3x3mm_P0.5mm_EP1.58x2.35mm"
 		(layer "F.Cu")
 		(uuid "702f0a22-7b47-496c-9612-67c2081dd03f")
 		(at 104 178)
@@ -7052,7 +7052,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:L_Bourns-SRN4018"
+	(footprint "Ledstrip:L_Bourns-SRN4018"
 		(layer "F.Cu")
 		(uuid "77d8ef33-369e-4900-8238-69e6fa9a26d7")
 		(at 118 169.1 180)
@@ -7314,7 +7314,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "86813260-69ca-4fc5-914d-b2307196ced1")
 		(at 107.9 179.5)
@@ -7507,7 +7507,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "890898b8-86d3-42a0-8d92-a29dbed00ede")
 		(at 121.8 181.8 90)
@@ -7700,7 +7700,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:C_0805_2012Metric"
+	(footprint "Ledstrip:C_0805_2012Metric"
 		(layer "F.Cu")
 		(uuid "90cd8bb8-212e-4a49-9cad-a9ad3bcc1592")
 		(at 106.6 174.6)
@@ -7893,7 +7893,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:C_0603_1608Metric"
+	(footprint "Ledstrip:C_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "9c3e91e3-84ec-4ad5-b307-61fc3bd9c41e")
 		(at 102.9 109.5 90)
@@ -8086,7 +8086,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "9d01e927-2dac-42f3-ba25-9abd0e231198")
 		(at 104 122.6)
@@ -8279,7 +8279,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:C_0603_1608Metric"
+	(footprint "Ledstrip:C_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "a28e2abe-1009-4bef-b328-7e7a452d7d76")
 		(at 107.8 115.8 90)
@@ -8472,7 +8472,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:SOT-563"
+	(footprint "Ledstrip:SOT-563"
 		(layer "F.Cu")
 		(uuid "a4a3d637-305b-497f-88bb-874dc3c85820")
 		(at 113.4 167.5)
@@ -8772,7 +8772,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "ad5f7f5f-f958-4db9-b466-2f60cdc137ae")
 		(at 108.5 150.3)
@@ -8965,7 +8965,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "b2ec4b27-c825-4b4e-8792-b517759d75e1")
 		(at 121.8 186.4 90)
@@ -9158,7 +9158,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:SOT-23-6"
+	(footprint "Ledstrip:SOT-23-6"
 		(layer "F.Cu")
 		(uuid "b30d2a6d-37ac-4301-b220-85d7cee51e1d")
 		(at 117.4 121.6)
@@ -9424,7 +9424,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:C_0603_1608Metric"
+	(footprint "Ledstrip:C_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "ba799871-e567-4480-b10c-a61f25532a1f")
 		(at 120.5 125.6)
@@ -9617,7 +9617,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:C_0805_2012Metric"
+	(footprint "Ledstrip:C_0805_2012Metric"
 		(layer "F.Cu")
 		(uuid "bb66c0be-8d32-4b9c-93f8-b7da03ac251b")
 		(at 113.3 165.1 180)
@@ -9810,7 +9810,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal"
+	(footprint "Ledstrip:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal"
 		(layer "F.Cu")
 		(uuid "bed93c4e-ad16-4430-9b49-a623512d4843")
 		(at 111.5 193.825)
@@ -10152,7 +10152,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "cc0511cd-9929-44b0-9640-5a33091a966e")
 		(at 108.5 157.7)
@@ -10345,7 +10345,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:TSSOP-8_4.4x3mm_P0.65mm"
+	(footprint "Ledstrip:TSSOP-8_4.4x3mm_P0.65mm"
 		(layer "F.Cu")
 		(uuid "cc155eef-99f6-4211-bd0d-e1f22bb2e8b4")
 		(at 117.7 116.5)
@@ -10627,7 +10627,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "df5d1839-64c1-41f8-9f17-f1198dd1f61d")
 		(at 104 190.4 90)
@@ -10820,7 +10820,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:SOT-23"
+	(footprint "Ledstrip:SOT-23"
 		(layer "F.Cu")
 		(uuid "df7d2129-d251-48c3-ac59-92505b9d926c")
 		(at 108.5 154)
@@ -11059,7 +11059,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:SOT-23-6"
+	(footprint "Ledstrip:SOT-23-6"
 		(layer "F.Cu")
 		(uuid "e925b874-923a-4c07-abeb-2b4e4ba65d53")
 		(at 115.8 186.4 90)
@@ -11325,7 +11325,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "f5d2d0f6-a025-4062-8ea4-d80c5a60c044")
 		(at 120.2 109.5 90)
@@ -11518,7 +11518,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:D_SOD-323"
+	(footprint "Ledstrip:D_SOD-323"
 		(layer "F.Cu")
 		(uuid "f7043058-d02d-410c-8c8b-be57eeebb7bf")
 		(at 102.6 184.8)
@@ -11792,7 +11792,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:R_0603_1608Metric"
+	(footprint "Ledstrip:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "fcecc23e-c858-4d22-97ee-18b3ccad6114")
 		(at 102.9 106 90)
@@ -11985,7 +11985,7 @@
 			)
 		)
 	)
-	(footprint "Lichterkette:BatteryHolder_MPD_BH-18650-PC"
+	(footprint "Ledstrip:BatteryHolder_MPD_BH-18650-PC"
 		(layer "B.Cu")
 		(uuid "40ec1694-7c1b-4f5c-9139-cbf0a6434bc9")
 		(at 111.5 186.4 90)

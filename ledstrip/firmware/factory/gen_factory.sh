@@ -44,7 +44,7 @@ fi
 PAI_CERT="$OUT/PAI-Cert.pem"
 PAI_KEY="$OUT/PAI-Key.pem"
 if [ ! -f "$PAI_CERT" ]; then
-    "$CHIP_CERT" gen-att-cert --type i --subject-cn "Lichterkette Test PAI" --subject-vid "$VID" \
+    "$CHIP_CERT" gen-att-cert --type i --subject-cn "LED strip Test PAI" --subject-vid "$VID" \
         --valid-from "2026-11-30 00:00:00" --lifetime 4294967295 \
         --ca-key "$PAA_KEY" --ca-cert "$PAA_CERT" --out-key "$PAI_KEY" --out "$PAI_CERT"
 fi
@@ -58,8 +58,8 @@ for ((i = FIRST; i < FIRST + COUNT; i++)); do
     TMP="$OUT/.tmp-$SERIAL"
     rm -rf "$TMP"
     "$MFG_TOOL" --target esp32h2 --size 0x6000 --no-secure-cert-bin \
-        --pai -c "$PAI_CERT" -k "$PAI_KEY" -cd "$CD" -cn "Lichterkette" \
-        -v "$VID" --vendor-name "Markus Heiden" -p "$PID" --product-name "Lichterkette" \
+        --pai -c "$PAI_CERT" -k "$PAI_KEY" -cd "$CD" -cn "LED strip" \
+        -v "$VID" --vendor-name "Markus Heiden" -p "$PID" --product-name "LED strip" \
         --hw-ver "$HW_VER" --hw-ver-str "rev $HW_VER" --serial-num "$SERIAL" \
         --mfg-date "$(date +%Y-%m-%d)" --outdir "$TMP" --log-level error
     # out/.tmp-<serial>/<vid>_<pid>/<uuid>/ (holds the partition) -> out/<serial>/

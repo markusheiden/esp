@@ -2,9 +2,11 @@ import uuid, re, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from design import SYMBOLS, P, PWR_FLAGS, BLOCK_TITLES
 
-LIB = "Lichterkette"
-PROJ = "lichterkette"
+LIB = "Ledstrip"
+PROJ = "ledstrip"
 G = 2.54
+# UUID seeds keep the old project name (lichterkette): changing them would change every symbol and footprint UUID
+# and break the link between a regenerated schematic and the hand-routed board.
 ROOT = str(uuid.uuid5(uuid.NAMESPACE_URL, 'lichterkette-root'))
 SYMU = lambda ref: str(uuid.uuid5(uuid.NAMESPACE_URL, 'lichterkette-sym-' + ref))
 U = lambda: str(uuid.uuid4())
@@ -146,8 +148,8 @@ def extract_block(text, start_pat):
                 return text[i:j + 1]
 
 
-# Libraries as in gen_pcb.py: LICHTERKETTE_LIBS or kicad/libs
-LIBS = os.environ.get("LICHTERKETTE_LIBS", os.path.join(os.path.dirname(__file__), "..", "libs"))
+# Libraries as in gen_pcb.py: LEDSTRIP_LIBS or kicad/libs
+LIBS = os.environ.get("LEDSTRIP_LIBS", os.path.join(os.path.dirname(__file__), "..", "libs"))
 ESP_SYM_FILE = os.path.join(LIBS, "esp/symbols/Espressif.kicad_sym")
 ESP_TXT = open(ESP_SYM_FILE).read()
 ESP_SYM = extract_block(ESP_TXT, '(symbol "ESP32-H2-MINI-1"')

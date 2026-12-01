@@ -1,4 +1,4 @@
 (fp_lib_table
   (version 7)
-  (lib (name "Lichterkette")(type "KiCad")(uri "${KIPRJMOD}/Lichterkette.pretty")(options "")(descr "Projektbibliothek"))
+  (lib (name "Ledstrip")(type "KiCad")(uri "${KIPRJMOD}/Ledstrip.pretty")(options "")(descr "Projektbibliothek"))
 )

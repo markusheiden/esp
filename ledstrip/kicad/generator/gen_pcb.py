@@ -10,8 +10,8 @@ from kiutils.items.common import Effects, Font, Justify
 from kiutils.items.fpitems import FpText
 
 # KiCad and Espressif footprint libraries (subfolders per design.FP_SRC)
-LIBS = os.environ.get("LICHTERKETTE_LIBS", os.path.join(os.path.dirname(__file__), "..", "libs"))
-LIB = "Lichterkette"
+LIBS = os.environ.get("LEDSTRIP_LIBS", os.path.join(os.path.dirname(__file__), "..", "libs"))
+LIB = "Ledstrip"
 # Board: one 18650 cell in an MPD BH-18650-PC holder on the bottom side (77.7 x 20.9 mm, pins 72.9 mm apart).
 # The cell ends ~11 mm below the top edge, so there is no metal under the module's antenna end; at the bottom
 # the holder ends above the through-hole shield tabs of the USB-C receptacle.
@@ -254,7 +254,7 @@ def build(out_dir, check_only=False):
     # battery holder polarity: the holder footprint carries its own "+" on the bottom silkscreen
     # no version/date/name text on the board (owner decision 2026-11-30)
     b.setup.padToMaskClearance = 0
-    pcb = os.path.join(out_dir, "lichterkette.kicad_pcb")
+    pcb = os.path.join(out_dir, "ledstrip.kicad_pcb")
     b.to_file(pcb)
     # kiutils writes footprint zones on all copper layers as (layer "*.Cu"); KiCad 10 does not load that
     with open(pcb) as f:

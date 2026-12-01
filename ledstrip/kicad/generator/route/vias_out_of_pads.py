@@ -7,7 +7,7 @@ spot where its copper keeps a gap to all SMD pads, clearance to all foreign copp
 and does not lie under silkscreen. The connection is kept by short stub tracks from the old via position to the new
 one: on F.Cu always (the old position lies in the pad), on B.Cu where tracks ended at the old via.
 The thermal vias in exposed pads (KEEP) stay where they are; there they are intended.
-Usage: python vias_out_of_pads.py lichterkette.kicad_pcb
+Usage: python vias_out_of_pads.py ledstrip.kicad_pcb
 """
 import math
 import sys

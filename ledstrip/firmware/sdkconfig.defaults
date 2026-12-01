@@ -71,7 +71,7 @@ CONFIG_FACTORY_DEVICE_INSTANCE_INFO_PROVIDER=y
 
 # ---- OTA via Matter
 CONFIG_ENABLE_OTA_REQUESTOR=y
-# produces build/lichterkette-ota.bin (Matter OTA header with VID/PID/version)
+# produces build/ledstrip-ota.bin (Matter OTA header with VID/PID/version)
 CONFIG_CHIP_OTA_IMAGE_BUILD=y
 # New firmware runs on trial first and is confirmed by main/ota.cpp, otherwise rollback
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

@@ -1,4 +1,4 @@
 (sym_lib_table
   (version 7)
-  (lib (name "Lichterkette")(type "KiCad")(uri "${KIPRJMOD}/Lichterkette.kicad_sym")(options "")(descr "Projektbibliothek"))
+  (lib (name "Ledstrip")(type "KiCad")(uri "${KIPRJMOD}/Ledstrip.kicad_sym")(options "")(descr "Projektbibliothek"))
 )

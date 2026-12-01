@@ -1,25 +1,25 @@
-# Lichterkette firmware: build, check the Matter OTA image and publish releases.
+# LED strip firmware: build, check the Matter OTA image and publish releases.
 #
 # - Push / pull request touching the firmware: build, upload the images as a workflow artifact.
-# - Tag `lichterkette-fw-v<PROJECT_VER>` (e.g. lichterkette-fw-v0.1.0): additionally a GitHub release
+# - Tag `ledstrip-fw-v<PROJECT_VER>` (e.g. ledstrip-fw-v0.1.0): additionally a GitHub release
 #   with the .ota file (for the Home Assistant Matter Server) and a full flash image for USB.
 #
 # Release procedure: bump PROJECT_VER and PROJECT_VER_NUMBER in ledstrip/firmware/CMakeLists.txt,
-# commit, then `git tag lichterkette-fw-v<PROJECT_VER> && git push --tags`. The release job refuses
+# commit, then `git tag ledstrip-fw-v<PROJECT_VER> && git push --tags`. The release job refuses
 # tags that do not match PROJECT_VER and version numbers that are not higher than every earlier release.
-name: Lichterkette firmware
+name: LED strip firmware
 
 on:
   push:
     branches: [main]
-    tags: ["lichterkette-fw-v*"]
+    tags: ["ledstrip-fw-v*"]
     paths:
       - "ledstrip/firmware/**"
-      - ".github/workflows/lichterkette-firmware.yml"
+      - ".github/workflows/ledstrip-firmware.yml"
   pull_request:
     paths:
       - "ledstrip/firmware/**"
-      - ".github/workflows/lichterkette-firmware.yml"
+      - ".github/workflows/ledstrip-firmware.yml"
   workflow_dispatch:
 
 concurrency:
@@ -67,8 +67,8 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "number=$number" >> "$GITHUB_OUTPUT"
           echo "Firmware $version (software version $number)"
-          if [[ "$GITHUB_REF" == refs/tags/* ]] && [ "$GITHUB_REF_NAME" != "lichterkette-fw-v$version" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match PROJECT_VER $version (expected lichterkette-fw-v$version)"; exit 1
+          if [[ "$GITHUB_REF" == refs/tags/* ]] && [ "$GITHUB_REF_NAME" != "ledstrip-fw-v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match PROJECT_VER $version (expected ledstrip-fw-v$version)"; exit 1
           fi
 
       - name: Free disk space
@@ -194,7 +194,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           NUMBER: ${{ steps.version.outputs.number }}
         run: |
-          python3 -I "$ESP_MATTER_PATH/connectedhomeip/connectedhomeip/src/app/ota_image_tool.py" show lichterkette-ota.bin | tee ota-header.txt
+          python3 -I "$ESP_MATTER_PATH/connectedhomeip/connectedhomeip/src/app/ota_image_tool.py" show ledstrip-ota.bin | tee ota-header.txt
           grep -qE "Version: $NUMBER \(" ota-header.txt || { echo "::error::OTA header version number differs from PROJECT_VER_NUMBER $NUMBER"; exit 1; }
           grep -qE "Version String: $VERSION\$" ota-header.txt || { echo "::error::OTA header version string differs from PROJECT_VER $VERSION"; exit 1; }
           grep -qE "Vendor Id: .*0xfff1" ota-header.txt && grep -qE "Product Id: .*0x8001" ota-header.txt \
@@ -206,20 +206,20 @@ jobs:
         run: |
           b=ledstrip/firmware/build
           mkdir -p dist
-          cp "$b/lichterkette-ota.bin" "dist/lichterkette-$VERSION.ota"
-          cp "$b/merged-binary.bin" "dist/lichterkette-$VERSION-full.bin"
+          cp "$b/ledstrip-ota.bin" "dist/ledstrip-$VERSION.ota"
+          cp "$b/merged-binary.bin" "dist/ledstrip-$VERSION-full.bin"
           cp "$b/ota-header.txt" dist/
-          (cd dist && sha256sum lichterkette-* > SHA256SUMS)
+          (cd dist && sha256sum ledstrip-* > SHA256SUMS)
           ls -l dist
 
       - uses: actions/upload-artifact@v7
         with:
-          name: lichterkette-firmware-${{ steps.version.outputs.version }}
+          name: ledstrip-firmware-${{ steps.version.outputs.version }}
           path: dist/
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/lichterkette-fw-v')
+    if: startsWith(github.ref, 'refs/tags/ledstrip-fw-v')
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -233,11 +233,11 @@ jobs:
     steps:
       - name: Check tag and version number
         run: |
-          test "$TAG" = "lichterkette-fw-v$VERSION" \
-            || { echo "::error::tag $TAG does not match PROJECT_VER $VERSION (expected lichterkette-fw-v$VERSION)"; exit 1; }
+          test "$TAG" = "ledstrip-fw-v$VERSION" \
+            || { echo "::error::tag $TAG does not match PROJECT_VER $VERSION (expected ledstrip-fw-v$VERSION)"; exit 1; }
           # Matter only installs an update whose number is higher than the running one.
           highest=$(gh release list --limit 200 --json name,tagName \
-            --jq '.[] | select(.tagName | startswith("lichterkette-fw-v")) | .name' \
+            --jq '.[] | select(.tagName | startswith("ledstrip-fw-v")) | .name' \
             | sed -nE 's/.*\(software version ([0-9]+)\)$/\1/p' | sort -n | tail -1)
           echo "Highest released software version: ${highest:-none}"
           if [ -n "$highest" ] && [ "$NUMBER" -le "$highest" ]; then
@@ -246,17 +246,17 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: lichterkette-firmware-${{ env.VERSION }}
+          name: ledstrip-firmware-${{ env.VERSION }}
           path: dist
 
       - name: Create release
         run: |
           cat > notes.md <<EOF
-          Lichterkette firmware $VERSION, Matter software version $NUMBER (VID 0xFFF1, PID 0x8001).
+          LED strip firmware $VERSION, Matter software version $NUMBER (VID 0xFFF1, PID 0x8001).
 
-          - \`lichterkette-$VERSION.ota\`: Matter OTA image for the Home Assistant Matter Server.
-          - \`lichterkette-$VERSION-full.bin\`: complete flash image (bootloader, partition table, app) for USB:
-            \`python -m esptool --chip esp32h2 write-flash 0x0 lichterkette-$VERSION-full.bin\`
+          - \`ledstrip-$VERSION.ota\`: Matter OTA image for the Home Assistant Matter Server.
+          - \`ledstrip-$VERSION-full.bin\`: complete flash image (bootloader, partition table, app) for USB:
+            \`python -m esptool --chip esp32h2 write-flash 0x0 ledstrip-$VERSION-full.bin\`
             (for the first flash; it also erases NVS, i.e. the device has to be commissioned again).
 
           OTA header:
@@ -265,6 +265,6 @@ jobs:
           \`\`\`
           EOF
           gh release create "$TAG" \
-            --title "Lichterkette firmware $VERSION (software version $NUMBER)" \
+            --title "LED strip firmware $VERSION (software version $NUMBER)" \
             --notes-file notes.md \
-            dist/lichterkette-$VERSION.ota dist/lichterkette-$VERSION-full.bin dist/SHA256SUMS
+            dist/ledstrip-$VERSION.ota dist/ledstrip-$VERSION-full.bin dist/SHA256SUMS
