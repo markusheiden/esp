@@ -357,8 +357,8 @@ def emit(out_path):
         "GPIO12 = CHG_STAT (low = charging), GPIO5 = DONE_STAT (low = full), pull-ups only with USB",
         "Boost: Vout = 0.595 V x (1 + 787k/120k) = 4.50 V",
         "BOOST_EN=0: TPS61023 disconnects the output (0 V); Q2 (low-side) dims via PWM",
-        "Battery LiPol LP103450A (10k NTC), charge current 590 mA (R3 = 1k69; 1k = 1 A), reverse polarity Q3",
-        "Battery JST PH-3: 1 = plus, 2 = NTC, 3 = minus - check before plugging in!",
+        "Battery: protected 18650 in holder BT1 (bottom side), charge current 590 mA (R3 = 1k69; 1k = 1 A)",
+        "TH1 = on-board 10k NTC for the charger (about 2..46 degC), reverse polarity protection Q3",
     ]
     for i, n in enumerate(notes):
         body.append(f'(text "{n}" (exclude_from_sim no) (at 290 {F(95 + i * 4)} 0) {eff(1.5, justify="left bottom")} (uuid "{U()}"))')

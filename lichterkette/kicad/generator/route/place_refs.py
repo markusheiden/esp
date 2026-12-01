@@ -51,7 +51,14 @@ def gap(a, c):
     return ToMM(int((dx * dx + dy * dy) ** 0.5))
 
 
-fps = {fp.GetReference(): fp for fp in b.GetFootprints()}
+# Parts on the bottom side (the 18650 holder) carry no reference on the top silkscreen and are no obstacles
+# for the top-side references; their reference stays hidden (F.Fab/B.Fab shows it).
+for fp in b.GetFootprints():
+    if fp.IsFlipped():
+        fp.Reference().SetVisible(False)
+        if fp.Value().GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS):
+            fp.Value().SetLayer(pcbnew.B_Fab)
+fps = {fp.GetReference(): fp for fp in b.GetFootprints() if not fp.IsFlipped()}
 
 # JLCPCB: silkscreen lines at least 0.15 mm (the KiCad library uses 0.12 mm); first, so that the
 # obstacles below have the final width
@@ -77,6 +84,12 @@ for ref, fp in fps.items():
     for g in fp.GraphicalItems():
         if g.GetLayer() == pcbnew.F_SilkS and not isinstance(g, pcbnew.PCB_TEXT):
             obst.append((None, inflate(g.GetBoundingBox(), SILK_CLR)))
+# through-hole pads and holes of bottom-side parts (holder pins) also appear on top
+for fp in b.GetFootprints():
+    if fp.IsFlipped():
+        for p in fp.Pads():
+            if p.HasHole():
+                obst.append((None, inflate(p.GetBoundingBox(), PAD_CLR)))
 for d in b.GetDrawings():
     if d.GetLayer() == pcbnew.F_SilkS:
         obst.append((None, inflate(d.GetBoundingBox(), SILK_CLR)))

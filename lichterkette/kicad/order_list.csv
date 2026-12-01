@@ -12,16 +12,18 @@ USB ESD protection SOT-23-6;ST USBLC6-2SC6;1;8;–;–;497-5235-1-ND (code unche
 P-MOSFET reverse-polarity protection;AOS AO3401A;1;8;–;–;785-1001-1-ND (code unchecked)
 Schottky SOD-323 (D4, D5, charge state);Diodes BAT54WS-7-F;2;14;–;–;BAT54WS-FDICT-ND (code unchecked)
 JST PH 2-pin side entry (J3);JST S2B-PH-SM4-TB(LF)(SN);1;7;C295747;1217299;455-S2B-PH-SM4-TBCT-ND
-JST PH 3-pin side entry (J2, battery);JST S3B-PH-SM4-TB(LF)(SN);1;7;–;–;455-S3B-PH-SM4-TBCT-ND (code unchecked)
+18650 holder, through hole (BT1);MPD BH-18650-PC;1;7;–;–;BH-18650-PC-ND (code unchecked)
+NTC 10k 0603 B3380 (TH1);Murata NCP18XH103F03RB;1;8;–;–;490-4801-1-ND (code unchecked)
 Side-actuated button (SW1);Panasonic EVQ-P7C01P;1;7;C388883;–;P16765CT-ND
 RESET button (SW2);E-Switch TL3342F160QG;1;7;– (0 pcs);–;EG2531CT-ND
-LED red 0603;e.g. Lite-On LTST-C191KRKT;1;9;C2286 (KENTO);1127460 (LTST-C190KRKT);160-1447-1-ND
-LED green 0603;e.g. Lite-On LTST-C191KGKT;1;9;C12624 (KENTO);1127464;160-1446-1-ND
+LED red 0603 (624 nm, diffused);Würth 150060RS55040 (WL-SMCD);1;9;–;–;search 150060RS55040 (code unchecked)
+LED green 0603 (true green 525 nm, diffused);Würth 150060GS55040 (WL-SMCD);1;9;–;–;search 150060GS55040 (code unchecked)
 R 0603 5k1;;2;17;;;
 R 0603 1k69 1 %;;1;11;;;
 R 0603 2k;;1;11;;;
 R 0603 470R;;1;11;;;
-R 0603 1k;;2;17;;;
+R 0603 620R (R4, red LED);;1;11;;;
+R 0603 2k2 (R5, green LED);;1;11;;;
 R 0603 100k;;4;29;;;
 R 0603 100R;;1;11;;;
 R 0603 1M;;2;17;;;
@@ -32,7 +34,7 @@ C 0603 100n X7R;;3;23;C14663;;
 C 0603 1u X5R ≥10 V;;2;17;C15849;;
 C 0805 10u X5R ≥10 V;;3;23;C15850;;
 C 0805 22u X5R ≥10 V;;3;23;C45783;;
-Battery (not on the board);LiPol Battery LP103450A 2000 mAh, PCM, 10k NTC B3435, ask for JST PHR-3 (1 = +, 2 = NTC, 3 = −);1;6;–;–;– (lithium-polymer-akkus.de, on request, MOQ 5)
+Battery (not on the board);protected 18650 Li-ion, button top, ~3500 mAh, length ≤ 70 mm (e.g. Keeppower P1835C2 with Samsung 35E; check length and protection current ≥ 4 A);1;6;–;–;– (e.g. akkuteile.de)
 
 Quantities for 6 boards (AISLER sells boards in sets of 3). LCSC column "–": not looked up, not "unavailable". DigiKey.de 2026-11-30: everything in stock (MCP73833 only as T variant; ESP32-H2-MINI-1-H4S only approx. 200 pcs, then 17 weeks; S-8261 approx. 2800 pcs). Yageo RC0603FR-07100KL (100k) sold out until 2026-12-21 → choose another brand.
 Spares: +1 module/mechanical, +2 ICs/semiconductors, +3 LEDs, passives +20 % (at least +5). Mating plugs for the fairy light (JST PHR-2 + crimp contacts) are not included.

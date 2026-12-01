@@ -12,59 +12,64 @@ from kiutils.items.fpitems import FpText
 # KiCad and Espressif footprint libraries (subfolders per design.FP_SRC)
 LIBS = os.environ.get("LICHTERKETTE_LIBS", os.path.join(os.path.dirname(__file__), "..", "libs"))
 LIB = "Lichterkette"
-# Board as large as the battery (LiPo 103450: 34 x 50 mm)
-X0, Y0, W, H = 100.0, 100.0, 34.0, 50.0
+# Board: one 18650 cell in an MPD BH-18650-PC holder on the bottom side (77.7 x 20.9 mm, pins 72.9 mm apart).
+# The cell ends ~11 mm below the top edge, so there is no metal under the module's antenna end; at the bottom
+# the holder ends above the through-hole shield tabs of the USB-C receptacle.
+X0, Y0, W, H = 100.0, 100.0, 23.0, 97.5
+XC = X0 + W / 2
 # Antenna at the top: the module's antenna part overhangs the top edge (Espressif recommendation: no
 # board and no battery under the antenna). Edge 3.1 mm above the module centre reference: topmost pads
 # (y = -2.6) keep 0.5 mm edge clearance; only 0.2 mm of the antenna area (from y = -2.9) lies on the board.
 U1_EDGE = 3.1
+# parts mounted on the bottom side
+BOTTOM = {"BT1"}
+# holder pins: plus (pin 1) at the bottom end, minus (pin 2) 72.9 mm above it, just below the module
+BT_PLUS = (XC, Y0 + 86.4)
+BT_MINUS = (XC, Y0 + 86.4 - 72.9)
+# boost cell (same arrangement as on the 34 x 50 mm board, moved as a block)
+BX, BY = -8.6, 38.0
 
 # ref: (x, y, rot)  — absolute mm, rot in degrees (KiCad CCW)
-# top: module (antenna overhangs the top edge), left LDO/EN/battery sensing, top-right corner SW1
-# middle: left battery connector + protection, right chain connector + low-side FET, boost in between
-# bottom: USB-C centred on the bottom edge, charger IC left, charge LEDs right at the edge
 PLACE = {
-    "U1": (117.0, Y0 + U1_EDGE, 0),
-    # left of the module (pins 3V3, EN, VBAT_SENSE)
-    "U5": (103.0, 102.6, 0), "C7": (106.6, 102.6, 90), "C8": (108.9, 102.6, 90),
-    # row pitch 3.1 mm: room below each part for its reference
-    "R11": (103.0, 107.0, 0), "C9": (107.6, 107.0, 0), "C10": (103.0, 110.1, 0),
-    "R14": (107.6, 110.1, 0), "R15": (103.0, 113.2, 0), "C11": (107.6, 113.2, 0),
-    # right of the module
-    "R12": (126.2, 109.2, 0), "R13": (130.6, 109.2, 0),
-    # middle
-    "J2": (105.2, 120.3, 270),
-    "SW2": (117.0, 118.3, 0),  # RESET button exactly in the middle (x = X0 + W/2)
-    "J3": (128.9, 120.3, 90),
-    "Q1": (105.0, 127.8, 0), "U3": (104.0, 132.3, 0), "R6": (110.0, 132.3, 90), "C3": (112.4, 132.3, 90),
-    "R7": (110.6, 127.8, 90),
-    # Boost: U4 rotated by 90 degrees -> SW bottom left (to L1/D1), GND bottom middle, FB bottom right.
-    # Divider R9/R8 directly right of the FB pin (high-impedance node, away from the SW node),
-    # C5 directly at the cathode of D1.
-    # TPS61023: left FB/EN/VIN, right VOUT/SW/GND. C4 directly below VIN/GND (input), L1 right at SW,
+    "U1": (XC, Y0 + U1_EDGE, 0),
+    # left of the module: 3V3 decoupling and EN (pins 3 and 8 are on the left side)
+    "C9": (102.9, 102.5, 90), "R11": (102.9, 106.0, 90), "C10": (102.9, 109.5, 90),
+    # right of the module: pull-ups BOOT/GPIO8
+    "R12": (120.2, 106.0, 90), "R13": (120.2, 109.5, 90),
+    # battery minus pin (BT1 pin 2) at (XC, 113.5): left LDO + battery voltage divider, right the protection
+    "U5": (104.0, 115.8, 0), "C7": (107.8, 115.8, 90), "C8": (104.0, 119.6, 0),
+    "R14": (104.0, 122.6, 0), "R15": (104.0, 125.6, 0), "C11": (107.8, 124.1, 90),
+    "Q1": (117.7, 116.5, 0), "U3": (117.4, 121.6, 0), "R7": (121.7, 121.6, 90),
+    "R6": (116.0, 125.6, 0), "C3": (120.5, 125.6, 0),
+    "SW2": (XC, 131.5, 0),  # RESET button exactly in the middle
+    "TH1": (103.5, 140.0, 0),  # NTC above the cell, away from charger and boost
+    # chain connector at the right edge, low-side FET left of it
+    "J3": (117.9, 152.0, 90),
+    "Q2": (108.5, 154.0, 0), "R18": (108.5, 150.3, 0), "R19": (108.5, 157.7, 0),
+    # boost cell: TPS61023 left FB/EN/VIN, right VOUT/SW/GND. C4 below VIN/GND (input), L1 right at SW,
     # C5/C12 above VOUT (output), divider R8/R9 and EN pull-down R10 left at FB/EN
-    "U4": (122.0, 129.5, 0), "C4": (122.0, 133.6, 0), "L1": (126.6, 131.1, 180),
-    "C5": (121.9, 127.1, 0), "C12": (121.9, 125.0, 0),
-    "R8": (118.6, 127.3, 0), "R9": (118.6, 129.0, 180), "R10": (118.6, 130.7, 180),
-    "Q2": (131.8, 127.8, 0), "R18": (130.0, 132.4, 90), "R19": (132.2, 132.4, 90),
-    # bottom
-    "J1": (117.0, 146.325, 0),  # GCT USB4105: front flush with the edge (footprint marking "PCB Edge")
-    # left of USB-C: charger IC, below it the charge LEDs upright at the edge, centred between
-    # board edge (x = 100) and USB-C courtyard (x = 111.7)
-    "U2": (105.0, 139.5, 0),  # MCP73833 DFN-10: left VDD/STAT/VSS, right VBAT/THERM/PROG
-    "R4": (104.7, 144.6, 90), "R5": (107.0, 144.6, 90),
-    "D2": (104.7, 148.2, 90), "D3": (107.0, 148.2, 90),
-    # charger IC parts directly at the pins, not at the bottom edge: R3 right at the PROG pin,
-    # C2 above the VBAT pin, C1 above the VBUS pin (gap below the protection circuit)
-    "C1": (103.5, 136.6, 0), "C2": (107.3, 136.6, 0),  # C1 at VDD, C2 at VBAT
-    "R3": (109.0, 140.9, 0),  # PROG resistor right at the pin
-    "D4": (111.0, 135.3, 0), "D5": (111.0, 137.6, 0),  # STAT diodes for the ESP (in place of R20)
-    "R1": (113.0, 139.4, 0), "R2": (120.4, 139.4, 0), "U6": (117.0, 139.4, 90),  # U6 ESD right behind J1
-    "Q3": (112.1, 123.3, 90),  # reverse-polarity protection between J2 and SW2
-    "R16": (125.5, 142.2, 0), "R17": (130.0, 142.2, 0),
-    # right of USB-C: SW1 side-actuated (pads 0.5 mm from the edge, actuator 0.35 mm beyond the edge)
-    "SW1": (127.5, 148.25, 0),
+    "U4": (122.0 + BX, 129.5 + BY, 0), "C4": (122.0 + BX, 133.6 + BY, 0), "L1": (126.6 + BX, 131.1 + BY, 180),
+    # C5/C12 rotated: VLED pad on the right, straight above the VOUT pin (one 0.6 mm VLED spine to J3)
+    "C5": (121.9 + BX, 127.1 + BY, 180), "C12": (121.9 + BX, 125.0 + BY, 180),
+    "R8": (118.6 + BX, 127.3 + BY, 0), "R9": (118.6 + BX, 129.0 + BY, 180), "R10": (118.6 + BX, 130.7 + BY, 180),
+    # charger: MCP73833 DFN-10 (left VDD/STAT/VSS, right VBAT/THERM/PROG), C1 at VDD, C2 at VBAT, R3 at PROG
+    "U2": (104.0, 178.0, 0), "C1": (102.7, 174.6, 0), "C2": (106.6, 174.6, 0), "R3": (107.9, 179.5, 0),
+    # STAT diodes for the ESP below the charger, towards the LEDs
+    "D4": (102.6, 182.5, 0), "D5": (102.6, 184.8, 0),
+    # battery plus pin (BT1 pin 1) at (XC, 186.4): reverse-polarity FET left, USB ESD right
+    "Q3": (106.5, 186.4, 0), "U6": (115.8, 186.4, 90),
+    "R1": (119.6, 186.4, 90), "R2": (121.8, 186.4, 90),
+    "R16": (119.6, 181.8, 90), "R17": (121.8, 181.8, 90),
+    # bottom edge: USB-C centred (front flush with the edge), charge LEDs left, SW1 right (side-actuated)
+    "J1": (XC, Y0 + H - 3.675, 0),
+    "R4": (101.6, 190.4, 90), "R5": (104.0, 190.4, 90),
+    "D2": (101.6, 195.7, 90), "D3": (104.0, 195.7, 90),
+    "SW1": (120.0, Y0 + H - 1.75, 0),
+    # battery holder on the bottom side, anchor = pin 1 (plus); rotated so that pin 2 (minus) points up
+    "BT1": (BT_PLUS[0], BT_PLUS[1], 90),
 }
+# keep-outs on the top side for the holder's through-hole pins and locating holes (centre, radius)
+BT_KEEPOUT = [(BT_PLUS, 1.85), (BT_MINUS, 1.85), ((XC, BT_PLUS[1] - 8.445), 2.0), ((XC, BT_PLUS[1] - 64.055), 2.0)]
 
 
 def rot(x, y, a):
@@ -110,10 +115,10 @@ def load_fp(name):
     return fp
 
 
-def courtyard(fp):
+def courtyard(fp, layer="F.CrtYd"):
     pts = []
     for g in fp.graphicItems:
-        if getattr(g, "layer", "") == "F.CrtYd":
+        if getattr(g, "layer", "") == layer:
             for a in ("start", "end"):
                 if getattr(g, a, None) is not None:
                     pts.append((getattr(g, a).X, getattr(g, a).Y))
@@ -179,6 +184,21 @@ def build(out_dir, check_only=False):
         for pin in p["pins"]:
             if pin not in padnums:
                 raise SystemExit(f"{p['ref']}: pin {pin} has no pad")
+        if p["ref"] in BOTTOM:
+            # mounted on the bottom side: move all layer-bound items to the back (the holder is symmetric about
+            # its long axis, so no coordinate mirroring is needed)
+            fp.layer = "B.Cu"
+            for g in fp.graphicItems:
+                if getattr(g, "layer", "").startswith("F."):
+                    g.layer = "B." + g.layer[2:]
+                    if type(g).__name__ == "FpText":
+                        g.effects.justify = Justify(mirror=True)
+            for pad in fp.pads:
+                pad.layers = ["B." + l[2:] if l.startswith("F.") else l for l in pad.layers]
+            b.footprints.append(fp)
+            for i, ((kx, ky), kr) in enumerate(BT_KEEPOUT):
+                rects[f"{p['ref']}.hole{i}"] = (kx - kr, ky - kr, kx + kr, ky + kr)
+            continue
         b.footprints.append(fp)
         rects[p["ref"]] = abs_rect(courtyard(fp), x, y, a)
     # overlap + board bounds check
@@ -205,8 +225,8 @@ def build(out_dir, check_only=False):
     # stays continuous as the return path directly under the loop (vias allowed for the GND connection)
     ko = Zone(netName="", layers=["B.Cu"], hatch=Hatch("edge", 0.5), name="Boost return path",
               keepoutSettings=KeepoutSettings("not_allowed", "allowed", "allowed", "allowed", "allowed"))
-    ko.polygons = [ZonePolygon(coordinates=[Position(120.0, 126.0), Position(129.2, 126.0),
-                                            Position(129.2, 134.7), Position(120.0, 134.7)])]
+    ko.polygons = [ZonePolygon(coordinates=[Position(120.0 + BX, 126.0 + BY), Position(129.2 + BX, 126.0 + BY),
+                                            Position(129.2 + BX, 134.7 + BY), Position(120.0 + BX, 134.7 + BY)])]
     ko.connectPads = None
     b.zones.append(ko)
     # GND pours on both layers (fill with 'B' in KiCad)
@@ -221,7 +241,7 @@ def build(out_dir, check_only=False):
     # connector polarity: "+" behind pin 1 (away from the mating opening, towards the board centre)
     for fp in b.footprints:
         ref = [g.text for g in fp.graphicItems if type(g).__name__ == "FpText" and g.type == "reference"][0]
-        if ref in ("J2", "J3"):
+        if ref == "J3":
             fx, fy, fa = PLACE[ref]
             p1 = [pd.position for pd in fp.pads if str(pd.number) == "1"][0]
             mp = [pd.position for pd in fp.pads if str(pd.number) == "MP"]
@@ -229,9 +249,9 @@ def build(out_dir, check_only=False):
             mx, my = rot(sum(q.X for q in mp) / len(mp), sum(q.Y for q in mp) / len(mp), fa)
             dx, dy = x1 - mx, y1 - my  # from the mounting tabs (opening) to the signal pins
             n = math.hypot(dx, dy)
-            off = 3.3 if len(mp) and ref == "J2" else 2.6  # 3-pin J2 is wider: keep the "+" clear of its outline
-            b.graphicItems.append(GrText(text="+", position=Position(fx + x1 + dx / n * off, fy + y1 + dy / n * off),
+            b.graphicItems.append(GrText(text="+", position=Position(fx + x1 + dx / n * 2.6, fy + y1 + dy / n * 2.6),
                                          layer="F.SilkS", effects=Effects(font=Font(height=1.2, width=1.2, thickness=0.2))))
+    # battery holder polarity: the holder footprint carries its own "+" on the bottom silkscreen
     # no version/date/name text on the board (owner decision 2026-11-30)
     b.setup.padToMaskClearance = 0
     pcb = os.path.join(out_dir, "lichterkette.kicad_pcb")

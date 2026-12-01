@@ -68,6 +68,9 @@ while y <= Y0 + H - EDGE:
             obst.append(v.GetEffectiveShape(pcbnew.F_Cu))
         x += step
     y += step
+stitched = [v for v in b.GetTracks() if v.GetClass() == 'PCB_VIA' and v.GetNetname() == '/GND' and not v.IsLocked()
+            and not any(t.GetClass() == 'PCB_TRACK' and t.GetNetname() == '/GND'
+                        and (t.GetStart() == v.GetPosition() or t.GetEnd() == v.GetPosition()) for t in b.GetTracks())]
 pcbnew.ZONE_FILLER(b).Fill(b.Zones())
 print('stitching vias', added)
 
@@ -136,6 +139,18 @@ def inside(chain, pt, r):
                for cx, cy_ in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (.7, .7), (-.7, .7), (.7, -.7), (-.7, -.7)))
 
 
+# Stitching vias need GND fill around them on both layers; one placed in a pocket without fill (enclosed by
+# other nets) would be dangling. Remove those (only the unlocked grid vias of this script, no routed vias).
+fill(0.2)
+removed = 0
+for v in stitched:
+    pos = v.GetPosition()
+    if not all(any(ch.PointInside(pos) for ch in frags(L)) for L in LAYERS):
+        b.Remove(v)
+        removed += 1
+if removed:
+    print('stitching vias without fill removed', removed)
+
 hole_obst = [p.GetEffectiveHoleShape() for fp in b.GetFootprints() for p in fp.Pads() if p.HasHole()]
 island_vias = 0
 for _ in range(8):
@@ -177,7 +192,7 @@ for _ in range(8):
             v = pcbnew.PCB_VIA(b); v.SetPosition(pt); v.SetWidth(FromMM(VIA_D)); v.SetDrill(FromMM(VIA_DRILL))
             v.SetNet(gnd); b.Add(v); island_vias += 1
             obst.append(v.GetEffectiveShape(pcbnew.F_Cu))
-            hole_obst.append(pcbnew.SHAPE_CIRCLE(pt, FromMM(VIA_DRILL / 2)))
+            hole_obst.append(pcbnew.SHAPE_SEGMENT(pt, pt, FromMM(VIA_DRILL)))
             done_comps.add(comp[i])
             break
     if not done_comps:

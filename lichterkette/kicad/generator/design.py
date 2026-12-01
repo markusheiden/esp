@@ -43,8 +43,8 @@ SYMBOLS = {
                              ("A8", "SBU1", "bidirectional"), ("B8", "SBU2", "bidirectional")],
                       bottom=[("A1", "GND", "passive"), ("A12", "GND", "passive"), ("B1", "GND", "passive"),
                               ("B12", "GND", "passive"), ("SH", "SHIELD", "passive")]),
-    "JST_3P_MP": dict(ref="J", w=10.16, right=[("1", "1", "passive"), ("2", "2", "passive"), ("3", "3", "passive")],
-                      bottom=[("MP", "MP", "passive")]),
+    # 18650 cell holder: pin 1 = plus, pin 2 = minus
+    "BAT_HOLDER": dict(ref="BT", w=10.16, right=[("1", "+", "passive"), ("2", "-", "passive")]),
     "JST_2P_MP": dict(ref="J", w=10.16, right=[("1", "1", "passive"), ("2", "2", "passive")],
                       bottom=[("MP", "MP", "passive")]),
     # two-pin vertical parts (pin "a" top, pin "b" bottom)
@@ -71,7 +71,7 @@ FP_SRC = {
     "SOT-563": "fp/Package_TO_SOT_SMD.pretty",
     "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal": "fp/Connector_USB.pretty",
     "JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal": "fp/Connector_JST.pretty",
-    "JST_PH_S3B-PH-SM4-TB_1x03-1MP_P2.00mm_Horizontal": "fp/Connector_JST.pretty",
+    "BatteryHolder_MPD_BH-18650-PC": "fp/Battery.pretty",
     "D_SOD-323": "fp/Diode_SMD.pretty",
     "SW_SPST_TL3342": "fp/Button_Switch_SMD.pretty",
     "SW_SPST_EVQP7C": "fp/Button_Switch_SMD.pretty",
@@ -97,18 +97,22 @@ part("U6", "USBLC6-2SC6", "USBLC6-2SC6", "SOT-23-6", "ST USBLC6-2SC6",
 part("R1", "R", "5k1", R0603, "", {"1": "CC1", "2": "GND"}, "usb")
 part("R2", "R", "5k1", R0603, "", {"1": "CC2", "2": "GND"}, "usb")
 # Charger IC: STAT1 = charging (red LED), STAT2 = done (green LED), PG unused.
-# THERM to the battery's 10k NTC (J2 pin 2; 50 uA source, charges between 1.23 V and 0.25 V = 24.6k..5k,
-# about 2..46 degC with B3435). Without an NTC connected THERM floats high and the charger reports a fault.
+# THERM to the on-board 10k NTC TH1 (50 uA source, charges between 1.23 V and 0.25 V = 24.6k..5k,
+# about 2..46 degC with B3380). The 18650 lies directly under the board; TH1 sits above the cell, away from
+# the charger and boost hot spots, and measures the board/cell temperature (sufficient for 0.6 A charging).
 part("U2", "MCP73833", "MCP73833-AMI/MF", "DFN-10-1EP_3x3mm_P0.5mm_EP1.58x2.35mm", "Microchip MCP73833-AMI/MF",
      {"1": "VBUS", "2": "VBUS", "3": "CHRG", "4": "STDBY", "5": "GND", "6": "PROG", "7": None, "8": "THERM",
       "9": "VBAT", "10": "VBAT", "11": "GND"}, "usb")
 part("R3", "R", "1k69 1% (592mA)", R0603, "", {"1": "PROG", "2": "GND"}, "usb")
+part("TH1", "R", "10k NTC B3380", R0603, "Murata NCP18XH103F03RB", {"1": "THERM", "2": "GND"}, "usb")
 part("C1", "C", "10u", C0805, "", {"1": "VBUS", "2": "GND"}, "usb")
 part("C2", "C", "10u", C0805, "", {"1": "VBAT", "2": "GND"}, "usb")
-part("R4", "R", "1k", R0603, "", {"1": "VBUS", "2": "LED_CHRG"}, "usb")
-part("D2", "LED", "red", "LED_0603_1608Metric", "", {"2": "LED_CHRG", "1": "CHRG"}, "usb")
-part("R5", "R", "1k", R0603, "", {"1": "VBUS", "2": "LED_STDBY"}, "usb")
-part("D3", "LED", "green", "LED_0603_1608Metric", "", {"2": "LED_STDBY", "1": "STDBY"}, "usb")
+# LEDs matched in brightness (~23 mcd each, Würth WL-SMCD diffused): red 90 mcd/20 mA at ~5 mA,
+# green 430 mcd/20 mA at ~1 mA (Vf ~2.7 V at that current).
+part("R4", "R", "620", R0603, "", {"1": "VBUS", "2": "LED_CHRG"}, "usb")
+part("D2", "LED", "red", "LED_0603_1608Metric", "Würth 150060RS55040", {"2": "LED_CHRG", "1": "CHRG"}, "usb")
+part("R5", "R", "2k2", R0603, "", {"1": "VBUS", "2": "LED_STDBY"}, "usb")
+part("D3", "LED", "green", "LED_0603_1608Metric", "Würth 150060GS55040", {"2": "LED_STDBY", "1": "STDBY"}, "usb")
 # Charge state for the ESP: Schottky from the GPIO (anode) to STAT (cathode). STAT low -> GPIO low via the diode
 # (internal pull-up, enabled by the firmware only while USB is present); the diode keeps the LED/VBUS side (up to
 # ~5 V) away from the 3.3 V GPIO. GPIO12/GPIO5 are not strapping pins.
@@ -118,9 +122,12 @@ part("R16", "R", "100k", R0603, "", {"1": "VBUS", "2": "VBUS_SENSE"}, "usb")
 part("R17", "R", "100k", R0603, "", {"1": "VBUS_SENSE", "2": "GND"}, "usb")
 
 # --- Battery + protection
-# Battery LiPol LP103450A (2000 mAh, PCM, 10k NTC B3435) with JST PHR-3: 1 = +, 2 = NTC, 3 = -
-part("J2", "JST_3P_MP", "Battery 1S (1=+ 2=NTC 3=-)", "JST_PH_S3B-PH-SM4-TB_1x03-1MP_P2.00mm_Horizontal",
-     "JST S3B-PH-SM4-TB(LF)(SN)", {"1": "BAT_P", "2": "THERM", "3": "BAT_N", "MP": None}, "bat")
+# Battery: one protected 18650 cell (MPD holder is made for protected cells, ~69 mm) in an MPD BH-18650-PC
+# holder mounted on the bottom side (through-hole pins). Pin 1 = plus (bottom end, near Q3/charger/boost),
+# pin 2 = minus (top end, near the protection Q1/U3). The holder is symmetric: fit it with its "+" mark at
+# the "+" on the board.
+part("BT1", "BAT_HOLDER", "18650 (protected)", "BatteryHolder_MPD_BH-18650-PC", "MPD BH-18650-PC",
+     {"1": "BAT_P", "2": "BAT_N"}, "bat")
 # Reverse-polarity protection: P-MOSFET in the plus line, gate to battery minus (BAT_N, not GND: GND is behind Q1).
 # Correct polarity: body diode conducts, then Vgs = -Vbat -> channel on, in both directions (charging works).
 # Reversed: gate at +, channel off, body diode blocks -> no current.

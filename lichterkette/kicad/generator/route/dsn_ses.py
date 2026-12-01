@@ -71,7 +71,8 @@ def thermal_vias(b):
 # U5: the LDO's GND pin in the top-left corner otherwise hangs on the fill only via a narrow neck
 # Q1 pins 6/7 (S2 = pack minus): battery return current up to about 1 A, two vias right behind the pins
 # R10 (and R9 next to it): GND pads sit in a pocket between VBAT and the boost cell, otherwise an island
-GND_VIAS = [("U4", "4", 0.8, 0.6), ("C4", "2", 0.0, 1.15), ("C5", "2", 1.0, 0.0), ("C12", "2", 1.0, 0.0),
+GND_VIAS = [("U4", "4", 0.8, 0.6), ("C4", "2", 0.0, 1.15), ("C12", "2", 0.0, -1.15), ("R1", "2", 0.0, -1.15),
+            ("C7", "2", 0.0, -1.1), ("U1", "51", 0.0, 1.6),
             ("U5", "2", -1.0, 0.0), ("Q1", "6", 1.33, 0.15), ("Q1", "7", 1.34, -0.16), ("R10", "2", 0.0, 1.0)]
 
 
@@ -158,7 +159,10 @@ def pad_ties(b):
 
 # Fixed GND tracks (locked, 0.4 mm): (part, pad) -> (part, pad) or -> offset (dx, dy) to the GND via
 # R9/R10: GND pads sit in a small pocket between VBAT and the boost cell; the fill alone is too narrow there
-GND_TIES = [(("R9", "2"), ("R10", "2")), (("R10", "2"), (0.0, 1.0))]
+GND_TIES = [(("R9", "2"), ("R10", "2")), (("R10", "2"), (0.0, 1.0)),
+            (("C5", "2"), ("C12", "2")),  # output capacitors: GND pads tied, one via above C12
+            (("R1", "2"), ("R2", "2")),  # CC pull-downs next to USB-C: GND pads tied, one via above R1
+            (("U1", "51"), (0.0, 1.6))]  # module corner GND pad: otherwise only a sliver of fill
 
 
 def gnd_ties(b):
@@ -180,6 +184,39 @@ def gnd_ties(b):
         b.Add(t)
 
 
+# Fixed supply tracks (locked): from the first pad a short neck (pad width), then an L to the second pad:
+# (net, (ref, pad), (ref, pad), width, neck width, neck length, "v" = vertical leg first / "h" = horizontal first).
+# VLED spine from the VOUT pin of U4 over the output capacitors C5/C12 to the chain connector J3: Freerouting
+# otherwise squeezes it to 0.2 mm between C5 and L1, and the chain may draw up to 1 A.
+POWER_TIES = [("VLED", ("U4", "6"), ("J3", "1"), 0.6, 0.3, 0.7, "v"),
+              ("SW_NODE", ("U4", "5"), ("L1", "2"), 0.6, 0.3, 0.7, "h")]
+
+
+def power_ties(b):
+    def pad(ref, num):
+        return [p for p in b.FindFootprintByReference(ref).Pads() if p.GetNumber() == num][0]
+    for net, (r1, n1), (r2, n2), width, neck_w, neck_l, first in POWER_TIES:
+        a, z = pad(r1, n1), pad(r2, n2)
+        assert a.GetNetname() == z.GetNetname() == "/" + net
+        p0, p3 = a.GetPosition(), z.GetPosition()
+        if first == "v":  # neck and first leg vertical, then horizontal
+            d = -1 if p3.y < p0.y else 1
+            p1 = pcbnew.VECTOR2I(p0.x, p0.y + d * pcbnew.FromMM(neck_l))
+            p2 = pcbnew.VECTOR2I(p0.x, p3.y)
+        else:  # neck and first leg horizontal, then vertical
+            d = -1 if p3.x < p0.x else 1
+            p1 = pcbnew.VECTOR2I(p0.x + d * pcbnew.FromMM(neck_l), p0.y)
+            p2 = pcbnew.VECTOR2I(p3.x, p0.y)
+        for s_, e_, w_ in ((p0, p1, neck_w), (p1, p2, width), (p2, p3, width)):
+            for t in list(b.GetTracks()):
+                if t.GetClass() == "PCB_TRACK" and t.GetStart() == s_ and t.GetEnd() == e_:
+                    b.Remove(t)
+            t = pcbnew.PCB_TRACK(b)
+            t.SetLayer(pcbnew.F_Cu); t.SetNet(a.GetNet()); t.SetWidth(pcbnew.FromMM(w_))
+            t.SetStart(s_); t.SetEnd(e_); t.SetLocked(True)
+            b.Add(t)
+
+
 def prepare(pcb):
     """Place locked thermal and GND vias and pin-to-thermal-pad tracks; then place_refs.py, then export."""
     b = pcbnew.LoadBoard(pcb)
@@ -187,6 +224,7 @@ def prepare(pcb):
     gnd_vias(b)
     pad_ties(b)
     gnd_ties(b)
+    power_ties(b)
     b.Save(pcb)
 
 
@@ -195,6 +233,11 @@ def export(pcb, dsn):
     edge_keepouts(b)  # in memory only, the board file stays unchanged
     silk_via_keepouts(b)  # also in memory only
     assert pcbnew.ExportSpecctraDSN(b, dsn)
+    # no vias in SMD pads (Freerouting allows them by default; for hand soldering solder would wick into them)
+    txt = open(dsn).read()
+    if "via_at_smd" not in txt:
+        txt = txt.replace("(structure", "(structure\n    (control (via_at_smd off))", 1)
+        open(dsn, "w").write(txt)
 
 
 class Fit:
@@ -208,7 +251,9 @@ class Fit:
             for p in fp.Pads():
                 for L in (pcbnew.F_Cu, pcbnew.B_Cu):
                     if p.IsOnLayer(L):
-                        self.copper.append((p.GetNetCode(), L, p.GetEffectiveShape(L)))
+                        # through-hole pads: full pad on both layers (an unused-layer ring may be restored later)
+                        shape = p.GetEffectiveShape(pcbnew.F_Cu if p.HasHole() else L)
+                        self.copper.append((p.GetNetCode(), L, shape))
         self.b = b
         e = b.GetBoardEdgesBoundingBox()
         e.Inflate(-pcbnew.FromMM(EDGE_CLEARANCE))
@@ -264,7 +309,7 @@ def widen_power(b, widths=(0.6, 0.5, 0.4, 0.3), piece=0.4, clearance=0.2):
     full = pcbnew.FromMM(widths[0])
     groups = []
     for t in list(b.GetTracks()):
-        if t.GetClass() != "PCB_TRACK" or t.GetNetClassName() != "Power" or t.GetWidth() >= full:
+        if t.GetClass() != "PCB_TRACK" or t.GetNetClassName() != "Power" or t.GetWidth() >= full or t.IsLocked():
             continue
         s, e = t.GetStart(), t.GetEnd()
         n = max(1, int(pcbnew.ToMM(t.GetLength()) / piece))
@@ -323,6 +368,51 @@ def merge_ses(b, pcb, ses):
     print("2nd pass items merged", n)
 
 
+def split_t_junctions(b):
+    """Split tracks where another track of the same net ends on their middle (T-junction), so that every junction
+    is a common endpoint (KiCad's dangling check does not count an end on the middle of a track). Zero-length
+    tracks are removed."""
+    TOL = 2000  # nm: Freerouting's coordinates differ from KiCad's by rounding (up to ~0.5 um)
+    # snap endpoints that lie within TOL of another endpoint of the same net and layer
+    tracks = [t for t in b.GetTracks() if t.GetClass() == "PCB_TRACK"]
+    anchors = []
+    for t in tracks:
+        for get, put in ((t.GetStart, t.SetStart), (t.GetEnd, t.SetEnd)):
+            p = get()
+            for net, layer, q in anchors:
+                if net == t.GetNetCode() and layer == t.GetLayer() and p != q and (p - q).EuclideanNorm() <= TOL:
+                    put(q)
+                    break
+            else:
+                anchors.append((t.GetNetCode(), t.GetLayer(), p))
+    for t in [t for t in b.GetTracks() if t.GetClass() == "PCB_TRACK" and t.GetStart() == t.GetEnd()]:
+        b.Remove(t)
+    n = 0
+    changed = True
+    while changed:
+        changed = False
+        tracks = [t for t in b.GetTracks() if t.GetClass() == "PCB_TRACK"]
+        ends = [(t.GetNetCode(), t.GetLayer(), p) for t in tracks for p in (t.GetStart(), t.GetEnd())]
+        for t in tracks:
+            s_, e_ = t.GetStart(), t.GetEnd()
+            seg = pcbnew.SEG(s_, e_)
+            for net, layer, p in ends:
+                if net != t.GetNetCode() or layer != t.GetLayer() or p == s_ or p == e_:
+                    continue
+                if seg.Distance(p) <= TOL:  # on the segment
+                    u = pcbnew.PCB_TRACK(b)
+                    u.SetLayer(t.GetLayer()); u.SetNet(t.GetNet()); u.SetWidth(t.GetWidth()); u.SetLocked(t.IsLocked())
+                    u.SetStart(p); u.SetEnd(e_)
+                    t.SetEnd(p)
+                    b.Add(u)
+                    n += 1
+                    changed = True
+                    break
+            if changed:
+                break
+    print("T-junctions split", n)
+
+
 def import_(pcb, ses, netlist):
     """ses: one session file, or "pass1.ses,pass2.ses" for two-pass routing (pass 1 with 0.4 mm neck width for
     the supply nets, pass 2 only for the remaining pin connections at fine-pitch ICs with 0.2 mm)."""
@@ -346,6 +436,14 @@ def import_(pcb, ses, netlist):
     for t in thin:
         b.Remove(t)
     print("thin GND tracks removed", len(thin))
+    # through-hole pads of the bottom-side holder keep their copper on both layers (KiCad's "remove unused layers" would leave only the
+    # drill on an unrouted layer while the solder-mask opening stays: mask bridge to the GND fill)
+    for fp in b.GetFootprints():
+        if not fp.IsFlipped():
+            continue  # only the holder (bottom side); top-side THT pads stay as in the library
+        for p in fp.Pads():
+            if p.HasHole() and p.GetAttribute() == pcbnew.PAD_ATTRIB_PTH:
+                p.SetRemoveUnconnected(False)
     # connect GND fills without thermal spokes (reflow at JLCPCB), otherwise DRC starved_thermal
     for z in b.Zones():
         if not z.GetIsRuleArea() and z.GetNetname() == "/GND":
@@ -364,8 +462,8 @@ def import_(pcb, ses, netlist):
             for pad in b.FindFootprintByReference(ref).Pads():
                 if pad.GetNumber() == pin and pad.GetNetCode() == 0:
                     pad.SetNet(ni)
-    # the two mounting tabs (MP) of J2/J3 share a net: connect them with a short track
-    for ref in ("J2", "J3"):
+    # the two mounting tabs (MP) of J3 share a net: connect them with a short track
+    for ref in ("J3",):
         mp = [p for p in b.FindFootprintByReference(ref).Pads() if p.GetNumber() == "MP"]
         t = pcbnew.PCB_TRACK(b)
         t.SetStart(mp[0].GetPosition())
@@ -374,6 +472,7 @@ def import_(pcb, ses, netlist):
         t.SetLayer(pcbnew.F_Cu)
         t.SetNet(mp[0].GetNet())
         b.Add(t)
+    split_t_junctions(b)
     pcbnew.ZONE_FILLER(b).Fill(b.Zones())
     b.Save(pcb)
 
