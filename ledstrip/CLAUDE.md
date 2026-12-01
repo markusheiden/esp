@@ -1,7 +1,7 @@
 # Lichterkette-Matter: battery driver for 4.5 V LED fairy lights
 
 Handover from a claude.ai session (2026-11-29/30). Teleport was not possible, so the context lives here.
-Repo: github.com/markusheiden/esp (root `~/projects/esp`, this project under `lichterkette/`). Local toolchain: `~/esp/esp-idf-v6.0.2`, `~/esp/esp-matter` (host tools chip-tool/chip-cert under `connectedhomeip/connectedhomeip/out/host`, need Rosetta).
+Repo: github.com/markusheiden/esp (root `~/projects/esp`, this project under `ledstrip/`). Local toolchain: `~/esp/esp-idf-v6.0.2`, `~/esp/esp-matter` (host tools chip-tool/chip-cert under `connectedhomeip/connectedhomeip/out/host`, need Rosetta).
 
 ## Goal
 A Matter device (Apple Home) that powers, switches and dims off-the-shelf 4.5 V fairy lights (made for 3×AA, without effects) from a 1S Li-ion battery. ESP solutions only. Months of standby.

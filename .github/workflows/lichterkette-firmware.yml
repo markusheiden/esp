@@ -4,7 +4,7 @@
 # - Tag `lichterkette-fw-v<PROJECT_VER>` (e.g. lichterkette-fw-v0.1.0): additionally a GitHub release
 #   with the .ota file (for the Home Assistant Matter Server) and a full flash image for USB.
 #
-# Release procedure: bump PROJECT_VER and PROJECT_VER_NUMBER in lichterkette/firmware/CMakeLists.txt,
+# Release procedure: bump PROJECT_VER and PROJECT_VER_NUMBER in ledstrip/firmware/CMakeLists.txt,
 # commit, then `git tag lichterkette-fw-v<PROJECT_VER> && git push --tags`. The release job refuses
 # tags that do not match PROJECT_VER and version numbers that are not higher than every earlier release.
 name: Lichterkette firmware
@@ -14,11 +14,11 @@ on:
     branches: [main]
     tags: ["lichterkette-fw-v*"]
     paths:
-      - "lichterkette/firmware/**"
+      - "ledstrip/firmware/**"
       - ".github/workflows/lichterkette-firmware.yml"
   pull_request:
     paths:
-      - "lichterkette/firmware/**"
+      - "ledstrip/firmware/**"
       - ".github/workflows/lichterkette-firmware.yml"
   workflow_dispatch:
 
@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 env:
-  # Keep in sync with lichterkette/firmware/README.md ("Built with ...").
+  # Keep in sync with ledstrip/firmware/README.md ("Built with ...").
   IDF_VERSION: v6.0.2
   ESP_MATTER_SHA: d6e93328ea79c30e80760d2f635b136309f05294
   IDF_PATH: /home/runner/esp/esp-idf
@@ -60,7 +60,7 @@ jobs:
       - name: Read firmware version
         id: version
         run: |
-          f=lichterkette/firmware/CMakeLists.txt
+          f=ledstrip/firmware/CMakeLists.txt
           version=$(sed -nE 's/^set\(PROJECT_VER "([^"]+)"\)/\1/p' "$f")
           number=$(sed -nE 's/^set\(PROJECT_VER_NUMBER ([0-9]+)\)/\1/p' "$f")
           test -n "$version" && test -n "$number" || { echo "::error::PROJECT_VER/PROJECT_VER_NUMBER not found in $f"; exit 1; }
@@ -148,7 +148,7 @@ jobs:
 
       - name: Build
         id: build
-        working-directory: lichterkette/firmware
+        working-directory: ledstrip/firmware
         run: |
           . "$IDF_PATH/export.sh"
           . "$ESP_MATTER_PATH/export.sh"
@@ -165,7 +165,7 @@ jobs:
         # Diagnostic: compare this output between two runs if the compiler cache does not hit.
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         continue-on-error: true
-        working-directory: lichterkette/firmware/build
+        working-directory: ledstrip/firmware/build
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
           python3 - <<'PY'
@@ -189,7 +189,7 @@ jobs:
           key: ccache-${{ env.IDF_VERSION }}-${{ env.ESP_MATTER_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Check OTA image header
-        working-directory: lichterkette/firmware/build
+        working-directory: ledstrip/firmware/build
         env:
           VERSION: ${{ steps.version.outputs.version }}
           NUMBER: ${{ steps.version.outputs.number }}
@@ -204,7 +204,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          b=lichterkette/firmware/build
+          b=ledstrip/firmware/build
           mkdir -p dist
           cp "$b/lichterkette-ota.bin" "dist/lichterkette-$VERSION.ota"
           cp "$b/merged-binary.bin" "dist/lichterkette-$VERSION-full.bin"
