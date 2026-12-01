@@ -8,16 +8,16 @@ RT9080-33 LDO;Richtek RT9080-33GJ5;1;8;C841192;–;1028-1509-1-ND
 AO3400A MOSFET;AOS AO3400A;1;8;C20917;938100260 (marketplace);785-1000-1-ND
 Inductor 1 µH;Bourns SRN4018-1R0Y;1;8;–;–;SRN4018-1R0YCT-ND
 USB-C receptacle;GCT USB4105-GF-A;1;7;–;–;2073-USB4105-GF-ACT-ND
-USB ESD protection SOT-23-6;ST USBLC6-2SC6;1;8;–;–;497-5235-1-ND (code unchecked)
-P-MOSFET reverse-polarity protection;AOS AO3401A;1;8;–;–;785-1001-1-ND (code unchecked)
-Schottky SOD-323 (D4, D5, charge state);Diodes BAT54WS-7-F;2;14;–;–;BAT54WS-FDICT-ND (code unchecked)
+USB ESD protection SOT-23-6;ST USBLC6-2SC6;1;8;–;–;497-5235-1-ND
+P-MOSFET reverse-polarity protection;AOS AO3401A;1;8;–;–;785-1001-1-ND
+Schottky SOD-323 (D4, D5, charge state);Diodes BAT54WS-7-F;2;14;–;–;BAT54WS-FDICT-ND
 JST PH 2-pin side entry (J3);JST S2B-PH-SM4-TB(LF)(SN);1;7;C295747;1217299;455-S2B-PH-SM4-TBCT-ND
-18650 holder, through hole (BT1);MPD BH-18650-PC;1;7;–;–;BH-18650-PC-ND (code unchecked)
-NTC 10k 0603 B3380 (TH1);Murata NCP18XH103F03RB;1;8;–;–;490-4801-1-ND (code unchecked)
+18650 holder, through hole (BT1);MPD BH-18650-PC;1;7;–;–;BH-18650-PC-ND
+NTC 10k 0603 B3380 (TH1);Murata NCU18XH103F6SRB;1;8;–;–;490-18139-1-ND
 Side-actuated button (SW1);Panasonic EVQ-P7C01P;1;7;C388883;–;P16765CT-ND
 RESET button (SW2);E-Switch TL3342F160QG;1;7;– (0 pcs);–;EG2531CT-ND
-LED red 0603 (624 nm, diffused);Würth 150060RS55040 (WL-SMCD);1;9;–;–;search 150060RS55040 (code unchecked)
-LED green 0603 (true green 525 nm, diffused);Würth 150060GS55040 (WL-SMCD);1;9;–;–;search 150060GS55040 (code unchecked)
+LED red 0603 (624 nm, diffused);Würth 150060RS55040 (WL-SMCD);1;9;–;–;732-12015-1-ND
+LED green 0603 (true green 525 nm, diffused);Würth 150060GS55040 (WL-SMCD);1;9;–;–;732-12014-1-ND
 R 0603 5k1;;2;17;;;
 R 0603 1k69 1 %;;1;11;;;
 R 0603 2k;;1;11;;;

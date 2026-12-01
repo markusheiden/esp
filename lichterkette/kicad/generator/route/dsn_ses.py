@@ -4,11 +4,11 @@ Two routing passes, so that supply tracks (net class Power, 0.6 mm) never neck b
 pin exits at the fine-pitch ICs (U2 DFN-10, U4 SOT-563), whose pads are only 0.25-0.3 mm wide.
 Run with KiCad's Python, e.g.
   PY=/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3
-  FR="java -Djava.awt.headless=true -jar freerouting-2.6.0.jar --gui.enabled=false -mp 150 -mt 1"
+  FR="java -Djava.awt.headless=true -jar freerouting-2.6.0.jar --gui.enabled=false --router.fanout.enabled=false -mp 150 -mt 1"
   $PY dsn_ses.py prepare lichterkette.kicad_pcb          # locked thermal/GND vias, pin-to-EP and GND tie tracks
   $PY place_refs.py lichterkette.kicad_pcb               # references (avoid pads, vias, silkscreen)
   cp lichterkette.kicad_pcb pre.kicad_pcb
-  $PY dsn_ses.py export pre.kicad_pcb pass1.dsn          # + keepouts: edge, vias under silkscreen
+  $PY dsn_ses.py export pre.kicad_pcb pass1.dsn          # + keepouts: edge, vias under silkscreen and in SMD pads
   $FR -de pass1.dsn -do pass1.ses --router.neck_width_um=400       # pass 1: necks >= 0.4 mm
   $PY dsn_ses.py lock pre.kicad_pcb pass1.ses mid.kicad_pcb        # pass-1 wiring as fixed wiring
   $PY dsn_ses.py export mid.kicad_pcb pass2.dsn
@@ -16,7 +16,8 @@ Run with KiCad's Python, e.g.
   $PY dsn_ses.py import lichterkette.kicad_pcb pass1.ses,pass2.ses netlist.net
   (netlist.net: kicad-cli sch export netlist -o netlist.net lichterkette.kicad_sch)
   $PY stitch_vias.py lichterkette.kicad_pcb              # stitching vias outside the silkscreen, GND island vias
-Freerouting results vary with -mp; pick a run with DRC 0 and a clean GND neck test.
+  $PY vias_out_of_pads.py lichterkette.kicad_pcb         # safety net: move any via that still sits in an SMD pad
+Freerouting results vary with -mp; run several in parallel and pick one with DRC 0 and a clean GND neck test.
 """
 import re
 import sys
@@ -73,7 +74,8 @@ def thermal_vias(b):
 # R10 (and R9 next to it): GND pads sit in a pocket between VBAT and the boost cell, otherwise an island
 GND_VIAS = [("U4", "4", 0.8, 0.6), ("C4", "2", 0.0, 1.15), ("C12", "2", 0.0, -1.15), ("R1", "2", 0.0, -1.15),
             ("C7", "2", 0.0, -1.1), ("U1", "51", 0.0, 1.6),
-            ("U5", "2", -1.0, 0.0), ("Q1", "6", 1.33, 0.15), ("Q1", "7", 1.34, -0.16), ("R10", "2", 0.0, 1.0)]
+            ("U5", "2", -1.0, 0.0), ("Q1", "6", 1.33, 0.15), ("Q1", "7", 1.34, -0.16), ("R10", "2", 0.0, 1.0),
+            ("U6", "2", 0.0, 1.07)]  # U6 GND pin sits between D- and D+: via just below the pad
 
 
 def gnd_vias(b):
@@ -125,6 +127,43 @@ def silk_via_keepouts(b):
         b.Add(z)
 
 
+# Exposed pads where vias are intended (thermal vias, placed by prepare)
+VIA_PADS = {("U2", "11")}
+# The keepout is the pad shrunk by PAD_VIA_INSET: a via (0.6/0.3 mm) may overlap the pad rim, but its drill hole
+# stays at least 0.05 mm outside the pad. Vias are tented, so a hole outside the pad cannot wick solder. Keepouts
+# the size of the whole pad (plus a gap) left Freerouting with unrouted connections in every run.
+PAD_VIA_INSET = 0.1
+
+
+def pad_via_keepouts(b):
+    """No vias in or at SMD pads: with hand assembly (paste + hot air) the hole would wick solder away from the
+    joint. Freerouting ignores `(control (via_at_smd off))` in its optimiser, but respects via keepouts.
+    Only in memory for the DSN export. vias_out_of_pads.py moves any via that still lands in a pad."""
+    d = pcbnew.FromMM(PAD_VIA_INSET)
+    for fp in b.GetFootprints():
+        for p in fp.Pads():
+            if p.HasHole() or (fp.GetReference(), p.GetNumber()) in VIA_PADS:
+                continue
+            bb = p.GetBoundingBox()
+            if min(bb.GetWidth(), bb.GetHeight()) <= 2 * d + pcbnew.FromMM(0.05):
+                continue  # too narrow to shrink (U2's DFN pins, 0.25 mm); vias_out_of_pads.py covers them
+            bb.Inflate(-d)
+            z = pcbnew.ZONE(b)
+            z.SetIsRuleArea(True)
+            z.SetDoNotAllowVias(True)
+            z.SetDoNotAllowTracks(False)
+            z.SetDoNotAllowPads(False)
+            z.SetDoNotAllowZoneFills(False)
+            z.SetDoNotAllowFootprints(False)
+            z.SetLayerSet(pcbnew.LSET.AllCuMask())
+            o = z.Outline()
+            o.NewOutline()
+            for px, py in ((bb.GetLeft(), bb.GetTop()), (bb.GetRight(), bb.GetTop()),
+                           (bb.GetRight(), bb.GetBottom()), (bb.GetLeft(), bb.GetBottom())):
+                o.Append(px, py)
+            b.Add(z)
+
+
 # Connect a pin directly to the thermal pad of the same net (part, pin, thermal pad, width in mm):
 # U2 VSS (pin 5) otherwise connects to GND only via a narrow fill neck
 PAD_TIES = [("U2", "5", "11", 0.25)]
@@ -162,7 +201,8 @@ def pad_ties(b):
 GND_TIES = [(("R9", "2"), ("R10", "2")), (("R10", "2"), (0.0, 1.0)),
             (("C5", "2"), ("C12", "2")),  # output capacitors: GND pads tied, one via above C12
             (("R1", "2"), ("R2", "2")),  # CC pull-downs next to USB-C: GND pads tied, one via above R1
-            (("U1", "51"), (0.0, 1.6))]  # module corner GND pad: otherwise only a sliver of fill
+            (("U1", "51"), (0.0, 1.6)),  # module corner GND pad: otherwise only a sliver of fill
+            (("U6", "2"), (0.0, 1.07))]  # USB ESD GND pin: via below the pad
 
 
 def gnd_ties(b):
@@ -232,6 +272,7 @@ def export(pcb, dsn):
     b = pcbnew.LoadBoard(pcb)
     edge_keepouts(b)  # in memory only, the board file stays unchanged
     silk_via_keepouts(b)  # also in memory only
+    pad_via_keepouts(b)  # also in memory only
     assert pcbnew.ExportSpecctraDSN(b, dsn)
     # no vias in SMD pads (Freerouting allows them by default; for hand soldering solder would wick into them)
     txt = open(dsn).read()

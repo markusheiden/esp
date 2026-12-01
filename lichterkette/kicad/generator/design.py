@@ -104,7 +104,7 @@ part("U2", "MCP73833", "MCP73833-AMI/MF", "DFN-10-1EP_3x3mm_P0.5mm_EP1.58x2.35mm
      {"1": "VBUS", "2": "VBUS", "3": "CHRG", "4": "STDBY", "5": "GND", "6": "PROG", "7": None, "8": "THERM",
       "9": "VBAT", "10": "VBAT", "11": "GND"}, "usb")
 part("R3", "R", "1k69 1% (592mA)", R0603, "", {"1": "PROG", "2": "GND"}, "usb")
-part("TH1", "R", "10k NTC B3380", R0603, "Murata NCP18XH103F03RB", {"1": "THERM", "2": "GND"}, "usb")
+part("TH1", "R", "10k NTC B3380", R0603, "Murata NCU18XH103F6SRB", {"1": "THERM", "2": "GND"}, "usb")
 part("C1", "C", "10u", C0805, "", {"1": "VBUS", "2": "GND"}, "usb")
 part("C2", "C", "10u", C0805, "", {"1": "VBAT", "2": "GND"}, "usb")
 # LEDs matched in brightness (~23 mcd each, Würth WL-SMCD diffused): red 90 mcd/20 mA at ~5 mA,
