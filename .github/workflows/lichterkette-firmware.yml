@@ -42,6 +42,8 @@ env:
   # environment (not `idf.py --ccache`) so build and merge-bin agree; otherwise merge-bin reconfigures
   # without ccache and rebuilds everything.
   IDF_CCACHE_ENABLE: 1
+  # The toolchain comes from actions/cache; identify the compiler by content, not by mtime.
+  CCACHE_COMPILERCHECK: content
   CCACHE_DIR: /home/runner/.ccache
   CCACHE_MAXSIZE: 1G
 
@@ -158,6 +160,26 @@ jobs:
           idf.py build
           idf.py merge-bin
           ccache --show-stats
+
+      - name: ccache hash inputs for main/app_main.cpp
+        # Diagnostic: compare this output between two runs if the compiler cache does not hit.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        working-directory: lichterkette/firmware/build
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          python3 - <<'PY'
+          import json, os, shlex, subprocess, glob
+          e = next(c for c in json.load(open("compile_commands.json")) if c["file"].endswith("main/app_main.cpp"))
+          env = dict(os.environ, CCACHE_DEBUG="1", CCACHE_DEBUGDIR="/tmp/ccdbg")
+          r = subprocess.run(["ccache"] + shlex.split(e["command"]), cwd=e["directory"], env=env, capture_output=True, text=True)
+          print("compile exit", r.returncode)
+          f = sorted(glob.glob("/tmp/ccdbg/**/*app_main*.ccache-input-text", recursive=True))[-1]
+          text = open(f).read().split("=== PREPROCESSOR MODE ===")[0]
+          print(text)
+          log = open(f.replace("input-text", "log")).read()
+          print([l for l in log.splitlines() if "Result:" in l or "Hash" in l][-8:])
+          PY
 
       - name: Save compiler cache
         if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
