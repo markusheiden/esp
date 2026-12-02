@@ -34,7 +34,7 @@ C 0603 100n X7R;Yageo CC0603KRX7R7BB104 (16 V);3;100;C14663;;311-1088-1-ND
 C 0603 1u X5R ≥10 V;Yageo CC0603KRX7R7BB105 (X7R 16 V);2;50;C15849;;311-1446-1-ND
 C 0805 10u X5R ≥10 V;Murata GRM21BR61E106KA73L (25 V);3;50;C15850;;490-5523-1-ND
 C 0805 22u X5R ≥10 V;Samsung CL21A226KOQNNNE (16 V);3;50;C45783;;1276-6526-1-ND
-Fairy light cable for J3 (not on the board);Adafruit 261: genuine JST PH 2-pin plug (PHR-2) with 100 mm red/black tinned wires, solder or splice to the fairy light; check with a multimeter that the wire you use as + lands on J3 pin 1 (do not rely on the colours);1;7;–;–;1528-261-ND
+Fairy light cable for J3 (not on the board);Adafruit 261: genuine JST PH 2-pin plug (PHR-2) with 100 mm red/black tinned wires, solder or splice to the fairy light, check with a multimeter that the wire you use as + lands on J3 pin 1 (do not rely on the colours);1;7;–;–;1528-261-ND
 Battery (not on the board);protected 18650 Li-ion, button top, ~3500 mAh, length ≤ 70 mm (e.g. Keeppower P1835C2 with Samsung 35E, check length and protection current ≥ 4 A);1;6;–;–;– (e.g. akkuteile.de)
 Solder paste (assembly, not on the board);Chip Quik SMD291SNL10T4: lead-free SAC305 (Sn96.5Ag3Cu0.5) no-clean, Type 4, 10 cc syringe (35 g) with plunger and tip, melts at 217 °C, store in the fridge;–;1;–;–;SMD291SNL10T4-ND (only 1 in stock, alternative SMD291SNLT4-ND 5 cc, back approx. 2026-12-29)
 Stencil squeegee (assembly);Chip Quik SS-METAL-0.2-68X36: stainless steel, 68 × 36 mm (board is 23 mm wide);–;1;–;–;315-SS-METAL-0.2-68X36-ND
