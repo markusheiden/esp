@@ -161,6 +161,9 @@ static void apply(uint32_t fade_ms, uint32_t off_fade_ms)
     bool on = s_want_on && !s_inhibit.load();
     if (on) {
         bool was_on = s_hw_on && !s_off_pending;
+        if (!s_hw_on) {
+            battery_notify_switch_on(); /* unloaded Vbat, before the boost starts */
+        }
         hw_power_on();
         if (!was_on) {
             ESP_LOGI(TAG, "on (level %u, max %u%%)", s_level, s_cap_pct);

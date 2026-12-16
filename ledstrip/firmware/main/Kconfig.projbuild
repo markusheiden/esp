@@ -87,6 +87,23 @@ menu "Fairy light driver"
     config LK_BATTERY_INTERVAL_S
         int "Battery measurement interval (s)"
         default 60
+    config LK_USB_CHECK_INTERVAL_S
+        int "USB plug check interval while the chain is lit (s)"
+        range 1 60
+        default 5
+        help
+            While the chain is lit, USB power is checked this often, so that the battery
+            percentage switches between the corrected value (battery) and the held value (USB)
+            within a few seconds. Attributes are only updated when the USB state changes.
+    config LK_BAT_R_DEFAULT_MOHM
+        int "Battery path resistance before the first learning (mOhm)"
+        range 10 5000
+        default 300
+        help
+            Cell, holder, Q3 and trace. Under load Vbat sags by this resistance x the battery
+            current; the percentage adds it back. The firmware learns the real value at every
+            switch-on on battery (Vbat just before vs. 2 s after) and keeps it in NVS. It is in
+            units of the current model (LK_CHAIN_CURRENT_MA), so a wrong chain current cancels out.
     config LK_BATTERY_CAPACITY_MAH
         int "Battery capacity (mAh)"
         default 2000

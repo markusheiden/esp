@@ -22,8 +22,13 @@
  * and the USB-Serial-JTAG (log, esptool) only works while awake. CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION
  * alone is not enough: it watches the host's USB frames, which stop when macOS suspends the idle port.
  *
- * Note: while the chain is lit, Vbat sags under load. The percentage is therefore more
- * accurate when off; for the cut-off threshold the loaded value is the right one.
+ * Sag correction: under load Vbat sags by R x I (cell, holder, Q3, trace). R is learned at every
+ * switch-on from fully off on battery: Vbat just before the boost starts vs. 2 s later (load timer),
+ * divided by the modelled battery current; averaged with the previous value and kept in NVS.
+ * On battery the percentage and the weak-battery cap use Vbat + R x I; the cut-off uses the raw
+ * loaded Vbat (the safe signal). On USB with the chain lit the battery current is unknown (the
+ * charger supplies part of it), so the percentage holds the last value measured with the chain off.
+ * While lit, USB is checked every LK_USB_CHECK_INTERVAL_S, so plugging in or out shows within seconds.
  */
 #include <esp_adc/adc_cali.h>
 #include <esp_adc/adc_cali_scheme.h>
@@ -33,6 +38,7 @@
 #include <esp_log.h>
 #include <esp_pm.h>
 #include <esp_timer.h>
+#include <nvs.h>
 #include <inttypes.h>
 #include <string.h>
 
@@ -54,6 +60,21 @@ static esp_timer_handle_t s_load_timer = nullptr;   /* debounced recomputation a
 static bool s_sync_off = false;                     /* inhibited at startup: report OnOff = off once Matter runs */
 static esp_pm_lock_handle_t s_usb_pm_lock = nullptr; /* no light sleep while USB power is present */
 static bool s_usb_awake = false;
+static esp_timer_handle_t s_usb_timer = nullptr;    /* USB check while the chain is lit */
+static bool s_usb_timer_on = false;
+static bool s_last_usb = false;
+
+/* Sag correction (see header) */
+static int32_t s_r_mohm = CONFIG_LK_BAT_R_DEFAULT_MOHM;
+static bool s_r_learned = false;
+static int s_learn_rest_mv = 0;     /* unloaded Vbat at the last switch-on on battery, 0 = nothing to learn */
+static int64_t s_learn_at_us = 0;
+static int s_rest_pct = -1;         /* last percentage with the chain off */
+static constexpr int32_t k_r_min_mohm = 10, k_r_max_mohm = 5000;
+static constexpr int k_learn_min_drop_mv = 15, k_learn_max_drop_mv = 600;
+static constexpr uint32_t k_learn_min_load_permille = 100;
+static constexpr int64_t k_learn_window_us = 15 * 1000000LL;
+static const char *k_nvs_ns = "battery", *k_nvs_r = "r_mohm";
 
 static constexpr uint32_t k_vled_mv = 4500;
 static constexpr uint32_t k_load_debounce_ms = 2000;
@@ -166,6 +187,70 @@ static uint32_t estimate_current_ua(int vbat_mv)
     return CONFIG_LK_MCU_ON_UA + (uint32_t)bat_ua;
 }
 
+/* Modelled battery current of the chain (incl. the MCU being awake) above standby, mA */
+static int32_t load_current_ma(int vbat_mv)
+{
+    uint32_t ua = estimate_current_ua(vbat_mv);
+    return ua > CONFIG_LK_STANDBY_UA ? (int32_t)((ua - CONFIG_LK_STANDBY_UA) / 1000u) : 0;
+}
+
+static void store_r()
+{
+    nvs_handle_t h;
+    if (nvs_open(k_nvs_ns, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_i32(h, k_nvs_r, s_r_mohm);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+static void load_r()
+{
+    nvs_handle_t h;
+    int32_t r = 0;
+    if (nvs_open(k_nvs_ns, NVS_READONLY, &h) == ESP_OK) {
+        if (nvs_get_i32(h, k_nvs_r, &r) == ESP_OK && r >= k_r_min_mohm && r <= k_r_max_mohm) {
+            s_r_mohm = r;
+            s_r_learned = true;
+        }
+        nvs_close(h);
+    }
+    ESP_LOGI(TAG, "Battery path resistance %" PRId32 " mOhm (%s)", s_r_mohm, s_r_learned ? "learned" : "default");
+}
+
+/* Called with the loaded Vbat 2 s after a load change; learns R if a switch-on on battery preceded it */
+static void learn_r(int vload_mv, bool usb)
+{
+    int rest = s_learn_rest_mv;
+    if (rest == 0) {
+        return;
+    }
+    s_learn_rest_mv = 0;
+    uint32_t load = light_driver_load_permille();
+    if (usb || esp_timer_get_time() - s_learn_at_us > k_learn_window_us || load < k_learn_min_load_permille) {
+        return;
+    }
+    int drop = rest - vload_mv;
+    int32_t i_ma = load_current_ma(vload_mv);
+    if (drop < k_learn_min_drop_mv || drop > k_learn_max_drop_mv || i_ma <= 0) {
+        ESP_LOGI(TAG, "Sag learning skipped: drop %d mV, model current %" PRId32 " mA", drop, i_ma);
+        return;
+    }
+    int32_t r = (int32_t)drop * 1000 / i_ma;
+    if (r < k_r_min_mohm || r > k_r_max_mohm) {
+        ESP_LOGW(TAG, "Sag learning rejected: %" PRId32 " mOhm (drop %d mV, %" PRId32 " mA)", r, drop, i_ma);
+        return;
+    }
+    int32_t old = s_r_mohm;
+    s_r_mohm = s_r_learned ? (old + r) / 2 : r;
+    s_r_learned = true;
+    ESP_LOGI(TAG, "Sag: %d -> %d mV at %" PRId32 " mA = %" PRId32 " mOhm, now %" PRId32 " mOhm",
+             rest, vload_mv, i_ma, r, s_r_mohm);
+    if (s_r_mohm * 20 < old * 19 || s_r_mohm * 20 > old * 21) { /* store only changes > 5 % (flash wear) */
+        store_r();
+    }
+}
+
 /* Remaining runtime in s, coarsely rounded so that not every measurement triggers a report */
 static uint32_t estimate_runtime_s(uint8_t pct, int vbat_mv)
 {
@@ -237,19 +322,38 @@ static void keep_awake_on_usb(bool usb)
 }
 
 /* Runs in the Matter thread */
-static void measure_and_publish(intptr_t)
+static void measure_and_publish(intptr_t after_load_change)
 {
     int vbat = read_mv(s_ch_vbat, s_cali_vbat) * 2;
     int vbus = read_mv(s_ch_vbus, s_cali_vbus) * 2;
     bool usb = vbus > 3000;
+    s_last_usb = usb;
     keep_awake_on_usb(usb);
-    uint8_t pct = mv_to_percent(vbat);
+    if (after_load_change) {
+        learn_r(vbat, usb);
+    }
+
+    /* Sag correction (see header): vrest = Vbat as it would read with the chain off */
+    uint32_t load = light_driver_load_permille();
+    int vrest = vbat;
+    if (load > 0 && !usb) {
+        vrest = vbat + (int)(s_r_mohm * load_current_ma(vbat) / 1000);
+    }
+    uint8_t pct;
+    if (load == 0) {
+        pct = mv_to_percent(vbat);
+        s_rest_pct = pct;
+    } else if (!usb) {
+        pct = mv_to_percent(vrest);
+    } else {
+        pct = s_rest_pct >= 0 ? (uint8_t)s_rest_pct : mv_to_percent(vbat);
+    }
 
     /* Weak battery: cap the brightness (reduces the load, extends the runtime).
-     * Hysteresis, because the voltage recovers with the lower load. */
-    if (vbat < CONFIG_LK_VBAT_WARN_MV) {
+     * Uses the corrected voltage; the hysteresis covers what the correction misses. */
+    if (vrest < CONFIG_LK_VBAT_WARN_MV) {
         light_driver_set_cap(CONFIG_LK_LOWBAT_MAX_PCT);
-    } else if (vbat > CONFIG_LK_VBAT_WARN_RELEASE_MV) {
+    } else if (vrest > CONFIG_LK_VBAT_WARN_RELEASE_MV) {
         light_driver_set_cap(100);
     }
 
@@ -274,7 +378,7 @@ static void measure_and_publish(intptr_t)
     uint8_t level = kChargeOk;
     if (vbat < CONFIG_LK_VBAT_CUTOFF_MV) {
         level = kChargeCritical;
-    } else if (vbat < CONFIG_LK_VBAT_WARN_MV) {
+    } else if (vrest < CONFIG_LK_VBAT_WARN_MV) {
         level = kChargeWarning;
     }
     uint8_t state = charger_state(usb);
@@ -284,8 +388,20 @@ static void measure_and_publish(intptr_t)
         runtime = nullable<uint32_t>(estimate_runtime_s(pct, vbat));
     }
 
-    ESP_LOGI(TAG, "Vbat=%d mV (%u%%) Vbus=%d mV usb=%d charge_state=%u level=%u load=%" PRIu32
-             " permille remaining=%" PRIu32 " min", vbat, pct, vbus, usb, state, level, light_driver_load_permille(), runtime.is_null() ? 0 : runtime.value() / 60);
+    ESP_LOGI(TAG, "Vbat=%d mV (rest %d mV, %u%%) Vbus=%d mV usb=%d charge_state=%u level=%u load=%" PRIu32
+             " permille R=%" PRId32 " mOhm remaining=%" PRIu32 " min", vbat, vrest, pct, vbus, usb, state, level,
+             load, s_r_mohm, runtime.is_null() ? 0 : runtime.value() / 60);
+
+    /* While lit: check USB often (usb_check_cb), so the percentage switches mode within seconds */
+    bool lit = load > 0;
+    if (s_usb_timer && lit != s_usb_timer_on) {
+        if (lit) {
+            esp_timer_start_periodic(s_usb_timer, (uint64_t)CONFIG_LK_USB_CHECK_INTERVAL_S * 1000000ULL);
+        } else {
+            esp_timer_stop(s_usb_timer);
+        }
+        s_usb_timer_on = lit;
+    }
 
     update_attr(PowerSource::Attributes::BatVoltage::Id, esp_matter_nullable_uint32(nullable<uint32_t>((uint32_t)vbat)));
     /* BatPercentRemaining is in half percent (0..200) */
@@ -300,6 +416,39 @@ static void measure_and_publish(intptr_t)
 static void timer_cb(void *)
 {
     LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(measure_and_publish, 0));
+}
+
+static void load_timer_cb(void *)
+{
+    LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(measure_and_publish, 1));
+}
+
+/* Runs in the Matter thread: full measurement only when the USB state changed */
+static void usb_check_work(intptr_t)
+{
+    bool usb = read_mv(s_ch_vbus, s_cali_vbus) * 2 > 3000;
+    if (usb != s_last_usb) {
+        ESP_LOGI(TAG, "USB %s while lit", usb ? "plugged in" : "unplugged");
+        measure_and_publish(0);
+    }
+}
+
+static void usb_check_cb(void *)
+{
+    LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(usb_check_work, 0));
+}
+
+void battery_notify_switch_on()
+{
+    if (!s_adc) {
+        return;
+    }
+    s_learn_rest_mv = 0;
+    if (read_mv(s_ch_vbus, s_cali_vbus) * 2 > 3000) {
+        return; /* on USB the charger carries part of the load: nothing to learn */
+    }
+    s_learn_rest_mv = read_mv(s_ch_vbat, s_cali_vbat) * 2;
+    s_learn_at_us = esp_timer_get_time();
 }
 
 void battery_notify_load_change()
@@ -342,7 +491,9 @@ esp_err_t battery_init()
 
     /* Check the battery before the light state is restored: the chain is still off, so this is the
      * unloaded voltage. A nearly empty cell must not be loaded with the restored "on" (USB or not). */
+    load_r();
     int vbat = read_mv(s_ch_vbat, s_cali_vbat) * 2;
+    s_rest_pct = mv_to_percent(vbat);
     if (vbat < CONFIG_LK_VBAT_CUTOFF_MV) {
         ESP_LOGW(TAG, "Vbat=%d mV at startup: chain blocked until %d mV", vbat, CONFIG_LK_VBAT_RESUME_MV);
         light_driver_set_inhibit(true);
@@ -363,7 +514,11 @@ esp_err_t battery_start(uint16_t endpoint_id)
     ESP_ERROR_CHECK(esp_timer_create(&args, &s_timer));
     ESP_ERROR_CHECK(esp_timer_start_periodic(s_timer, (uint64_t)CONFIG_LK_BATTERY_INTERVAL_S * 1000000ULL));
     args.name = "battery_load";
+    args.callback = load_timer_cb;
     ESP_ERROR_CHECK(esp_timer_create(&args, &s_load_timer));
+    args.name = "battery_usb";
+    args.callback = usb_check_cb;
+    ESP_ERROR_CHECK(esp_timer_create(&args, &s_usb_timer));
 
     /* First measurement right away */
     LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(measure_and_publish, 0));

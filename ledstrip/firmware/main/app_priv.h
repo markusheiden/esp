@@ -50,3 +50,10 @@ esp_err_t battery_init();
 esp_err_t battery_start(uint16_t endpoint_id);
 /* From the light driver: the load changed -> recompute the remaining runtime soon (debounced). */
 void battery_notify_load_change();
+/* From the light driver, just before the boost switches on from fully off: the unloaded Vbat
+ * for learning the battery path resistance. Runs in the Matter thread. */
+void battery_notify_switch_on();
+
+/* Reset reasons, Thread detaches and previous uptime in RTC memory (diag.cpp) */
+void diag_init();
+void diag_on_event(const chip::DeviceLayer::ChipDeviceEvent *event);
