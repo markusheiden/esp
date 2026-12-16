@@ -52,13 +52,15 @@ CONFIG_FREERTOS_HZ=1000
 CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
 CONFIG_RTC_CLK_SRC_EXT_CRYS=n
 
-# ---- Matter ICD (short idle time): commands arrive after at most ~1 s
+# ---- Matter ICD (short idle time): the radio polls the parent every 500 ms, so a command waits at most
+# ~0.5 s; after any activity it stays in active mode (200 ms polls) for 5 s, so follow-up commands and
+# their retransmissions go through quickly. Responsiveness over standby current (owner request 2026-12-16).
 CONFIG_ENABLE_ICD_SERVER=y
-CONFIG_ICD_SLOW_POLL_INTERVAL_MS=1000
+CONFIG_ICD_SLOW_POLL_INTERVAL_MS=500
 CONFIG_ICD_FAST_POLL_INTERVAL_MS=200
 CONFIG_ICD_IDLE_MODE_INTERVAL_SEC=60
-CONFIG_ICD_ACTIVE_MODE_INTERVAL_MS=1000
-CONFIG_ICD_ACTIVE_MODE_THRESHOLD_MS=1000
+CONFIG_ICD_ACTIVE_MODE_INTERVAL_MS=5000
+CONFIG_ICD_ACTIVE_MODE_THRESHOLD_MS=5000
 
 # ---- Matter identity (test VID; PID must match factory/gen_factory.sh)
 CONFIG_DEVICE_VENDOR_ID=0xFFF1

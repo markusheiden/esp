@@ -36,6 +36,7 @@ constexpr auto k_timeout_seconds = 300;
 static void app_event_cb(const ChipDeviceEvent *event, intptr_t)
 {
     ota_validation_on_event(event);
+    diag_on_event(event);
     switch (event->Type) {
     case chip::DeviceLayer::DeviceEventType::kCommissioningComplete:
         ESP_LOGI(TAG, "Commissioning complete");
@@ -108,6 +109,7 @@ extern "C" void app_main()
         err = nvs_flash_init();
     }
     ESP_ERROR_CHECK(err);
+    diag_init();
 
 #if CONFIG_PM_ENABLE
     esp_pm_config_t pm_config = {
