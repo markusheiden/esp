@@ -15,6 +15,9 @@
  *
  * Weak battery (< LK_VBAT_WARN_MV): brightness capped at LK_LOWBAT_MAX_PCT.
  * Empty battery (< LK_VBAT_CUTOFF_MV): chain fades out over LK_LOWBAT_OFF_FADE_MS.
+ * Both limits apply with USB too: USB only reaches the chain through the charger (max. ~590 mA,
+ * only ~10 % of that below ~3 V), so a nearly empty cell would still have to carry the boost load.
+ * battery_init() checks the battery once before the light state is restored at startup.
  *
  * Note: while the chain is lit, Vbat sags under load. The percentage is therefore more
  * accurate when off; for the cut-off threshold the loaded value is the right one.
@@ -44,6 +47,7 @@ static adc_cali_handle_t s_cali_vbat = nullptr, s_cali_vbus = nullptr;
 static uint16_t s_endpoint = 0;
 static esp_timer_handle_t s_timer = nullptr;
 static esp_timer_handle_t s_load_timer = nullptr;   /* debounced recomputation after a load change */
+static bool s_sync_off = false;                     /* inhibited at startup: report OnOff = off once Matter runs */
 
 static constexpr uint32_t k_vled_mv = 4500;
 static constexpr uint32_t k_load_debounce_ms = 2000;
@@ -220,23 +224,29 @@ static void measure_and_publish(intptr_t)
 
     /* Weak battery: cap the brightness (reduces the load, extends the runtime).
      * Hysteresis, because the voltage recovers with the lower load. */
-    if (vbat < CONFIG_LK_VBAT_WARN_MV && !usb) {
+    if (vbat < CONFIG_LK_VBAT_WARN_MV) {
         light_driver_set_cap(CONFIG_LK_LOWBAT_MAX_PCT);
-    } else if (vbat > CONFIG_LK_VBAT_WARN_RELEASE_MV || usb) {
+    } else if (vbat > CONFIG_LK_VBAT_WARN_RELEASE_MV) {
         light_driver_set_cap(100);
     }
 
     /* Deep-discharge protection with hysteresis (the S-8261 only disconnects at 2.50 V).
      * The chain fades out slowly (light_driver_set_inhibit) instead of switching off hard. */
-    if (vbat < CONFIG_LK_VBAT_CUTOFF_MV && !usb) {
+    if (vbat < CONFIG_LK_VBAT_CUTOFF_MV) {
         if (!light_driver_is_inhibited()) {
             light_driver_set_inhibit(true);
             esp_matter_attr_val_t off = esp_matter_bool(false);
             attribute::update(s_endpoint, OnOff::Id, OnOff::Attributes::OnOff::Id, &off);
         }
-    } else if (vbat > CONFIG_LK_VBAT_RESUME_MV || usb) {
+    } else if (vbat > CONFIG_LK_VBAT_RESUME_MV) {
         light_driver_set_inhibit(false);
     }
+    /* Blocked at startup (battery_init): the restored OnOff may still say "on" */
+    if (s_sync_off && light_driver_is_inhibited()) {
+        esp_matter_attr_val_t off = esp_matter_bool(false);
+        attribute::update(s_endpoint, OnOff::Id, OnOff::Attributes::OnOff::Id, &off);
+    }
+    s_sync_off = false;
 
     uint8_t level = kChargeOk;
     if (vbat < CONFIG_LK_VBAT_CUTOFF_MV) {
@@ -279,9 +289,8 @@ void battery_notify_load_change()
     }
 }
 
-esp_err_t battery_start(uint16_t endpoint_id)
+esp_err_t battery_init()
 {
-    s_endpoint = endpoint_id;
     gpio_config_t io = {};
     io.pin_bit_mask = (1ULL << CONFIG_LK_GPIO_CHG_STAT) | (1ULL << CONFIG_LK_GPIO_DONE_STAT);
     io.mode = GPIO_MODE_INPUT;
@@ -306,6 +315,22 @@ esp_err_t battery_start(uint16_t endpoint_id)
     s_cali_vbat = make_cali(s_ch_vbat);
     s_cali_vbus = make_cali(s_ch_vbus);
 
+    /* Check the battery before the light state is restored: the chain is still off, so this is the
+     * unloaded voltage. A nearly empty cell must not be loaded with the restored "on" (USB or not). */
+    int vbat = read_mv(s_ch_vbat, s_cali_vbat) * 2;
+    if (vbat < CONFIG_LK_VBAT_CUTOFF_MV) {
+        ESP_LOGW(TAG, "Vbat=%d mV at startup: chain blocked until %d mV", vbat, CONFIG_LK_VBAT_RESUME_MV);
+        light_driver_set_inhibit(true);
+        s_sync_off = true;
+    } else if (vbat < CONFIG_LK_VBAT_WARN_MV) {
+        light_driver_set_cap(CONFIG_LK_LOWBAT_MAX_PCT);
+    }
+    return ESP_OK;
+}
+
+esp_err_t battery_start(uint16_t endpoint_id)
+{
+    s_endpoint = endpoint_id;
     esp_timer_create_args_t args = {};
     args.callback = timer_cb;
     args.name = "battery";

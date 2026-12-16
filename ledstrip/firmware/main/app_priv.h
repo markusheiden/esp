@@ -43,7 +43,10 @@ esp_err_t button_init(uint16_t endpoint_id);
 /* ---------- Battery / Power Source ---------- */
 /* Adds the Power Source cluster (Battery + Rechargeable) to the endpoint. */
 esp_err_t battery_add_cluster(esp_matter::endpoint_t *endpoint);
-/* Starts the ADC and the periodic measurement timer. Call after esp_matter::start(). */
+/* Sets up the ADC and checks the battery once (blocks the chain if it is empty).
+ * Call before the light state is restored (light_driver_apply_from_matter). */
+esp_err_t battery_init();
+/* Starts the periodic measurement timer. Call after esp_matter::start() and battery_init(). */
 esp_err_t battery_start(uint16_t endpoint_id);
 /* From the light driver: the load changed -> recompute the remaining runtime soon (debounced). */
 void battery_notify_load_change();

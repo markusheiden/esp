@@ -166,6 +166,7 @@ extern "C" void app_main()
     err = esp_matter::start(app_event_cb);
     ABORT_APP_ON_FAILURE(err == ESP_OK, ESP_LOGE(TAG, "Matter start failed: %d", err));
 
+    battery_init(); /* before restoring the light: an empty battery blocks the chain */
     {
         lock::ScopedChipStackLock lock(portMAX_DELAY);
         light_driver_apply_from_matter(s_light_endpoint);
