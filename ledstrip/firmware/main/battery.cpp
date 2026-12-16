@@ -18,6 +18,9 @@
  * Both limits apply with USB too: USB only reaches the chain through the charger (max. ~590 mA,
  * only ~10 % of that below ~3 V), so a nearly empty cell would still have to carry the boost load.
  * battery_init() checks the battery once before the light state is restored at startup.
+ * While USB power is present the chip stays out of light sleep (PM lock): energy does not matter then,
+ * and the USB-Serial-JTAG (log, esptool) only works while awake. CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION
+ * alone is not enough: it watches the host's USB frames, which stop when macOS suspends the idle port.
  *
  * Note: while the chain is lit, Vbat sags under load. The percentage is therefore more
  * accurate when off; for the cut-off threshold the loaded value is the right one.
@@ -28,6 +31,7 @@
 #include <driver/gpio.h>
 #include <esp_rom_sys.h>
 #include <esp_log.h>
+#include <esp_pm.h>
 #include <esp_timer.h>
 #include <inttypes.h>
 #include <string.h>
@@ -48,6 +52,8 @@ static uint16_t s_endpoint = 0;
 static esp_timer_handle_t s_timer = nullptr;
 static esp_timer_handle_t s_load_timer = nullptr;   /* debounced recomputation after a load change */
 static bool s_sync_off = false;                     /* inhibited at startup: report OnOff = off once Matter runs */
+static esp_pm_lock_handle_t s_usb_pm_lock = nullptr; /* no light sleep while USB power is present */
+static bool s_usb_awake = false;
 
 static constexpr uint32_t k_vled_mv = 4500;
 static constexpr uint32_t k_load_debounce_ms = 2000;
@@ -214,12 +220,29 @@ static uint8_t charger_state(bool usb)
     return kStateNotCharging;
 }
 
+/* Keep the chip awake while USB power is present (see header). Checked at every measurement,
+ * so after plugging in it takes up to one interval until the log and esptool work. */
+static void keep_awake_on_usb(bool usb)
+{
+    if (usb == s_usb_awake || !s_usb_pm_lock) {
+        return;
+    }
+    if (usb) {
+        esp_pm_lock_acquire(s_usb_pm_lock);
+    } else {
+        esp_pm_lock_release(s_usb_pm_lock);
+    }
+    s_usb_awake = usb;
+    ESP_LOGI(TAG, "USB power %s: light sleep %s", usb ? "present" : "gone", usb ? "off" : "on");
+}
+
 /* Runs in the Matter thread */
 static void measure_and_publish(intptr_t)
 {
     int vbat = read_mv(s_ch_vbat, s_cali_vbat) * 2;
     int vbus = read_mv(s_ch_vbus, s_cali_vbus) * 2;
     bool usb = vbus > 3000;
+    keep_awake_on_usb(usb);
     uint8_t pct = mv_to_percent(vbat);
 
     /* Weak battery: cap the brightness (reduces the load, extends the runtime).
@@ -314,6 +337,8 @@ esp_err_t battery_init()
     ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc, s_ch_vbus, &ccfg));
     s_cali_vbat = make_cali(s_ch_vbat);
     s_cali_vbus = make_cali(s_ch_vbus);
+    ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "usb_power", &s_usb_pm_lock));
+    keep_awake_on_usb(read_mv(s_ch_vbus, s_cali_vbus) * 2 > 3000);
 
     /* Check the battery before the light state is restored: the chain is still off, so this is the
      * unloaded voltage. A nearly empty cell must not be loaded with the restored "on" (USB or not). */
