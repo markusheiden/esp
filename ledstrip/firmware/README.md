@@ -7,7 +7,7 @@ Device type **Dimmable Light** with a **Power Source** cluster (battery, recharg
 ## Pin assignment (changeable via `idf.py menuconfig` → *Fairy light driver*)
 | GPIO | Function |
 |---|---|
-| 10 | LED_PWM → gate Q2 (AO3400), 2 kHz, 12 bit, quadratic brightness curve |
+| 10 | LED_PWM → gate Q2 (AO3400), 2 kHz, 12 bit, quadratic brightness curve, capped at `LK_MAX_DUTY_PCT` |
 | 11 | BOOST_EN → TPS61023 EN |
 | 1 | VBAT_SENSE (Vbat/2, ADC1) |
 | 4 | VBUS_SENSE (Vbus/2, ADC1) → USB present |
@@ -26,8 +26,9 @@ Device type **Dimmable Light** with a **Power Source** cluster (battery, recharg
 - **Below 3.3 V** the firmware fades the chain out over 30 s instead of switching off hard, and reports "critical". Switching on is then refused. From 3.5 V it is allowed again. The protection circuit only disconnects at 2.50 V.
 - Both limits apply **with USB too**: USB only reaches the chain through the charger (max. ~590 mA, much less while the cell is below ~3 V), so a nearly empty cell would still have to carry the boost load. At startup the battery is therefore checked before the light state is restored; below 3.3 V the chain stays off and OnOff is reported as off.
 - **Remaining runtime** (`BatTimeRemaining`, shown by Home Assistant): estimated as state of charge × capacity divided by the average battery current. The board does not measure current, so the firmware uses a model: standby 300 µA; with the chain lit, 15 mA base current plus chain current × PWM share × 4.5 V / (Vbat × 90 %). With USB the value is empty. It is recomputed every 60 s and 2 s after each brightness change, rounded to minutes (< 2 h), 10 minutes (< 2 days) or hours. Example with the default values (2000 mAh, full): chain fully on about 7 h, standby about 9 months. Under load the state of charge reads somewhat low, so the remaining runtime is then on the cautious side.
-- **For accurate values, measure once** and enter in menuconfig: chain current at full brightness on 4.5 V (`LK_CHAIN_CURRENT_MA`, default 200 mA), battery capacity (`LK_BATTERY_CAPACITY_MAH`), standby current (`LK_STANDBY_UA`, see "Checking power consumption").
+- **For accurate values, measure once** and enter in menuconfig: chain current at 100 % PWM duty on 4.5 V (`LK_CHAIN_CURRENT_MA`, measured with the chain directly on 4.5 V, default 200 mA), battery capacity (`LK_BATTERY_CAPACITY_MAH`), standby current (`LK_STANDBY_UA`, see "Checking power consumption").
 - All thresholds and times are in `idf.py menuconfig` → *Fairy light driver*.
+- **Maximum duty:** 100 % in the app is `LK_MAX_DUTY_PCT` PWM duty (default 50 %); all levels are scaled to it. At 100 % duty board 2 lost 0.2 V across Q3 (AO3401A), which got very hot, and the battery reading fell from 99 % to 50 %; at 50 % Q3 stays cool and the reading drops to about 81 %.
 - After a restart the firmware restores the last state and the last brightness (StartUpOnOff/StartUpCurrentLevel = null).
 
 ## Setup (one-time)

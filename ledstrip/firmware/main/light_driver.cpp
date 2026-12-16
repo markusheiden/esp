@@ -65,7 +65,8 @@ static esp_timer_handle_t s_id_timer = nullptr;
 static esp_pm_lock_handle_t s_pm_lock = nullptr;
 #endif
 
-/* Perceptual curve: duty ~ level^2, then the cap */
+/* Perceptual curve: duty ~ level^2, scaled to the maximum duty (Matter level 254 = LK_MAX_DUTY_PCT),
+ * then the weak-battery cap */
 static uint32_t level_to_duty(uint8_t level)
 {
     if (level == 0) {
@@ -73,6 +74,7 @@ static uint32_t level_to_duty(uint8_t level)
     }
     uint32_t l = level;
     uint32_t duty = (l * l * k_duty_max) / (254u * 254u);
+    duty = duty * CONFIG_LK_MAX_DUTY_PCT / 100u;
     duty = duty * s_cap_pct / 100u;
     return duty ? duty : 1;
 }

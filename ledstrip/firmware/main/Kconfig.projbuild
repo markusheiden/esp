@@ -25,6 +25,14 @@ menu "Fairy light driver"
     config LK_PWM_FREQ_HZ
         int "PWM frequency (Hz)"
         default 2000
+    config LK_MAX_DUTY_PCT
+        int "Maximum PWM duty at full brightness (%)"
+        range 5 100
+        default 50
+        help
+            PWM duty at Matter level 254 (100 % in the app); all levels are scaled to it.
+            Board 2 with its fairy light: at 100 % the reverse-polarity MOSFET Q3 (AO3401A) got very
+            warm and dropped 0.2 V, so the chain is limited to 50 %.
     config LK_BOOST_SETTLE_MS
         int "Delay after BOOST_EN (ms)"
         default 3
@@ -87,11 +95,12 @@ menu "Fairy light driver"
 
     comment "Remaining runtime (estimate, the board does not measure current)"
     config LK_CHAIN_CURRENT_MA
-        int "Chain current at full brightness on 4.5 V (mA)"
+        int "Chain current at 100 % PWM duty on 4.5 V (mA)"
         default 200
         help
             Measure once with a multimeter (chain on 3 AA cells or 4.5 V) and enter
-            it here. When dimmed, the PWM duty share is applied.
+            it here (directly on 4.5 V, i.e. 100 % duty). The firmware applies the actual PWM duty
+            share, including LK_MAX_DUTY_PCT.
     config LK_BOOST_EFFICIENCY_PCT
         int "Boost converter efficiency (%)"
         range 50 100
