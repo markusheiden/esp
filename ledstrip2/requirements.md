@@ -1,101 +1,155 @@
 # Requirements for LED strip version 2
 
+Priorities (owner, 2026-12-17): efficiency and features before price. Review findings and evaluations of 2026-12-17 are worked into this document. Values marked (DS) were checked in the manufacturer's datasheet; other figures are estimates. The chain current of the target fairy lights is still unmeasured, so all current sizing is provisional (see "Open before design").
+
 ## Similarity to version 1
 
 - All features of version 1.
 - Similar layout like version 1.
-- If possible, use the same cell and holder as version 1.
-  - Suggest alternatives if battery duration is an issue.
+- Same cell and holder as version 1: protected 18650 (Keeppower P1835J, 3500 mAh) in the MPD BH-18650-PC holder.
+  - Alternative if battery duration is an issue: 21700 cell (~5000 mAh; holder ~6 mm longer, ~3 mm wider).
 
 ## Features
 
-- 1C load of the cell. 
-  - USBC 5V/3A is sufficient though, if bigger chips are too expensive.
-- The boards works reliably without a cell too, when connected to USBC.
-- Current (and voltage?) monitoring of the led strip.
-- Cell monitoring (current, voltage, etc.) for exact cell state computation.
-- Cell protection: Don't load to and stay at 100% if USBC is connected for a long time.
-  - E.g. by a cell loading chip that is controllable via the ESP?
-- Connection to Apple Home via NFC as an alternate to the QR code.
-- 4 buttons: on/off, brightness +, brightness -, mode for anti-parallel led strips.
-  - Memory function for the last setting of brightness and mode.
-- Support for anti-parallel led strips.
-  - If possible with polarity protection for non-anti-parallel led strips.
-  - Would polarity auto-detection be possible with reasonable effort? If so, do that.
-  - For now no "flicker" modes, just steady light.
-- Brightness controll via controlling/limiting the current (e.g. via switching), if possible.
+- **Charging:** USB-C 5 V/3 A, no USB PD (no 9 V, no 5 V/5 A).
+  - Charge current at most 0.5C of the cell: 1750 mA for the P1835J (datasheet: standard charge 1750 mA, 4.2 V, termination 50 mA; other revisions list 1000–1500 mA, so use the sheet of the purchased batch). Firmware constant per cell type.
+  - Reduced or no charging outside ~10–45 °C cell temperature (JEITA).
+  - The LED strip can stay on while charging: USB feeds the board first, the remaining current charges the cell. Budget: ~15 W in, ~8 W for charging at 1.75 A, ~6 W for the strip before the charge current drops. If the strip needs more than the port delivers, the cell supplements.
+- **Operation without a cell:** the board works reliably on USB-C alone.
+- **Cell protection on long USB connection:** charge only to 4.0–4.1 V (≈ 80–90 %) by default; full charge on request (button combination or a Matter switch). Costs ~10–15 % runtime per charge.
+- **Cell monitoring:** fuel gauge with coulomb counting (voltage, current in both directions, temperature, state of charge, cycles).
+- **LED strip monitoring:** current and voltage of the strip.
+- **Brightness by current control**, not by PWM at a fixed voltage: regulated LED current down to ~10 %, below that PWM at the lowest current (parallel LEDs share very low currents unevenly).
+- **Anti-parallel LED strips:** supported through an H-bridge.
+  - Modes: half A, half B, both, mix (ratio). For now steady light only, no flicker modes.
+  - Polarity auto-detection at switch-on (firmware): probe both polarities at low current. Both conduct → anti-parallel; one conducts → normal strip, the bridge sets the right polarity (this is the polarity protection for normal strips); none → nothing connected; too much → short circuit.
+  - Warm-white/cold-white strips appear in Matter as a colour-temperature light (Apple Home shows a colour-temperature slider).
+- **4 buttons:** on/off, brightness +, brightness −, mode. Hold-to-repeat on +/−. Memory for the last brightness and mode. RESET stays as a fifth, recessed button; BOOT shares the on/off button.
+- **NFC as an alternative to the QR code:** footprint for an NFC tag IC with I2C and field detect plus antenna on the board, assembled only if Apple Home supports it (see "Evaluated options").
+- **Measured values in Matter:** battery level, charging state and remaining time; strip current/power, cell current, temperature and cycles at least in the log.
+- **Debug access on battery:** pad for the UART0 log output (works in light sleep, USB does not), test points for cell voltage, system rail and strip current; reset and Thread diagnostics as in v1.
 
 ## Technical
 
 - Optimize for maximum battery duration.
-- Minimum current draw, e.g. by using low resistance mosfets in the whole power path.
-- Use wider power paths as the minimum requirement, to reduce resistance and temperature.
-- Low temparature design: Prefer "bigger" chips, if they stay cooler.
-- Correct battery lifetime computation, assuming maximum brightness.
-- Ensure that the USB data communication with the ESP don't get disturbed by other chips.
-  - E.g. Routing them at the opposite side of the power logic lines?
-- Maximum security, that the cell is safe under all conditions.
+- **Remaining runtime** computed by the fuel gauge for maximum brightness (the gauge family's "at-rate" function computes the time for a given load), not by an own model.
+- **Standby budget on battery:** nothing but ESP, charger, gauge, protection and regulator may draw current while the strip is off. Target: ESP/Thread polling plus ≤ 50 µA for the rest.
+- **3.3 V from a switching regulator** with very low quiescent current instead of a linear regulator (a linear regulator wastes up to 21 % of everything the ESP draws).
+- **MOSFETs:** 10–20 mΩ per switch, specified at V_GS = 2.5 V (the gates only see the cell voltage). Lower values bring nothing: cell, the cell's own protection and the holder contacts (~100–150 mΩ together) dominate.
+- **Board: 4 layers** with a solid ground plane and a power plane: lower resistance and temperature, clean reference for USB and the switching converters. Wide power paths; no thicker copper needed.
+- **Low temperature:** switching charger and current-regulated LED driver instead of linear parts; charger and LED converter away from the cell.
+- **USB data must not be disturbed:** the charger's D+/D− pins stay unconnected; short differential pair over the unbroken ground plane, ESD protection as in v1, away from inductors and switch nodes.
+- **Cell safety under all conditions:**
+  - The protected cell's own circuit is the last layer; the board has its own protection IC with MOSFETs.
+  - Temperature sensors touching the cell (one for the charger, one for the gauge).
+  - Fuse in the cell path; reverse-polarity MOSFET.
+  - Charge limits must also hold when the ESP hangs or sleeps (see "Charger rules").
+  - Charger safety timer and temperature limits stay active.
+- **Firmware must fit the 4 MB flash** of the ESP32-H2 with two update slots (see "Evaluated options").
 
 ## Layout
 
-- ESP at the exact middle of one short side without obstructions for maximum wireless range.
-- USB at the exact middle of the other short side.
-- LED strip connector in the exact middle of a long side.
+- ESP at the exact middle of one short side, antenna overhanging, without obstructions for maximum wireless range.
+- USB at the exact middle of the other short side; charger next to it.
+- LED strip connector in the exact middle of a long side; LED converter and H-bridge next to it.
+- 4 buttons along one long edge (side-actuated), position to be defined with the enclosure.
+- Cell holder on the bottom as in v1. Expect ~15–25 mm more board length than v1 at 23 mm width.
+- NFC antenna area (if assembled) clear of copper pours and the cell.
 
-## Comments (review 2026-12-17)
+## Components
 
-Most points are feasible and fit together well; the changes below are needed. Prices are rough single-unit estimates (DigiKey level), not quotes.
-
-### Changes required
-
-- **Charging: USB-C 5 V/3 A, no USB PD (owner decision 2026-12-17); charge current limited to the cell's rating, 0.5C.** Keeppower P1835J datasheet: standard charge 1750 mA CC / 4.2 V CV, termination 50 mA (other revisions and retailers list 1000–1500 mA; check the sheet of the batch actually bought). Charge current therefore ≤ 1.75 A, set over I2C (firmware constant per cell type, not above the cell's datasheet value) and reduced outside ~10–45 °C cell temperature (JEITA, charger TS pin with an NTC on the cell). 1C is ruled out (cell rating, and it would exceed the port), as are 9 V PD and 5 V/5 A. The chain may stay on while charging: the power-path charger feeds the system (LED driver, ESP) first within the 3 A input limit and charges the cell with what is left (dynamic power management). Budget at 5 V/3 A: ~15 W in, ~8 W for charging at 1.75 A, so ~6 W remain for the chain before the charge current drops; if the chain needs more than the port, the cell supplements and slowly discharges.
-- **Charger: NVDC power-path charger with I2C, e.g. TI BQ25895** (up to 5 A, used at ≤ 1.75 A; ~€2.5–3.5; a smaller-current part of the same family is fine if it keeps the 3 A input path). That covers several points at once: operation without a cell on USB, programmable charge voltage 3.84–4.61 V (keep the cell at ~4.0–4.1 V ≈ 80–90 % on long USB connection, full charge only on request), input current limit, ADC for VBUS/VBAT/VSYS/charge current, cell temperature (TS pin). Switch-mode instead of linear keeps the charger cool (linear at 1.75 A would dissipate ~1.5–2.5 W).
-- **USB-C current detection: dedicated detector IC, e.g. TI TUSB320** (UFP/sink mode, I2C on the same bus as charger and gauge, ~€1, price unchecked). It applies Rd on CC1/CC2, detects plug orientation and the source's current advertisement (default USB / 1.5 A / 3 A) per the USB Type-C specification without firmware; the ESP reads it over I2C and sets the charger's input current limit. Preferred over reading CC with the ESP ADC, because the ESP32-H2 has only 5 ADC channels. Until the ESP runs (empty or missing cell) the charger stays at its safe default input limit (~0.5 A). The charger's input voltage regulation (VINDPM) additionally reduces the current if a weak supply or cable lets VBUS sag; the ESP can log that from the charger ADC. No USB PD controller (not needed for 5 V).
-- **USB data:** do not connect the charger's D+/D− (BC1.2 detection) to the USB lines: it drives them during detection and can disturb the ESP's enumeration (USB-C current detection is done by the TUSB320 instead). Route D+/D− as a short pair over unbroken GND, away from inductors and switch nodes; opposite layers alone are not enough without the ground reference.
-- **Cell monitoring: add a fuel gauge with coulomb counting**, e.g. Analog Devices MAX17260 (shunt in the cell path, voltage, current both directions, temperature, SoC, time-to-empty; ~€2.5–3.5). The charger ADC only sees charge current, not discharge. This replaces the v1 voltage curve and the sag correction and gives the "correct lifetime computation" directly.
-- **Brightness by current, not PWM at fixed voltage: use a buck-boost with current feedback** (e.g. TI TPS63802 / TPS63020 class, sense resistor in the chain return to FB, dimming by offsetting the FB node from an ESP PWM/RC or DAC). White LEDs in parallel need ~2.8–3.1 V, below the cell voltage most of the time: v1 boosts to 4.5 V and the excess is burned in the chain's resistance/LEDs, which is likely why Q3 and the chain ran hot. Constant current gives longer runtime, no flicker, and a known current for the lifetime model. Many 3×AA fairy lights rely on a resistor in the battery box; driving them from a stiff source without current control overdrives them.
-- **Anti-parallel support: H-bridge after the current source** (discrete complementary MOSFET pairs or a low-voltage H-bridge driver; 10–15 mΩ per switch at V_GS = 2.5 V, ~€0.8–1.5). Steady light = alternate polarity at ~1–2 kHz; the duty split sets the balance between the two halves/colours (mode button: A / B / both / mix).
-- **Polarity auto-detection is reasonable effort (firmware only)** once current is measured: at switch-on drive each polarity briefly at low current; current in both directions → anti-parallel, one direction → normal chain in the right polarity, none → nothing connected, too much → short. This also gives the reverse-polarity protection for normal chains for free. Keep the drive voltage ≤ 5 V (LED reverse rating).
-- **Chain voltage/current monitoring:** comes from the sense resistor (ADC) plus a divider on the output; no extra IC needed.
-- **ESP32-H2 pins.** ADC (5 channels, GPIO1–5): only chain current and chain voltage remain = 2, 3 in reserve (VBAT/VBUS come from gauge/charger, USB-C detection from the TUSB320, all via I2C). GPIO total (~19 on the H2): USB 2, I2C 2, buttons 4 (one shares GPIO9 with BOOT), H-bridge 2, LED current source enable + dimming 2, ADC 2, interrupts 1–3 = ~15–17. Fits, but tight: tie the open-drain interrupt outputs of charger, gauge and TUSB320 to one GPIO, and assign the strapping pins (GPIO2/3/8/9/25) carefully (buttons and H-bridge must not pull them to the wrong level at boot). Final count once the H-bridge (2 or 4 control signals) is chosen.
-- **Cell safety under all conditions:** keep the separate protection IC + MOSFETs (second layer behind the cell's own protection), re-check the overcurrent threshold against the higher current (S-8261: 0.15 V / (2 × R_DS(on)) — lower-resistance MOSFETs raise the trip current), add an NTC **touching the cell** (v1's TH1 sits on the board) for charger and gauge, a fuse or PTC in the cell path, and replace Q3 with a ≤ 20 mΩ P-MOSFET (at V_GS = 2.5 V, see MOSFET resistance).
-- **MOSFET resistance: target ~10–20 mΩ, not lower.** Loss = I² × R; at 2 A: 85 mΩ (v1 Q3) 340 mW, 20 mΩ 80 mW, 10 mΩ 40 mW, 5 mΩ 20 mW. The rest of the path dominates below ~20 mΩ: cell ~40–60 mΩ, protected cell's PCM ~30–50 mΩ, holder contacts ~20–40 mΩ, LED current source ~0.5–0.7 W at full brightness (rough values). Going from 20 to 5 mΩ per switch gains only ~1–2 % runtime. Rules:
-  - Specify R_DS(on) at V_GS = 2.5 V (the gates only see the cell voltage, down to 3.0 V); values at 4.5/10 V do not count.
-  - Reverse-polarity P-MOSFET (replaces Q3): ≤ 20 mΩ at 2.5 V.
-  - H-bridge: 10–15 mΩ per switch (always 2 in series, full chain current).
-  - Board protection (S-8261 + dual MOSFET): not below ~2 × 15–20 mΩ, so the 0.15 V overcurrent threshold still trips at ~4–5 A (2 × 5 mΩ would trip only at 15 A). Lower resistance there needs a protection IC with a lower threshold or a separate sense resistor.
-  - Packages: prefer SOT-23/SOT-23-6 or DFN 2 × 2 where the values allow; DFN 3 × 3 only where needed.
-  - Bigger gains than lower R_DS(on): efficient LED current source, short wide copper, good holder contacts, low-value gauge shunt (5–10 mΩ).
-- **Battery duration:** at full chain current the runtime is dominated by the chain (still unmeasured; measure it first). If runtime is too short: 21700 cell (~5000 mAh, holder ~6 mm longer and ~3 mm wider) or 2 × 18650 in parallel. Standby is dominated by the ESP/Thread polling (~0.3–0.5 mA); charger and gauge add tens of µA (check their battery-only quiescent current, use ship/hibernate modes).
-- **Wider power paths / low temperature:** agreed; 1 oz copper with wide pours on both layers is enough — 2 oz copper raises board cost noticeably for little gain at ~3 A. "Bigger chips" help less than efficiency: switch-mode charger + current-mode LED driver remove most of the heat.
-- **Layout:** compatible with v1 (module at the top short side, USB-C at the bottom, chain connector mid long side). The extra parts (charger with inductor, gauge, buck-boost with inductor, H-bridge, 4 buttons) will likely need ~15–25 mm more board length at 23 mm width; place the LED driver/H-bridge next to the chain connector and the charger next to USB-C.
-
-### NFC
-
-- The ESP32-H2 has no NFC. Cheapest option: a passive NFC sticker (NTAG213, ~€0.3) with the `MT:…` payload on the enclosure — no PCB change. Whether Apple Home accepts Matter setup via NFC tag is not confirmed (Apple documents "hold near accessory" for HomeKit; reports for Matter NFC are mixed): test a sticker with board 2 before planning anything on the PCB.
-
-### Too expensive (recommend not doing)
-
-- **True 1C charging via USB PD (9 V or 5 V/5 A):** PD sink controller, more board area, roughly +€3–5 per board; ruled out by the owner and by the cell's 0.5C rating, 5 V/3 A it is.
-- **On-board NFC (dynamic tag IC such as NT3H2111 + PCB antenna):** ~€1.5–2 plus antenna area, and it must stay clear of the ground pour and the cell — only if the sticker test fails and NFC is still wanted.
-
-Everything else is affordable. Rough parts cost v2: ~€14–19 per board (v1 ~€5): charger ~€3, gauge ~€3, buck-boost ~€2, H-bridge ~€1, USB-C detector ~€1, 3 extra buttons ~€1.5–2.5, rest (inductors, sense resistors, NTC, fuse) ~€1–2.
-
-### DigiKey availability (checked 2026-12-17 via search snapshots of the regional sites, not a live cart)
-
-| Part | Function | DigiKey | Note |
+| Function | Part | Key data | Status |
 |---|---|---|---|
-| TI BQ25895RTWR | charger | in stock (~1,000–4,000 per regional site), active, ~$3.4 at 1 pc | 6-week factory lead time |
-| ADI MAX17260SETD+ / +T | fuel gauge | in stock (~3,900–7,600), ~$3.3 at 1 pc | 14-TDFN 3 × 3 mm |
-| TI TPS63802DLAR | buck-boost (LED current source) | in stock (~5,000–22,000), ~$2.75 at 1 pc | **only 2 A output**: enough only for chains up to ~1.5–2 A |
-| TI TPS63020DSJR | buck-boost, larger (4 A switch) | mixed: 0 on the US site, ~27,000 on the Canadian site | 12-week factory lead time; needed if the chain draws > ~1.5 A |
-| TI TUSB320IRWBR | USB-C detector | in stock (~10,700–14,000), ~$1.9 at 1 pc | 12-X2QFN **1.6 × 1.6 mm, 0.4 mm pitch**: hard to hand-solder; hot air with paste only |
-| NXP NT3H2111W0FHKH | NFC tag IC (not recommended) | in stock at NXP listings (~12,000–22,000) | only if the NFC sticker test fails |
-| ABLIC S-8261AAJMD, Diodes DMN2024UTS-13, AOS AO3401A | cell protection, reverse polarity (from v1) | in stock in the v1 DigiKey.de cart (2026-12-03) | AO3401A to be replaced by a ≤ 20 mΩ P-MOSFET (not chosen yet) |
+| MCU | ESP32-H2-MINI-1-H4S | Thread, 4 MB flash (no H2 module has more, DS) | as v1 |
+| Charger with power path | TI BQ25895 | battery switch 11 mΩ, input limit to 3.25 A, battery-only current 32 µA typ./60 µA max., I2C, ADC (all DS) | decided |
+| USB-C current detection | TI TUSB320 | detects 0.5/1.5/3 A advertisement, I2C; 100 µA enabled, 1.7 µA disabled (DS) | decided |
+| Fuel gauge | ADI MAX17260 | ~5 µA, coulomb counter on a 5–10 mΩ shunt | decided (see evaluation) |
+| Board protection | ABLIC S-8261 + dual N-MOSFET, 2 × 15–20 mΩ | 0.15 V overcurrent threshold → trips at ~4–5 A | as v1, MOSFET to select |
+| LED converter | TI TPS63802 (≤ 2 A) or TPS63020 (larger) | buck-boost; feedback 500 mV; 11 µA on, 45 nA off (DS, TPS63802) | choice after current measurement |
+| LED current sensing | 10 mΩ shunt + TI INA190A1 (gain 25) | 2 A → 20 mV loss → 0.5 V at the feedback pin; 50 µA on, 0.1 µA off via enable pin (DS) | decided |
+| LED current setpoint | I2C DAC (e.g. TI DAC53401) | injects into the feedback node | part to confirm |
+| H-bridge | 2 × P-channel + 2 × N-channel MOSFET, discrete | P: Diodes DMP1005UFDF, 12 mΩ at −2.5 V, DFN 2 × 2 (third-party datasheet copy) | N-channel to select |
+| Reverse-polarity protection | Diodes DMP1005UFDF | replaces AO3401A (85 mΩ) | to confirm |
+| 3.3 V regulator | TI TPS62840 | 60 nA quiescent, 750 mA, 1.8–6.5 V in, 100 % duty mode (DS) | decided, stock to check |
+| NFC tag (optional) | NXP NT3H2111 | I2C, field detect | footprint only |
 
-Not chosen yet, so not checked: H-bridge MOSFETs or driver, low-R P-MOSFET, current-sense parts, NTC on the cell, fuse. Re-check stock in the real DigiKey.de cart before ordering.
+Rough parts cost ~€20–28 per board (v1 ~€5), 4-layer board extra.
 
-### Open before design
+## Charger rules (cell limits must hold without the ESP)
 
-- Measure the v1 chain current at full brightness (and with a 3×AA battery box for comparison): it sets the inductor, MOSFET and copper sizing and the runtime.
-- Check whether the target chains are anti-parallel (swap polarity with ~3 V and a series resistor).
+BQ25895 (DS): after power-on reset and after a watchdog timeout (default 40 s without I2C traffic) it runs on defaults, 2.048 A charge current and 4.208 V; the watchdog resets all registers except the input current limit.
+
+- The charger's D+/D− pins stay unconnected. Its source detection then ends in "unknown adapter" = 500 mA input limit (DS), which bounds the charge current to ~0.75 A until the ESP has configured it. Verify on the first board.
+- At every boot and every USB plug-in the firmware writes charge current (≤ 1.75 A), charge voltage (4.0–4.1 V or 4.2 V) and input limit (from the TUSB320), then disables the watchdog, so the values survive an ESP hang and light sleep. It re-reads and corrects them at every battery measurement.
+- A resistor on the ILIM pin (DS: I = 355 A·Ω / R) caps the input current at 3 A in hardware.
+- The charger's input-voltage regulation backs off on weak supplies and cables.
+
+## Design rules
+
+- **Standby:** TUSB320 supplied from 3.3 V but disabled through its enable pin unless VBUS is present (a small MOSFET driven by VBUS; 1.7 µA instead of 100 µA, DS). It must not be powered from VBUS only: its I2C/output pins are not fail-safe when unpowered (DS). Current-sense amplifier and LED converter are enabled only while the strip is lit. No always-on dividers below ~1 MΩ.
+- **Wake-up pins:** v1 powers down the peripheral domain in light sleep; then only the low-power pins GPIO7–14 can wake the chip (ESP-IDF 6.0.2: 8 low-power IOs on the H2). All 4 buttons, the shared interrupt line of charger/gauge/TUSB320 and the NFC field-detect line go on GPIO7–14 (6 of 8).
+- **Pins (19 GPIOs):** USB 2, UART0 TX 1, wake-up pins 6, I2C 2, ADC 2 (strip current and voltage; 3 ADC channels spare), H-bridge 2–4, converter enable 1 = 16–18. Strapping pins (GPIO2/3/8/9/25) must not be pulled to the wrong level at boot by buttons or the bridge.
+- **LED current loop:** shunt amplifier into the converter's feedback pin (TI application note SLVA419), never a sense resistor directly at the 500 mV feedback pin (that would lose ~1 W at 2 A).
+- **H-bridge:** integrated bridge drivers have 200 mΩ and more per switch and are unsuitable. Each half of an anti-parallel strip is lit at most half the time, so "both on" needs twice the peak current: size the converter for the peak.
+- **Gauge full detection** must be configured for the reduced charge voltage, otherwise it never reports 100 %.
+- **Without a cell** on USB the gauge does not answer: firmware must tolerate that.
+
+## Evaluated options (2026-12-17)
+
+- **Firmware size: fits, but not through compiler settings.** v1 is 1.69 MB = 86 % of the 1.875 MB update slot, ~270 KB free. A test build with size optimisation (`-Os`, 2026-12-17) came out the same size (1,694,112 vs. 1,693,312 bytes): the Matter and Thread libraries are already built for size. Estimated additions for v2 (drivers for charger, gauge, USB-C detector, DAC, H-bridge, modes, colour-temperature cluster): 50–80 KB, i.e. ~90 % of the slot. A second test build without the unused Bluetooth roles (central, observer) and the OpenThread diagnostics freed only 15 KB (1,678,656 bytes). Further reserves: lower log level, compressed update images. Track the size from the first v2 build on.
+- **Fuel gauge with integrated protector (MAX17301) instead of MAX17260 + S-8261: not chosen.** It would make the overcurrent trip independent of the MOSFET resistance (thresholds programmable, measured on the shunt, external N-MOSFETs with charge pump), but it draws 24 µA (18 µA in hibernate) against ~8 µA for gauge plus S-8261, merges gauge and board protection into one chip, and DigiKey had only 276 pieces (10–13 weeks lead time). The gain from lower-resistance protection MOSFETs would be ~1 % of the strip power. Its full datasheet could not be retrieved; figures are from ADI's and Mouser's product pages.
+- **Switching regulator for 3.3 V: adopted**, TI TPS62840 (DS). DigiKey stock was unclear (0 on two regional sites, ~19,900 at an aggregator): check before ordering; the v1 linear regulator is the fallback.
+- **NFC: footprint only.** Matter 1.4.1 defines an NFC tag with the same payload as the QR code (pairing still runs over Bluetooth); Matter 1.6 (June 2026) adds pairing over NFC itself, which a simple tag IC cannot do. No confirmation was found that Apple Home reads Matter NFC tags yet (forum reports say Apple has not shipped Matter 1.4). Test a passive NTAG sticker with board 2; assemble the NFC IC only if that works.
+- **Wake-up pins: resolved** by assigning all wake sources to GPIO7–14 (see design rules); no port expander needed.
+- **USB-C detector supply: resolved** (enable pin instead of switching the supply; see design rules).
+- **H-bridge behind the regulated converter: needs a breadboard test.** With an output capacitor the converter regulates the average; if the two halves of an anti-parallel strip have different forward voltages (two colours), the current jumps at every reversal. Test commutation at 1–2 kHz with average-current regulation; if not stable enough, switch the setpoint in sync with the bridge.
+- **4-layer board: adopted.** Price at AISLER not checked.
+- **Ruled out:** 1C charging, USB PD at 9 V, 5 V/5 A (cell rating, port power, owner decision).
+
+## DigiKey availability (2026-12-17, search snapshots of regional sites, not a live cart)
+
+| Part | DigiKey | Note |
+|---|---|---|
+| TI BQ25895RTWR | in stock (~1,000–4,000), ~$3.4 | 24-WQFN 4 × 4 |
+| ADI MAX17260SETD+ | in stock (~3,900–7,600), ~$3.3 | 14-TDFN 3 × 3 |
+| TI TPS63802DLAR | in stock (~5,000–22,000), ~$2.75 | 2 A output |
+| TI TPS63020DSJR | mixed (0 on the US site, ~27,000 on the Canadian site) | needed above ~1.5 A strip current |
+| TI TUSB320IRWBR | in stock (~10,700–14,000), ~$1.9 | 1.6 × 1.6 mm, 0.4 mm pitch: hot air and paste |
+| TI TPS62840DLCR | unclear (0 on two regional sites) | check |
+| Diodes DMP1005UFDF-7 | listed, 40 weeks factory lead time, stock not seen | check |
+| NXP NT3H2111W0FHKH | in stock (~12,000–22,000) | optional |
+| ABLIC S-8261AAJMD | in stock in the v1 DigiKey.de cart (2026-12-03) | |
+
+Not checked: INA190A1, I2C DAC, N-channel MOSFETs, NTCs, fuse.
+
+## Open before design
+
+1. Measure the v1 strip current at full brightness, and the same strip on a 3×AA battery box: sets LED converter (TPS63802 or TPS63020), MOSFETs, copper and runtime.
+2. Check whether the target strips are anti-parallel (swap polarity at ~3 V through a resistor) and whether the halves differ in colour.
+3. Measure v1 standby current on battery with the 500 ms poll.
+4. Breadboard: LED converter + sense amplifier as current source with an H-bridge and a real strip.
+5. NFC sticker test with Apple Home.
+6. Select the remaining parts (N-channel MOSFETs, DAC, NTCs, fuse) and check stock in a DigiKey.de cart.
+
+## Revision A as designed (2026-12-17)
+
+`kicad/` and `firmware/` hold a first prototype of these requirements. Where it differs from the text above, this section is what was built:
+
+- **Size, suppliers:** board 23 × 97.5 mm as version 1 (the cell holder's two mounting holes are dropped to make room), parts from DigiKey, boards from AISLER (4 layers). Clearance 0.15 mm instead of version 1's 0.2 mm, because two chips with 0.4 mm pin pitch cannot be routed otherwise. The four buttons are symmetric to the middle of the left edge, the reset switch is centred.
+- **Charge LEDs:** red (charging) and green (USB present, charging finished) at the bottom edge next to the USB-C socket. The charger has one status pin; a small MOSFET inverts it for the green LED. Both are fed from the charger's REGN rail, which is only on with USB, so they draw nothing on battery. On a charger fault they alternate at 1 Hz.
+- **Designed without the measurements from "Open before design"** (owner decision 2026-12-17: no strip will be measured, the board shall work with the usual strings sold in Germany). Items 1, 2 and 4 are replaced by the envelope below; items 3 and 5 are still open.
+- **Strip envelope** (from forum measurements and teardowns collected on 2026-12-17; no market data exists, shares are estimates):
+  - Battery strings (2×AA, 3×AA, coin cells): all LEDs in parallel, 2.7–3.3 V at the wire, 40–250 mA measured (median 60–90 mA). The current is set by the resistor in the box (5–20 Ω) or by the cells, not by the number of LEDs (0.5–12.5 mA per LED), so no fixed current is right for an unknown string.
+  - USB strings: no trustworthy measurement found; sellers claim 0.5–3 W for 100 LEDs and up to 5–10 W for 300-LED curtains. Estimated up to 0.6 A (100 LEDs) and about 1 A (200–300 LEDs).
+  - Anti-parallel two-wire strings (two colour groups, "8 modes") are common; originals alternate at roughly 100–150 Hz.
+  - Out of scope: 24 V and 29–36 V transformer sets (series groups), three-contact strings, addressable strings including the two-wire ones with a per-LED chip.
+  - **Design:** output up to 5.0 V − 1 V/A × I, at most 0.5 A (firmware limit: two output tracks are 0.2 mm wide on an inner layer for 4–6 mm), H-bridge for either polarity and anti-parallel strings at 500 Hz. Full-brightness current: 100 mA by default, set by eye with the buttons between 10 and 500 mA and stored. Covers the battery strings and USB strings up to about 100 LEDs at their original brightness; 200–300 LED USB strings light but may be dimmer than on their plug.
+- **LED current regulation:** not the pure analogue current loop (SLVA419). The TPS63802 runs in its normal voltage loop; the feedback node sums the output divider, the DAC and the current-sense signal: VLED = 5.02 V − V(DAC) − 0.82 × V(ISENSE). The firmware closes the current loop by trimming the DAC every 20 ms. The analogue current term (1 V/A) only softens load steps. Open-load voltage is limited to 5.0 V by the divider.
+- **Parts chosen:** DAC MCP4725A1 (0x62; the A0 address 0x60 could collide with the TUSB320), sense amplifier INA190A1 (gain 25) on 50 mΩ low side, P-MOSFETs DMP1005UFDF (reverse polarity, bridge high side), N-MOSFETs DMN1019USN (protection, bridge low side), bridge level shifters BSS138 with a cross-coupled interlock, fuse 4 A fast 1206, 3.3 V regulator TPS62840DLC, fuel gauge MAX17260 with high-side sensing on 10 mΩ.
+- **Protection trip current ≈ 6 A** (S-8261 0.15 V across 2 × DMN1019USN), not 4–5 A; the 4 A fuse and the protected cell's own circuit act earlier on sustained overloads.
+- **Wake-up pins:** the MINI module does not bond GPIO7, so 7 low-power pins remain (GPIO8–14): 4 buttons, INT_N, LED_EN; GPIO13 stays free for an NFC field-detect line.
+- **Outdoor use (owner question 2026-12-18):** every part is rated to −20 °C or colder, so U7 is the cold-rated TUSB320LIRWBR (−40–85 °C, I2C 0x47) rather than the 0–70 °C TUSB320RWBR. Limits: push buttons −20…+70 °C; cell discharge −10/−20 °C depending on the cell, charging only at 0–45 °C; no moisture protection on the board (sealed enclosure needed).
+- **NFC tag IC: not on revision A.** No verified pinout/datasheet at design time, no antenna area planned, and Apple Home support is still untested (item 5). A sticker on the enclosure remains the fallback.
+- **Board:** 23 × 97.5 mm, 4 layers (signals + GND, GND plane, VSYS + signals, signals + GND), parts on top, cell holder on the bottom, four side buttons on the left edge, strip connector on the right edge.
+- **Full charge on request:** hold the mode button for 3 s (until the next unplug). There is no Matter switch for it yet.
+- **Device type:** Dimmable Light, or Colour Temperature Light as a build option; not detected automatically.

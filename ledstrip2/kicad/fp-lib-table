@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "Ledstrip2")(type "KiCad")(uri "${KIPRJMOD}/Ledstrip2.pretty")(options "")(descr "Project library"))
+)

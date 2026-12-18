@@ -1,0 +1,212 @@
+menu "Fairy light driver (version 2)"
+
+    comment "Pins (see ledstrip2/kicad/generator/design.py)"
+    config LK_GPIO_BUTTON
+        int "GPIO button on/off (BOOT)"
+        default 9
+    config LK_GPIO_BUTTON_UP
+        int "GPIO button brightness +"
+        default 10
+    config LK_GPIO_BUTTON_DOWN
+        int "GPIO button brightness -"
+        default 11
+    config LK_GPIO_BUTTON_MODE
+        int "GPIO button mode"
+        default 12
+    config LK_GPIO_INT_N
+        int "GPIO INT_N (charger, gauge, USB-C detector; open drain, low = event)"
+        default 8
+    config LK_GPIO_LED_EN
+        int "GPIO LED_EN (LED converter and current-sense amplifier)"
+        default 14
+    config LK_GPIO_HB_A
+        int "GPIO HB_A (H-bridge, current OUT_A -> OUT_B)"
+        default 5
+    config LK_GPIO_HB_B
+        int "GPIO HB_B (H-bridge, current OUT_B -> OUT_A)"
+        default 0
+    config LK_GPIO_ISENSE
+        int "GPIO LED_ISENSE (ADC, 1.25 V/A)"
+        default 1
+    config LK_GPIO_VLED_SENSE
+        int "GPIO VLED_SENSE (ADC, VLED x 470/1470)"
+        default 4
+    config LK_GPIO_I2C_SDA
+        int "GPIO I2C SDA"
+        default 22
+    config LK_GPIO_I2C_SCL
+        int "GPIO I2C SCL"
+        default 23
+    config LK_NFC_TAG
+        bool "NFC tag NT3H2111 with the Matter onboarding payload"
+        default y
+    config LK_GPIO_NFC_VCC
+        int "GPIO supply of the NFC tag (on only while the tag is written)"
+        default 13
+
+    comment "LED strip"
+    config LK_STRIP_MAX_MA
+        int "Strip current at full brightness until it is set with the buttons (mA)"
+        range 10 1000
+        default 100
+        help
+            Average current through the strip at Matter level 254 (100 % in the app) on a new or
+            factory-reset device. Nothing has to be measured: at full brightness hold "+" for 3 s
+            and keep holding to raise this current, at the lowest brightness hold "-" to lower it
+            (the strip shows full brightness meanwhile); the value is kept. Bought strings run at about 40-250 mA from their battery box,
+            whatever the number of LEDs, so 100 mA is bright for most and safe for a short one.
+            For an anti-parallel strip this is the current of one direction while it is on.
+    config LK_STRIP_LIMIT_MA
+        int "Highest strip current the buttons can set (mA)"
+        range 50 1000
+        default 500
+        help
+            Limit of the board: two output tracks run 0.2 mm wide on an inner layer for 4-6 mm, good
+            for about 0.5 A. The converter's highest voltage falls with the current (4.5 V at 0.5 A).
+            Long USB strings (200-300 LEDs) may be dimmer at this limit than on their own plug.
+    config LK_STRIP_MIN_REG_PCT
+        int "Regulate the current down to this share of the maximum (%)"
+        range 2 100
+        default 10
+        help
+            Above this brightness the strip gets a steady current. Below it the current stays
+            at this value and the H-bridge chops it (PWM), because parallel LEDs share very
+            small currents unevenly.
+    config LK_STRIP_VMAX_MV
+        int "Highest strip voltage (mV)"
+        range 2500 5000
+        default 4800
+        help
+            The current regulation never raises the strip voltage above this value.
+            The hardware limits it to 5.0 V.
+    config LK_STRIP_PROBE_MV
+        int "Voltage at which the polarity test starts (mV)"
+        range 2000 4000
+        default 2000
+        help
+            The test raises the voltage from here in 250 mV steps until the strip conducts.
+    config LK_STRIP_PWM_HZ
+        int "H-bridge frequency for dimming and mixing (Hz)"
+        range 100 2000
+        default 500
+    config LK_COLOR_TEMPERATURE_LIGHT
+        bool "Matter device type Colour Temperature Light (warm/cold white anti-parallel strip)"
+        default n
+        help
+            The Matter device type is fixed when the device is commissioned. Enable this for strips
+            whose two halves are warm white and cold white: Apple Home then shows a colour temperature
+            slider that sets the mix. Otherwise the device is a Dimmable Light and the mode button
+            switches between the halves.
+    config LK_COLOR_TEMP_A_WARM
+        bool "Direction A (OUT_A positive) is the warm white half"
+        default y
+        depends on LK_COLOR_TEMPERATURE_LIGHT
+    config LK_BRIGHTNESS_STEP
+        int "Brightness step per press of + or - (Matter level, 1..254)"
+        range 1 64
+        default 24
+
+    config LK_FADE_ON_MS
+        int "Fade-in when switching on (ms)"
+        default 500
+        help
+            Used for the button. For Matter On/Off commands the firmware derives the
+            initial OnOffTransitionTime (1/10 s) from it; the SDK then fades via the
+            brightness level, and controllers can change the value.
+    config LK_FADE_OFF_MS
+        int "Fade-out when switching off (ms)"
+        default 500
+    config LK_FADE_LEVEL_MS
+        int "Cross-fade on brightness changes (ms)"
+        default 200
+        help
+            Matter transitions (TransitionTime) arrive as many small level steps;
+            each step is smoothed over this time.
+
+    comment "Cell and charging"
+    config LK_BATTERY_CAPACITY_MAH
+        int "Cell capacity (mAh)"
+        default 3500
+        help
+            Design capacity for the fuel gauge, reported as BatCapacity.
+    config LK_CHARGE_MA
+        int "Charge current (mA), at most 0.5C of the cell"
+        range 64 2048
+        default 1750
+        help
+            Keeppower P1835J: standard charge 1750 mA. Use the datasheet of the purchased batch.
+    config LK_CHARGE_TERM_MA
+        int "Charge termination current (mA)"
+        range 64 512
+        default 64
+    config LK_CHARGE_MV
+        int "Charge voltage for daily use (mV)"
+        range 3840 4208
+        default 4096
+        help
+            4.0-4.1 V keeps the cell at 80-90 % and extends its life when the device stays on USB.
+    config LK_CHARGE_FULL_MV
+        int "Charge voltage for a full charge on request (mV)"
+        range 3840 4208
+        default 4208
+    config LK_REDUCED_FULL_SOC_PCT
+        int "State of charge the cell reaches at the daily charge voltage (%)"
+        range 50 100
+        default 88
+        help
+            The percentage shown is scaled so that a cell charged to the daily voltage reads 100 %.
+            Check with the fuel gauge after a few cycles (log line "soc").
+    config LK_INPUT_LIMIT_DEFAULT_MA
+        int "USB input current limit when the source advertises default current (mA)"
+        range 100 900
+        default 500
+
+    config LK_VBAT_CUTOFF_MV
+        int "Switch the strip off below (mV)"
+        default 3300
+    config LK_VBAT_RESUME_MV
+        int "Allow the strip again above (mV)"
+        default 3500
+    config LK_VBAT_WARN_MV
+        int "Battery warning and brightness cap below (mV)"
+        default 3550
+    config LK_VBAT_WARN_RELEASE_MV
+        int "Release the brightness cap above (mV)"
+        default 3700
+    config LK_LOWBAT_MAX_PCT
+        int "Maximum brightness with a weak battery (%)"
+        range 5 100
+        default 40
+    config LK_LOWBAT_CAP_FADE_MS
+        int "Fade to the brightness cap (ms)"
+        default 3000
+    config LK_LOWBAT_OFF_FADE_MS
+        int "Slow fade-out with an empty battery (ms)"
+        default 30000
+    config LK_BATTERY_INTERVAL_S
+        int "Battery measurement interval (s)"
+        default 60
+    config LK_BASE_CURRENT_MA
+        int "Board current besides the strip while it is lit (mA)"
+        default 15
+        help
+            Added to the strip current for the remaining runtime at full brightness.
+    config LK_CONVERTER_EFFICIENCY_PCT
+        int "LED converter efficiency (%)"
+        range 50 100
+        default 90
+
+    config LK_OTA_VALIDATE_TIMEOUT_S
+        int "OTA: new firmware must prove itself within (s)"
+        default 600
+        help
+            After an OTA update the new firmware boots in the "pending verify" state.
+            It is considered good once the device is back on the Thread network (or
+            immediately if it is not commissioned yet). If that does not happen within
+            this time, the device rolls back to the previous firmware.
+
+    config LK_IDENTIFY_ON_MS
+        int "Identify: blink period (ms)"
+        default 500
+
+endmenu

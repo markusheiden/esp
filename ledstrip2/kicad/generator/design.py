@@ -1,0 +1,346 @@
+"""Single source of truth for version 2: parts, symbols, footprints, nets.
+Schematic and PCB are both generated from this file. Pin numbers were taken from the manufacturers' datasheets
+(2026-12-17): BQ25895 SLUSC88C, TUSB320 SLLSEN9F, MAX17260 (TDFN-14), TPS63802 SLVSEU9D, TPS62840 SLVSEC6D (DLC),
+INA190 SBOS863D (DDF), MCP4725 DS22039D, DMP1005UFDF DS38752, DMN1019USN DS36999."""
+
+# ---------------------------------------------------------------- symbols
+# side lists: (pin_number, pin_name, electrical_type)
+SYMBOLS = {
+    # Charger with power path TI BQ25895 (WQFN-24 RTW). D+/D-/DSEL/QON stay open (see requirements, charger rules).
+    "BQ25895": dict(ref="U", w=25.4,
+                    left=[("1", "VBUS", "power_in"), ("23", "PMID", "passive"), ("22", "REGN", "passive"),
+                          ("11", "TS", "input"), ("10", "ILIM", "passive"), ("9", "~{CE}", "input"),
+                          ("8", "OTG", "input"), ("2", "D+", "passive"), ("3", "D-", "passive"),
+                          ("12", "~{QON}", "passive"), ("24", "DSEL", "passive")],
+                    right=[("21", "BTST", "passive"), ("19", "SW", "passive"), ("20", "SW", "passive"),
+                           ("15", "SYS", "power_out"), ("16", "SYS", "passive"),
+                           ("13", "BAT", "passive"), ("14", "BAT", "passive"),
+                           ("4", "STAT", "open_collector"), ("7", "~{INT}", "open_collector"),
+                           ("5", "SCL", "input"), ("6", "SDA", "bidirectional")],
+                    bottom=[("17", "PGND", "power_in"), ("18", "PGND", "passive"), ("25", "EP", "passive")]),
+    # USB-C configuration channel detector TI TUSB320 (X2QFN-12 RWB), UFP only
+    "TUSB320": dict(ref="U", w=20.32,
+                    left=[("1", "CC1", "bidirectional"), ("2", "CC2", "bidirectional"), ("4", "VBUS_DET", "input"),
+                          ("11", "~{EN}", "input"), ("3", "PORT", "input"), ("5", "ADDR", "input")],
+                    right=[("12", "VDD", "power_in"), ("8", "SCL", "input"), ("7", "SDA", "bidirectional"),
+                           ("6", "~{INT}", "open_collector"), ("9", "ID", "passive")],
+                    bottom=[("10", "GND", "power_in")]),
+    # Fuel gauge ADI MAX17260SETD+ (TDFN-14), high-side current sensing: CSN = cell side, CSPH = system side
+    "MAX17260": dict(ref="U", w=20.32,
+                     left=[("6", "BATT", "power_in"), ("7", "CSN", "input"), ("10", "CSPH", "input"),
+                           ("1", "TH", "passive"), ("11", "REG", "passive"),
+                           ("2", "NC", "passive"), ("3", "NC", "passive"), ("4", "NC", "passive"), ("5", "NC", "passive")],
+                     right=[("14", "SCL", "input"), ("13", "SDA", "bidirectional"), ("12", "~{ALRT}", "open_collector")],
+                     bottom=[("8", "GND", "power_in"), ("9", "CSPL", "passive"), ("15", "EP", "passive")]),
+    # Battery protection ABLIC S-8261 (SOT-23-6), pinout like DW01A; DP (4) left open
+    "S-8261": dict(ref="U", w=15.24, left=[("5", "VDD", "power_in"), ("2", "VM", "input"), ("4", "DP", "input")],
+                   right=[("1", "DO", "output"), ("3", "CO", "output")],
+                   bottom=[("6", "VSS", "power_in")]),
+    # Buck-boost TI TPS63802 (VSON-HR-10 DLA)
+    "TPS63802": dict(ref="U", w=17.78,
+                     left=[("10", "VIN", "power_in"), ("1", "EN", "input"), ("2", "MODE", "input"), ("4", "FB", "input")],
+                     right=[("9", "L1", "passive"), ("7", "L2", "passive"), ("6", "VOUT", "power_out"), ("5", "PG", "passive")],
+                     bottom=[("3", "AGND", "power_in"), ("8", "GND", "power_in")]),
+    # 3.3 V buck TI TPS62840DLC (VSON-HR-8)
+    "TPS62840": dict(ref="U", w=17.78,
+                     left=[("2", "VIN", "power_in"), ("4", "EN", "input"), ("3", "MODE", "input"), ("6", "STOP", "input")],
+                     right=[("7", "SW", "passive"), ("8", "VOS", "passive"), ("5", "VSET", "passive")],
+                     bottom=[("1", "GND", "power_in")]),
+    # Current-sense amplifier TI INA190A1IDDF (SOT-23-8 thin), gain 25
+    "INA190": dict(ref="U", w=17.78,
+                   left=[("7", "IN+", "input"), ("8", "IN-", "input"), ("3", "REF", "input"), ("2", "ENABLE", "input")],
+                   right=[("1", "VS", "power_in"), ("5", "OUT", "output"), ("6", "NC", "passive")],
+                   bottom=[("4", "GND", "power_in")]),
+    # 12-bit DAC Microchip MCP4725 (SOT-23-6)
+    "MCP4725": dict(ref="U", w=15.24,
+                    left=[("3", "VDD", "power_in"), ("5", "SCL", "input"), ("4", "SDA", "bidirectional"), ("6", "A0", "input")],
+                    right=[("1", "VOUT", "output")], bottom=[("2", "VSS", "power_in")]),
+    # N-MOSFET in SOT-23 / SC-59: 1 G, 2 S, 3 D (DMN1019USN, BSS138)
+    "NMOS": dict(ref="Q", w=10.16, left=[("1", "G", "input")], top=[("3", "D", "passive")],
+                 bottom=[("2", "S", "passive")]),
+    # P-MOSFET Diodes DMP1005UFDF (U-DFN2020-6 type F): 1/2/5/6 + pad 7 = D, 3 = G, 4 + pad 8 = S
+    "DMP1005": dict(ref="Q", w=12.7, left=[("3", "G", "input")],
+                    top=[("4", "S", "passive"), ("8", "S", "passive")],
+                    bottom=[("1", "D", "passive"), ("2", "D", "passive"), ("5", "D", "passive"),
+                            ("6", "D", "passive"), ("7", "D", "passive")]),
+    # USB ESD protection ST USBLC6-2SC6 (SOT-23-6): 1/6 I/O1, 3/4 I/O2 (each flow-through), 5 VBUS, 2 GND
+    "USBLC6-2SC6": dict(ref="U", w=15.24, left=[("1", "I/O1", "passive"), ("3", "I/O2", "passive")],
+                        right=[("6", "I/O1", "passive"), ("4", "I/O2", "passive")],
+                        top=[("5", "VBUS", "passive")], bottom=[("2", "GND", "passive")]),
+    "USB_C_16P": dict(ref="J", w=15.24,
+                      right=[("A4", "VBUS", "passive"), ("A9", "VBUS", "passive"), ("B4", "VBUS", "passive"),
+                             ("B9", "VBUS", "passive"), ("A5", "CC1", "bidirectional"), ("B5", "CC2", "bidirectional"),
+                             ("A6", "D+", "bidirectional"), ("B6", "D+", "bidirectional"),
+                             ("A7", "D-", "bidirectional"), ("B7", "D-", "bidirectional"),
+                             ("A8", "SBU1", "bidirectional"), ("B8", "SBU2", "bidirectional")],
+                      bottom=[("A1", "GND", "passive"), ("A12", "GND", "passive"), ("B1", "GND", "passive"),
+                              ("B12", "GND", "passive"), ("SH", "SHIELD", "passive")]),
+    # 18650 cell holder: pin 1 = plus, pin 2 = minus
+    "BAT_HOLDER": dict(ref="BT", w=10.16, right=[("1", "+", "passive"), ("2", "-", "passive")]),
+    "JST_2P_MP": dict(ref="J", w=10.16, right=[("1", "1", "passive"), ("2", "2", "passive")],
+                      bottom=[("MP", "MP", "passive")]),
+    "TP": dict(ref="TP", w=7.62, right=[("1", "1", "passive")]),
+    # NFC tag NXP NT3H2111 (NTAG I2C plus 1k), TSSOP8; same pin numbers in XQFN8 and SO8 (datasheet rev. 3.6, table 3)
+    "NT3H2111": dict(ref="U", w=17.78, left=[("1", "LA", "passive"), ("8", "LB", "passive")],
+                     right=[("6", "VCC", "power_in"), ("3", "SCL", "input"), ("5", "SDA", "bidirectional"),
+                            ("4", "FD", "open_collector"), ("7", "VOUT", "passive")],
+                     bottom=[("2", "VSS", "power_in")]),
+    # two-pin vertical parts (pin "a" top, pin "b" bottom)
+    "R": dict(ref="R", two=("1", "2"), shape="R"),
+    "C": dict(ref="C", two=("1", "2"), shape="C"),
+    "L": dict(ref="L", two=("1", "2"), shape="L"),
+    "F": dict(ref="F", two=("1", "2"), shape="R"),
+    "LED": dict(ref="D", two=("2", "1"), shape="LED"),
+    "SW_Push": dict(ref="SW", two=("1", "2"), shape="SW"),
+}
+
+# ---------------------------------------------------------------- footprints
+# name: source. "kicad/<lib>" = KiCad 10 standard library, "v1" = ledstrip/kicad/Ledstrip.pretty,
+# "own" = written by gen_pcb.own_footprints()
+FP_SRC = {
+    "R_0603_1608Metric": "v1", "C_0603_1608Metric": "v1", "C_0805_2012Metric": "v1",
+    "LED_0603_1608Metric": "v1", "SOT-23": "v1", "SOT-23-6": "v1",
+    "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal": "v1",
+    "JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal": "v1",
+    "BatteryHolder_MPD_BH-18650-PC": "v1", "SW_SPST_TL3342": "v1", "SW_SPST_EVQP7C": "v1",
+    "ESP32-H2-MINI-1": "v1",
+    "R_0805_2012Metric": "kicad/Resistor_SMD", "R_1206_3216Metric": "kicad/Resistor_SMD",
+    "Fuse_1206_3216Metric": "kicad/Fuse",
+    "L_0805_2012Metric": "kicad/Inductor_SMD", "L_1008_2520Metric": "kicad/Inductor_SMD",
+    "L_Coilcraft_XAL4020-XXX": "kicad/Inductor_SMD",
+    "SC-59": "kicad/Package_TO_SOT_SMD", "TSOT-23-8": "kicad/Package_TO_SOT_SMD",
+    "Diodes_UDFN2020-6_Type-F": "kicad/Package_DFN_QFN",
+    "Texas_RTW_WQFN-24-1EP_4x4mm_P0.5mm_EP2.7x2.7mm": "kicad/Package_DFN_QFN",
+    "Texas_X2QFN-12_1.6x1.6mm_P0.4mm": "kicad/Package_DFN_QFN",
+    "TDFN-14-1EP_3x3mm_P0.4mm_EP1.78x2.35mm": "kicad/Package_DFN_QFN",
+    "Texas_VSON-HR-8_1.5x2mm_P0.5mm": "kicad/Package_SON",
+    "TestPoint_Pad_D1.0mm": "kicad/TestPoint", "TestPoint_Pad_2.0x2.0mm": "kicad/TestPoint",
+    "TSSOP-8_3x3mm_P0.65mm": "kicad/Package_SO",
+    "Texas_DLA0010A_VSON-HR-10_2x3mm_P0.5mm": "own",
+}
+
+R0603, C0603, C0805 = "R_0603_1608Metric", "C_0603_1608Metric", "C_0805_2012Metric"
+
+# ---------------------------------------------------------------- parts
+# ref, symbol, value, footprint, mpn, {pin: net}, block
+P = []
+def part(ref, sym, value, fp, mpn, pins, block):
+    P.append(dict(ref=ref, sym=sym, value=value, fp=fp, mpn=mpn, pins=pins, block=block))
+
+# ================================================================ USB-C, detector, charger
+part("J1", "USB_C_16P", "USB-C", "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal", "GCT USB4105-GF-A",
+     {"A4": "VBUS", "A9": "VBUS", "B4": "VBUS", "B9": "VBUS", "A5": "CC1", "B5": "CC2",
+      "A6": "USB_DP", "B6": "USB_DP", "A7": "USB_DN", "B7": "USB_DN", "A8": None, "B8": None,
+      "A1": "GND", "A12": "GND", "B1": "GND", "B12": "GND", "SH": "GND"}, "usb")
+part("U6", "USBLC6-2SC6", "USBLC6-2SC6", "SOT-23-6", "ST USBLC6-2SC6",
+     {"1": "USB_DN", "6": "USB_DN", "3": "USB_DP", "4": "USB_DP", "5": "VBUS", "2": "GND"}, "usb")
+# TUSB320LI: UFP (PORT low), I2C address 0x47 (ADDR low: one 3.3 V connection less in a tight corner). Supplied from 3.3 V, never from VBUS only (its I2C and
+# output pins are not fail-safe when unpowered). Disabled (0.04 uA, Rd still presented) unless VBUS is present:
+# Q10 pulls ~EN low ~150 ms after VBUS rises.
+# TUSB320LIRWBR (-40..85 degC, datasheet SLLSEP2D) instead of TUSB320IRWBR (not available before February 2027):
+# same pins, same enable polarity, same registers 0x00-0x0A; addresses 0x47/0x67 instead of 0x60/0x61; shutdown
+# 0.04 uA. Not the TUSB320RWBR (0..70 degC: the rest of the board is rated to -20 degC or colder) and not the
+# HI/HA variants (inverted enable). Enable timing: the pin table says "held low at least for 50 ms after VDD"
+# (TUSB320: "held high"), but section 7.3.1 defines an ~EN high-to-low transition with VDD present as a reset and
+# tI2C_EN gives I2C access 100 ms after it. That is this circuit: 3.3 V is up first, Q10 pulls ~EN low ~150 ms
+# after VBUS and keeps it low while VBUS is present. The firmware uses the default limit until the chip answers.
+part("U7", "TUSB320", "TUSB320", "Texas_X2QFN-12_1.6x1.6mm_P0.4mm", "TI TUSB320LIRWBR",
+     {"1": "CC1", "2": "CC2", "3": "GND", "4": "VBUS_DET", "5": "GND", "6": "INT_N", "7": "I2C_SDA",
+      "8": "I2C_SCL", "9": None, "10": "GND", "11": "CC_EN_N", "12": "+3V3"}, "usb")
+part("R1", "R", "910k", R0603, "", {"1": "VBUS", "2": "VBUS_DET"}, "usb")
+part("C13", "C", "100n", C0603, "", {"1": "+3V3", "2": "GND"}, "usb")
+part("Q10", "NMOS", "BSS138", "SOT-23", "onsemi BSS138", {"1": "VBUS_GATE", "3": "CC_EN_N", "2": "GND"}, "usb")
+part("R2", "R", "1M", R0603, "", {"1": "VBUS", "2": "VBUS_GATE"}, "usb")
+part("R3", "R", "1M", R0603, "", {"1": "VBUS_GATE", "2": "GND"}, "usb")
+part("C14", "C", "470n", C0603, "", {"1": "VBUS_GATE", "2": "GND"}, "usb")
+# Charger BQ25895: NVDC power path, VSYS feeds the board, the cell is charged with what is left.
+# D+/D-/DSEL open: source detection ends in "unknown adapter" = 500 mA until the firmware sets the limit from the
+# TUSB320. ILIM 120R caps the input current in hardware: 355 A*Ohm / 120 Ohm = 2.96 A. ~CE low = charging allowed
+# (the firmware uses the register). OTG low: no boost to VBUS. ~QON open (internal pull-up).
+part("U2", "BQ25895", "BQ25895RTW", "Texas_RTW_WQFN-24-1EP_4x4mm_P0.5mm_EP2.7x2.7mm", "TI BQ25895RTWR",
+     {"1": "VBUS", "2": None, "3": None, "4": "CHG_STAT", "5": "I2C_SCL", "6": "I2C_SDA", "7": "INT_N",
+      "8": "GND", "9": "GND", "10": "CHG_ILIM", "11": "CHG_TS", "12": None, "13": "VBAT_CHG", "14": "VBAT_CHG",
+      "15": "VSYS", "16": "VSYS", "17": "GND", "18": "GND", "19": "CHG_SW", "20": "CHG_SW", "21": "CHG_BTST",
+      "22": "CHG_REGN", "23": "CHG_PMID", "24": None, "25": "GND"}, "usb")
+part("C1", "C", "1u 25V", C0603, "", {"1": "VBUS", "2": "GND"}, "usb")
+part("C2", "C", "10u 25V", C0805, "", {"1": "CHG_PMID", "2": "GND"}, "usb")
+part("C15", "C", "10u 25V", C0805, "", {"1": "CHG_PMID", "2": "GND"}, "usb")
+part("C16", "C", "47n", C0603, "", {"1": "CHG_BTST", "2": "CHG_SW"}, "usb")
+part("C17", "C", "4u7 10V", C0603, "", {"1": "CHG_REGN", "2": "GND"}, "usb")
+# L1: land pattern of the Coilcraft XAL4020 (no longer at DigiKey). CODACA CSEB0420H-2R2M: 21/23.5 mOhm, Isat 6.3 A,
+# terminals 0.88 x 3.5 mm with a 1.6 mm gap land on these pads (0.98 x 3.4 mm, 2.37 mm apart); body up to 4.5 mm.
+part("L1", "L", "2u2", "L_Coilcraft_XAL4020-XXX", "CODACA CSEB0420H-2R2M", {"1": "CHG_SW", "2": "VSYS"}, "usb")
+part("C18", "C", "10u", C0805, "", {"1": "VSYS", "2": "GND"}, "usb")
+part("C19", "C", "10u", C0805, "", {"1": "VSYS", "2": "GND"}, "usb")
+part("C20", "C", "10u", C0805, "", {"1": "VBAT_CHG", "2": "GND"}, "usb")
+part("R4", "R", "120R 1%", R0603, "", {"1": "CHG_ILIM", "2": "GND"}, "usb")
+# TS window per datasheet section 8.2.2.4 for a 10k NTC: RT1 5.23k from REGN, RT2 30.1k to GND, NTC parallel to RT2.
+# REGN is only on with VBUS, so the divider draws nothing on battery. TH1 touches the cell (bottom side).
+part("R5", "R", "5k23 1%", R0603, "", {"1": "CHG_REGN", "2": "CHG_TS"}, "usb")
+part("R20", "R", "30k1 1%", R0603, "", {"1": "CHG_TS", "2": "GND"}, "usb")
+part("TH1", "R", "10k NTC B3380", R0603, "Murata NCU18XH103F6SRB", {"1": "CHG_TS", "2": "GND"}, "usb")
+# Charge LEDs next to the USB-C socket, both fed from REGN (only on with VBUS: nothing lit and no drain on battery).
+# Red D2: STAT low = charging. Green D3: STAT released = charging finished or not charging; Q11 inverts STAT
+# (gate pulled up to REGN by R28). On a fault STAT blinks at 1 Hz, so red and green alternate.
+part("R21", "R", "2k2", R0603, "", {"1": "CHG_REGN", "2": "LED_CHRG"}, "usb")
+part("D2", "LED", "red", "LED_0603_1608Metric", "Wuerth 150060RS55040", {"2": "LED_CHRG", "1": "CHG_STAT"}, "usb")
+part("R28", "R", "100k", R0603, "", {"1": "CHG_REGN", "2": "CHG_STAT"}, "usb")
+part("R29", "R", "1k", R0603, "", {"1": "CHG_REGN", "2": "LED_FULL"}, "usb")
+part("D3", "LED", "green", "LED_0603_1608Metric", "Wuerth 150060GS55040", {"2": "LED_FULL", "1": "LED_FULL_K"}, "usb")
+part("Q11", "NMOS", "BSS138", "SOT-23", "onsemi BSS138", {"1": "CHG_STAT", "3": "LED_FULL_K", "2": "GND"}, "usb")
+
+# ================================================================ cell, protection, fuel gauge
+part("BT1", "BAT_HOLDER", "18650 (protected)", "BatteryHolder_MPD_BH-18650-PC", "MPD BH-18650-PC",
+     {"1": "BAT_P", "2": "BAT_N"}, "bat")
+part("F1", "F", "4A fast", "Fuse_1206_3216Metric", "Littelfuse 0466004.NRHF", {"1": "BAT_P", "2": "BAT_F"}, "bat")
+# Reverse-polarity protection as in v1, now 12 mOhm instead of 85 mOhm: drain at the cell, source = VBAT,
+# gate on battery minus (BAT_N, not GND: GND is behind Q1/Q2).
+part("Q3", "DMP1005", "DMP1005UFDF", "Diodes_UDFN2020-6_Type-F", "Diodes DMP1005UFDF-7",
+     {"1": "BAT_F", "2": "BAT_F", "5": "BAT_F", "6": "BAT_F", "7": "BAT_F", "3": "BAT_N", "4": "VBAT", "8": "VBAT"}, "bat")
+# Board protection on the minus side as in v1 (BAT_N != GND): S-8261 with two single MOSFETs back to back.
+# 2 x ~11 mOhm: the 0.15 V discharge overcurrent threshold trips at about 6 A; the 4 A fuse and the charger limits
+# cover the range below.
+part("U3", "S-8261", "S-8261AAJMD", "SOT-23-6", "ABLIC S-8261AAJMD-G2JT2G",
+     {"5": "DW_VCC", "2": "DW_CS", "4": None, "1": "DW_OD", "3": "DW_OC", "6": "BAT_N"}, "bat")
+part("Q1", "NMOS", "DMN1019USN", "SC-59", "Diodes DMN1019USN-7", {"1": "DW_OD", "2": "BAT_N", "3": "FET_D"}, "bat")
+part("Q2", "NMOS", "DMN1019USN", "SC-59", "Diodes DMN1019USN-7", {"1": "DW_OC", "2": "GND", "3": "FET_D"}, "bat")
+part("R6", "R", "470R", R0603, "", {"1": "VBAT", "2": "DW_VCC"}, "bat")
+part("C3", "C", "100n", C0603, "", {"1": "DW_VCC", "2": "BAT_N"}, "bat")
+part("R7", "R", "2k", R0603, "", {"1": "DW_CS", "2": "GND"}, "bat")
+# Fuel gauge, high-side sensing on RS1 between the cell (VBAT) and the charger's BAT pin (VBAT_CHG):
+# CSN on the cell side, CSPH on the system side, CSPL to GND (datasheet figure 6). TH2 touches the cell.
+part("RS1", "R", "10m 1%", "R_1206_3216Metric", "Vishay WSLP1206R0100FEA", {"1": "VBAT", "2": "VBAT_CHG"}, "bat")
+part("U8", "MAX17260", "MAX17260SETD+", "TDFN-14-1EP_3x3mm_P0.4mm_EP1.78x2.35mm", "ADI MAX17260SETD+T",
+     {"1": "GAUGE_TH", "2": None, "3": None, "4": None, "5": None, "6": "VBAT", "7": "VBAT", "8": "GND",
+      "9": "GND", "10": "VBAT_CHG", "11": "GAUGE_REG", "12": "INT_N", "13": "I2C_SDA", "14": "I2C_SCL",
+      "15": "GND"}, "bat")
+part("C21", "C", "100n", C0603, "", {"1": "VBAT", "2": "GND"}, "bat")
+part("C22", "C", "470n", C0603, "", {"1": "GAUGE_REG", "2": "GND"}, "bat")
+part("TH2", "R", "10k NTC B3380", R0603, "Murata NCU18XH103F6SRB", {"1": "GAUGE_TH", "2": "GND"}, "bat")
+
+# ================================================================ LED driver: buck-boost, setpoint, H-bridge
+# TPS63802 in its normal voltage loop; the feedback node sums three branches (VFB = 0.5 V):
+#   VLED = 5.02 V - V(DAC) - 0.82 x V(ISENSE)
+# R8/R9 alone limit the open-load voltage to 5.0 V. The DAC (0..3.3 V) lowers VLED down to 1.7 V. The current
+# branch (ISENSE = 1.25 V/A) makes the output behave like a source with ~1 Ohm, similar to the 3 x AA the chains are
+# made for; the firmware closes the current loop slowly by trimming the DAC. R23 may be changed to try a stiffer
+# current source (smaller value); C23 is an unpopulated feed-forward footprint.
+part("U4", "TPS63802", "TPS63802", "Texas_DLA0010A_VSON-HR-10_2x3mm_P0.5mm", "TI TPS63802DLAR",
+     {"10": "VSYS", "1": "LED_EN", "2": "GND", "3": "GND", "4": "LED_FB", "5": None, "6": "VLED",
+      "7": "LED_L2", "8": "GND", "9": "LED_L1"}, "led")
+part("L2", "L", "470n", "L_1008_2520Metric", "Murata DFE252012F-R47M=P2", {"1": "LED_L1", "2": "LED_L2"}, "led")
+part("C4", "C", "10u", C0805, "", {"1": "VSYS", "2": "GND"}, "led")
+part("C5", "C", "22u", C0805, "", {"1": "VLED", "2": "GND"}, "led")
+part("C12", "C", "22u", C0805, "", {"1": "VLED", "2": "GND"}, "led")
+part("R8", "R", "180k 1%", R0603, "", {"1": "VLED", "2": "LED_FB"}, "led")
+part("R9", "R", "24k9 1%", R0603, "", {"1": "LED_FB", "2": "GND"}, "led")
+part("R22", "R", "180k 1%", R0603, "", {"1": "DAC_OUT", "2": "LED_FB"}, "led")
+part("R23", "R", "220k 1%", R0603, "", {"1": "ISENSE_RAW", "2": "LED_FB"}, "led")
+part("C23", "C", "DNP", C0603, "", {"1": "VLED", "2": "LED_FB"}, "led")
+part("R10", "R", "100k", R0603, "", {"1": "LED_EN", "2": "GND"}, "led")
+# Setpoint DAC, I2C address 0x62 (A1 variant, A0 low); powered down by the firmware while the strip is off
+part("U9", "MCP4725", "MCP4725A1", "SOT-23-6", "Microchip MCP4725A1T-E/CH",
+     {"1": "DAC_OUT", "2": "GND", "3": "+3V3", "4": "I2C_SDA", "5": "I2C_SCL", "6": "GND"}, "led")
+part("C24", "C", "100n", C0603, "", {"1": "+3V3", "2": "GND"}, "led")
+# Strip current: 50 mOhm in the bridge's ground return, INA190A1 (gain 25) -> 1.25 V/A. Enabled with the converter.
+part("RS2", "R", "50m 1%", "R_0805_2012Metric", "Vishay WSLP0805R0500FEA", {"1": "HB_GND", "2": "GND"}, "led")
+part("U10", "INA190", "INA190A1", "TSOT-23-8", "TI INA190A1IDDFR",
+     {"7": "HB_GND", "8": "GND", "3": "GND", "2": "LED_EN", "1": "+3V3", "5": "ISENSE_RAW", "6": None, "4": "GND"}, "led")
+part("C25", "C", "100n", C0603, "", {"1": "+3V3", "2": "GND"}, "led")
+part("R24", "R", "10k", R0603, "", {"1": "ISENSE_RAW", "2": "LED_ISENSE"}, "led")
+part("C26", "C", "100n", C0603, "", {"1": "LED_ISENSE", "2": "GND"}, "led")
+# Strip voltage (before the bridge) for the firmware: 1M/470k, 5 V -> 1.6 V; no current while the converter is off
+part("R14", "R", "1M", R0603, "", {"1": "VLED", "2": "VLED_SENSE"}, "led")
+part("R15", "R", "470k", R0603, "", {"1": "VLED_SENSE", "2": "GND"}, "led")
+part("C11", "C", "100n", C0603, "", {"1": "VLED_SENSE", "2": "GND"}, "led")
+# H-bridge. HB_A high: Q4 (P, via Q8) and Q7 (N) conduct, current flows OUT_A -> strip -> OUT_B. HB_B high: Q5 and Q6.
+# Interlock: each level shifter has its source on the other control line, so with both lines high both P-MOSFETs
+# are off (only the two N-MOSFETs conduct: strip shorted, no shoot-through). Both low (reset, sleep): all off.
+part("Q4", "DMP1005", "DMP1005UFDF", "Diodes_UDFN2020-6_Type-F", "Diodes DMP1005UFDF-7",
+     {"4": "VLED", "8": "VLED", "3": "HB_GPA", "1": "OUT_A", "2": "OUT_A", "5": "OUT_A", "6": "OUT_A", "7": "OUT_A"}, "led")
+part("Q5", "DMP1005", "DMP1005UFDF", "Diodes_UDFN2020-6_Type-F", "Diodes DMP1005UFDF-7",
+     {"4": "VLED", "8": "VLED", "3": "HB_GPB", "1": "OUT_B", "2": "OUT_B", "5": "OUT_B", "6": "OUT_B", "7": "OUT_B"}, "led")
+part("Q6", "NMOS", "DMN1019USN", "SC-59", "Diodes DMN1019USN-7", {"1": "HB_B", "3": "OUT_A", "2": "HB_GND"}, "led")
+part("Q7", "NMOS", "DMN1019USN", "SC-59", "Diodes DMN1019USN-7", {"1": "HB_A", "3": "OUT_B", "2": "HB_GND"}, "led")
+part("Q8", "NMOS", "BSS138", "SOT-23", "onsemi BSS138", {"1": "HB_A", "3": "HB_GPA", "2": "HB_B"}, "led")
+part("Q9", "NMOS", "BSS138", "SOT-23", "onsemi BSS138", {"1": "HB_B", "3": "HB_GPB", "2": "HB_A"}, "led")
+part("R25", "R", "10k", R0603, "", {"1": "VLED", "2": "HB_GPA"}, "led")
+part("R26", "R", "10k", R0603, "", {"1": "VLED", "2": "HB_GPB"}, "led")
+part("R18", "R", "100k", R0603, "", {"1": "HB_A", "2": "GND"}, "led")
+part("R19", "R", "100k", R0603, "", {"1": "HB_B", "2": "GND"}, "led")
+part("J3", "JST_2P_MP", "LED strip (A/B)", "JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal",
+     "JST S2B-PH-SM4-TB(LF)(SN)", {"1": "OUT_A", "2": "OUT_B", "MP": None}, "led")
+
+# ================================================================ 3.3 V and ESP32-H2
+# TPS62840DLC: 60 nA quiescent current; VSET 267k = 3.3 V (datasheet table 1); MODE/STOP low
+part("U5", "TPS62840", "TPS62840DLC", "Texas_VSON-HR-8_1.5x2mm_P0.5mm", "TI TPS62840DLCR",
+     {"2": "VSYS", "4": "VSYS", "3": "GND", "6": "GND", "7": "REG_SW", "8": "+3V3", "5": "REG_VSET", "1": "GND"}, "mcu")
+part("L3", "L", "2u2", "L_0805_2012Metric", "Murata DFE201612E-2R2M=P2", {"1": "REG_SW", "2": "+3V3"}, "mcu")
+part("C7", "C", "4u7", C0603, "", {"1": "VSYS", "2": "GND"}, "mcu")
+part("C8", "C", "10u", C0805, "", {"1": "+3V3", "2": "GND"}, "mcu")
+part("R27", "R", "267k 1%", R0603, "", {"1": "REG_VSET", "2": "GND"}, "mcu")
+# GPIO map: wake-capable low-power pins GPIO8..14 carry the buttons, the interrupt line and LED_EN.
+# The strapping pins GPIO2/3/25 stay unconnected; GPIO13 supplies the NFC tag (see U11).
+esp_pins = {"3": "+3V3", "15": "+3V3", "8": "EN",
+            "22": "INT_N",       # GPIO8: charger, gauge and USB-C detector interrupt (open drain), strapping: high
+            "23": "BOOT",        # GPIO9: button on/off, BOOT
+            "20": "BTN_UP",      # GPIO10
+            "21": "BTN_DOWN",    # GPIO11
+            "16": "BTN_MODE",    # GPIO12
+            "13": "LED_EN",      # GPIO14
+            "12": "NFC_VCC",     # GPIO13: supply of the NFC tag, only while the firmware talks to it
+            "10": "LED_ISENSE",  # GPIO1 ADC1_CH0
+            "18": "VLED_SENSE",  # GPIO4 ADC1_CH3
+            "19": "HB_A",        # GPIO5
+            "9": "HB_B",         # GPIO0
+            "24": "I2C_SDA",     # GPIO22
+            "30": "I2C_SCL",     # GPIO23
+            "31": "UART_TX",     # GPIO24 (U0TXD): log output that also works in light sleep
+            "26": "USB_DN", "27": "USB_DP"}
+for g in ["1", "2", "11", "14"] + [str(i) for i in range(36, 54)]:
+    esp_pins[g] = "GND"
+for nc in ["4", "7", "17", "28", "29", "32", "33", "34", "35", "5", "6", "25"]:
+    esp_pins[nc] = None
+part("U1", "ESP32-H2-MINI-1", "ESP32-H2-MINI-1-H4S", "ESP32-H2-MINI-1", "Espressif ESP32-H2-MINI-1-H4S", esp_pins, "mcu")
+part("C9", "C", "100n", C0603, "", {"1": "+3V3", "2": "GND"}, "mcu")
+part("R11", "R", "10k", R0603, "", {"1": "+3V3", "2": "EN"}, "mcu")
+part("C10", "C", "1u", C0603, "", {"1": "EN", "2": "GND"}, "mcu")
+part("R12", "R", "10k", R0603, "", {"1": "+3V3", "2": "BOOT"}, "mcu")
+part("R13", "R", "10k", R0603, "", {"1": "+3V3", "2": "INT_N"}, "mcu")
+part("R16", "R", "4k7", R0603, "", {"1": "+3V3", "2": "I2C_SDA"}, "mcu")
+part("R17", "R", "4k7", R0603, "", {"1": "+3V3", "2": "I2C_SCL"}, "mcu")
+# Buttons, side-actuated Panasonic EVQ-P7C along one long edge; the other three use the internal pull-ups
+part("SW1", "SW_Push", "on/off / BOOT", "SW_SPST_EVQP7C", "Panasonic EVQ-P7C01P", {"1": "BOOT", "2": "GND"}, "mcu")
+part("SW3", "SW_Push", "brightness +", "SW_SPST_EVQP7C", "Panasonic EVQ-P7C01P", {"1": "BTN_UP", "2": "GND"}, "mcu")
+part("SW4", "SW_Push", "brightness -", "SW_SPST_EVQP7C", "Panasonic EVQ-P7C01P", {"1": "BTN_DOWN", "2": "GND"}, "mcu")
+part("SW5", "SW_Push", "mode", "SW_SPST_EVQP7C", "Panasonic EVQ-P7C01P", {"1": "BTN_MODE", "2": "GND"}, "mcu")
+part("SW2", "SW_Push", "RESET", "SW_SPST_TL3342", "E-Switch TL3342F160QG", {"1": "EN", "2": "GND"}, "mcu")
+# NFC tag (owner request 2026-12-18): NT3H2111 with an external stick-on coil soldered to the pads TP8/TP9 by two
+# short wires. A phone reads the Matter onboarding payload from the tag's EEPROM with field power alone; the
+# firmware writes it over I2C (address 0x55). VCC comes from GPIO13 and is on only for that: the chip draws
+# 195 uA typ. whenever VCC is present (datasheet table 41), too much for standby. Not in the datasheet: how SDA/SCL
+# behave without VCC (bring-up check). FD (open drain) and VOUT (energy harvesting) stay open: no free pin.
+# Coil: Molex 1462360151 (15 x 15 mm, ferrite-backed, 2.1 uH): with the chip's 50 pF it needs 15 pF in parallel
+# (C28) for 13.56 MHz. R30 is the place for a series capacitor if a coil above 2.76 uH is used (e.g. Molex
+# 1462360101, 15 x 25 mm, 3.1 uH: about 390 pF, C28 open). Final trimming with the cell in the enclosure.
+part("U11", "NT3H2111", "NT3H2111", "TSSOP-8_3x3mm_P0.65mm", "NXP NT3H2111W0FTTJ",
+     {"1": "NFC_LA", "8": "NFC_LB", "6": "NFC_VCC", "3": "I2C_SCL", "5": "I2C_SDA", "4": None, "7": None,
+      "2": "GND"}, "mcu")
+part("C27", "C", "100n", C0603, "", {"1": "NFC_VCC", "2": "GND"}, "mcu")
+part("C28", "C", "15p C0G", C0603, "", {"1": "NFC_LA", "2": "NFC_LB"}, "mcu")
+part("R30", "R", "0R", R0603, "", {"1": "NFC_ANT", "2": "NFC_LA"}, "mcu")
+part("TP8", "TP", "NFC coil A", "TestPoint_Pad_2.0x2.0mm", "", {"1": "NFC_ANT"}, "mcu")
+part("TP9", "TP", "NFC coil B", "TestPoint_Pad_2.0x2.0mm", "", {"1": "NFC_LB"}, "mcu")
+# Test points
+for ref, net in [("TP1", "UART_TX"), ("TP2", "VBAT"), ("TP3", "VSYS"), ("TP4", "LED_ISENSE"), ("TP5", "GND"),
+                 ("TP6", "+3V3"), ("TP7", "VLED")]:
+    part(ref, "TP", net, "TestPoint_Pad_D1.0mm", "", {"1": net}, "mcu")
+
+PWR_FLAGS = ["VBUS", "GND", "DW_VCC", "BAT_N", "VBAT", "+3V3", "NFC_VCC"]
+
+BLOCK_TITLES = {
+    "usb": "USB-C + ESD + CC detector (TUSB320) + charger with power path (BQ25895, 5 V / 3 A)",
+    "bat": "18650 + fuse + reverse polarity + protection (S-8261) + fuel gauge (MAX17260)",
+    "led": "LED driver: buck-boost TPS63802 + DAC setpoint + current sense + H-bridge",
+    "mcu": "ESP32-H2 (Thread / Matter) + 3.3 V buck TPS62840 + buttons + test points",
+}
