@@ -54,8 +54,9 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €44 of parts per boar
   holder's plus pin; charger, fuse, reverse-polarity FET and fuel gauge are on the top side "behind" the holder.
 - **The USB-C socket is not centred any more:** it sits 5.8 mm right of the middle of the bottom edge, the strip
   connector J3 left of it (2.4 mm between the courtyards; both together need 19.8 of the 23 mm). The enclosure
-  needs two openings in that end face. The centred variant (J3 on the right long edge, LEDs beside the socket)
-  is commit 48e148c's board file.
+  needs two openings in that end face. The centred variant (J3 on the right long edge, LEDs beside the socket) exists
+  only as the routed board and schematic of commit 48e148c (there with the detector's ADDR pin on 3.3 V = 0x67,
+  no NFC); the generator of that commit is already this layout.
 - **The holder footprint's two 3.2 mm mounting holes are removed** (owner decision 2026-12-17; `_mod_holder` in
   `gen_pcb.py`): fuse and FET sit where the lower one was. MPD's drawing (rev. G, 2024-08-21) shows them as
   holes for optional 2-56 screws or eyelets, nothing but the two pins protrudes below the base, and it names
@@ -132,6 +133,9 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €44 of parts per boar
    code readable by anyone who can touch the device, like a printed QR code.
 9. The supply path charger → LED converter (VSYS) and two legs of the strip output got longer and narrower with
    the connector move (table above): fine for 0.5 A, part of the review in item 2.
+   The cell's minus path has a 0.2 mm neck of 1.9 mm at the holder's minus pin (112.1, 115.0; about 5 mΩ,
+   15 mW at 1.75 A), boxed in by two vias of the protection circuit; it was 0.6 mm before. Widening it
+   failed automatically (one attempt): move those vias by hand or accept it after review.
 
 ## Regenerating
 
