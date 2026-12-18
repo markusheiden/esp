@@ -127,8 +127,10 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
    The side buttons' footprint (`generator/own.pretty/SW_SPST_CK_PTS845_P`) is drawn from the PTS845 data
    sheet (Littelfuse CM.12/12/24, page 2) and not checked against a part. Open points: (a) the data sheet
    shows no circuit for the three leads; the footprint takes the centre lead as the contact and the two outer
-   leads as common (as the Alps SKRT of the same land pattern), outer leads and bracket on GND: **check a
-   part with a meter before soldering four of them**; (b) the outer lead pads are 0.15 mm narrower and the
+   leads as common, outer leads and bracket on GND. That is the circuit Alps prints for its SKRTLAE010
+   (same size and land pattern; catalogue sheet read 2026-12-19), not a statement by C&K: **check a part with
+   a meter before soldering four of them**, a wrong guess leaves all four buttons dead. The body outline and
+   the stem position relative to the peg holes are taken from that Alps drawing as well; (b) the outer lead pads are 0.15 mm narrower and the
    bracket pads 0.1 mm shorter than drawn, for 0.25 mm between copper and the unplated peg holes (AISLER's
    minimum); (c) the bracket pads end 0.45 mm from the board edge (board rule "copper to edge" 0.45 mm;
    AISLER asks for 0.3 mm), the stem ends 0.1 mm outside the edge: the enclosure's plunger has to reach in;
