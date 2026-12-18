@@ -65,7 +65,7 @@ FIXED = {
     "U6": (120.6, YB - 11.55, 90),
     # USB-C detector (0.4 mm pitch) alone right of the plus pin, 2 mm free around it for its pin escapes;
     # the gauge's regulator capacitor directly above its pin 11
-    "U7": (116.0, BT_PLUS[1] - 0.8, 0), "C22": (103.3, BT_PLUS[1] - 9.7, 180),
+    "U7": (116.4, BT_PLUS[1] - 1.2, 0), "C22": (103.3, BT_PLUS[1] - 9.7, 180),
     # charge LEDs on the button edge, centred between the "+" and "-" buttons (red = charging, green = finished),
     # their resistors beside them
     "D2": (101.95, YM - 1.0, 0), "D3": (101.95, YM + 1.0, 0), "R21": (106.1, YM - 1.0, 180), "R29": (106.1, YM + 1.0, 180),
@@ -174,6 +174,13 @@ def _mod_holder(fp):
     # BH-18650-PC: drop the two unplated 3.2 mm mounting holes (owner decision 2026-12-17). The holder is held by
     # its two solder pins only; the freed area is needed for routing.
     fp.pads = [p for p in fp.pads if p.type != "np_thru_hole"]
+    # "+" mark beside the board end instead of on the axis: the USB-C socket's shield pin comes out there
+    for g in fp.graphicItems:
+        if type(g).__name__ == "FpText" and g.text == "+" and g.layer == "F.SilkS":
+            g.position.Y = HOLDER_PLUS_Y
+
+
+HOLDER_PLUS_Y = -1.7
 
 
 def _mod_tssop8(fp):
@@ -343,8 +350,8 @@ def build(out_dir, check_only=False):
             mx, my = rot(sum(q.X for q in mp) / len(mp), sum(q.Y for q in mp) / len(mp), fa)
             dx, dy = x1 - mx, y1 - my
             n = math.hypot(dx, dy)
-            b.graphicItems.append(GrText(text="A", position=Position(fx + x1 + dx / n * 2.6, fy + y1 + dy / n * 2.6),
-                                         layer="F.SilkS", effects=Effects(font=Font(height=1.2, width=1.2, thickness=0.2))))
+            b.graphicItems.append(GrText(text="A", position=Position(fx + x1 + dx / n * 2.6 - 1.05, fy + y1 + dy / n * 2.6 + 0.3),
+                                         layer="F.SilkS", effects=Effects(font=Font(height=1.0, width=1.0, thickness=0.15))))
     b.setup.padToMaskClearance = 0
     pcb = os.path.join(out_dir, PROJ + ".kicad_pcb")
     b.to_file(pcb)
@@ -374,6 +381,9 @@ def build(out_dir, check_only=False):
                     if depth == 0:
                         break
                 txt = txt[:i].rstrip(' \t') + txt[j:].lstrip('\n')
+            old = '(fp_text user "+"\n\t\t(at -4.5 0.05 0)\n\t\t(layer "F.SilkS")'
+            assert txt.count(old) == 1
+            txt = txt.replace(old, old.replace("0.05", str(HOLDER_PLUS_Y)))
             with open(os.path.join(lib_dir, name + ".kicad_mod"), "w") as f:
                 f.write(txt)
         elif name in FP_MODS:

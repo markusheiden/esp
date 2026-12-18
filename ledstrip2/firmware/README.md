@@ -14,7 +14,8 @@ Setup of the toolchain, build, flashing, OTA, commissioning and USB debugging wo
 | 11 | Button −: darker, hold = keeps stepping |
 | 12 | Button mode: short = next mode, hold 3 s = charge to 100 % once |
 | 8 | INT_N: interrupt of charger, fuel gauge and USB-C detector (open drain, 10k pull-up) |
-| 22 / 23 | I2C SDA / SCL, 400 kHz: BQ25895 0x6A, MAX17260 0x36, TUSB320LI 0x47, MCP4725A1 0x62 |
+| 22 / 23 | I2C SDA / SCL, 400 kHz: BQ25895 0x6A, MAX17260 0x36, TUSB320LI 0x47, MCP4725A1 0x62, NT3H2111 0x55 |
+| 13 | NFC_VCC: supply of the NFC tag, high only while `nfc.cpp` writes it at start-up, otherwise high impedance |
 | 14 | LED_EN: LED converter TPS63802 and current-sense amplifier INA190 |
 | 5 / 0 | HB_A / HB_B: H-bridge direction A (OUT_A → OUT_B) / direction B |
 | 1 | LED_ISENSE (ADC): strip current, 1.25 V/A |
@@ -49,12 +50,13 @@ Designed from published measurements of bought strings, not from a strip on the 
 Connect the bare string: cut off or bypass the battery box, the USB plug's controller and their series resistor. The driver limits the current itself; a resistor left in only costs voltage.
 
 ## Bring-up (suggested order, none of it done yet)
-1. Without a cell, on USB: 3.3 V present, log on TP1 or USB. `i2c` scan: all four addresses answer? The TUSB320LI must answer on 0x47 (`k_addr` in `i2c_bus.cpp`).
+1. Without a cell, on USB: 3.3 V present, log on TP1 or USB. `i2c` scan: all four addresses answer (the NFC tag 0x55 only while GPIO13 is high)? The TUSB320LI must answer on 0x47 (`k_addr` in `i2c_bus.cpp`).
 2. Charger: log line `BQ25895 part 0x7`; read back REG04/REG06/REG07 after start (expected 0x1B, 0x42 for 4.096 V with the reset value of the low bits, watchdog bits 0).
 3. Cell in: gauge answers, `Configured for 3500 mAh`; charge current with a multimeter ≤ 1.75 A; input limit follows the charger used.
 4. Strip output without a strip: switch on → log `nothing connected`, VLED on TP7 stays low. Then a resistor (22 Ω): check VLED = 5.02 V − V(DAC) − 0.82 × V(ISENSE) and the current reading against a multimeter (TP4: 1.25 V/A).
 5. Real strip: set the brightness with "+" held at full (see above), then tune `k_gain_mohm` and `k_step_max_mv` in `light_driver.cpp` (oscillation → smaller, sluggish fades → larger).
-6. Anti-parallel strip: check commutation on the scope (both halves, different forward voltages), then standby current, light sleep wake-up by every button and by INT_N.
+6. NFC (`nfc.cpp`, `CONFIG_LK_NFC_TAG`): at each start the firmware writes the Matter pairing payload (the QR code's `MT:` text as an NDEF URI record) into the tag if it differs, then removes the tag's supply; the payload is never logged. Check: log line of the write, the I2C bus still works with GPIO13 off (if not: keep it high, 195 µA), a phone reads the tag through the enclosure (trim C28), and whether the Home app offers pairing from it. Never run.
+7. Anti-parallel strip: check commutation on the scope (both halves, different forward voltages), then standby current, light sleep wake-up by every button and by INT_N.
 
 ## Files
 - `main/app_main.cpp`: Matter node, light endpoint (Dimmable or Colour Temperature), attribute and identify callbacks

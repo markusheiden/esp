@@ -16,17 +16,18 @@ Requirements and design decisions: `../requirements.md` (section *Revision A as 
 | MCU | ESP32-H2-MINI-1-H4S (U1), antenna overhangs the top edge |
 | USB-C in | GCT USB4105 (J1), USBLC6-2SC6 (U6), TUSB320 CC detector (U7, powered only with VBUS via Q10) |
 | Charger / power path | BQ25895 (U2, I2C 0x6A), L1, input limit set by firmware from the CC detector, 2.96 A hardware limit |
-| Charge LEDs | at the bottom edge right of the USB-C socket: red D2 = charging, green D3 = USB present and charging finished (Q11 inverts the charger's STAT pin); both fed from the charger's REGN, so dark and without drain on battery; alternating at 1 Hz = charger fault |
+| Charge LEDs | on the button edge, centred between the "+" and "−" buttons (owner request 2026-12-18): red D2 (towards "+") = charging, green D3 (towards "−") = USB present and charging finished (Q11 inverts the charger's STAT pin); both fed from the charger's REGN, so dark and without drain on battery; alternating at 1 Hz = charger fault |
 | Fuel gauge | MAX17260 (U8, I2C 0x36), 10 mΩ high-side sense RS1 |
 | Cell | protected 18650 in MPD BH-18650-PC (BT1, bottom side), fuse F1 4 A, reverse-polarity FET Q3, S-8261 + 2 × DMN1019USN (trip ≈ 6 A) |
 | 3.3 V | TPS62840 (U5) |
 | LED supply | TPS63802 buck-boost (U4), set by MCP4725 DAC (U9, 0x62) and INA190 current sense (U10, RS2 50 mΩ): VLED = 5.02 V − V(DAC) − 0.82 · V(ISENSE) |
-| Output | H-bridge Q4/Q5 (P) + Q6/Q7 (N) with interlock, strip connector J3 |
+| Output | H-bridge Q4/Q5 (P) + Q6/Q7 (N) with interlock, strip connector J3 at the bottom edge left of the USB-C socket (owner request 2026-12-18) |
+| NFC | NT3H2111 tag (U11, I2C 0x55) holding the Matter pairing code, supplied from GPIO13 only while the firmware writes it; read by a phone from the field alone. Stick-on coil soldered to the pads TP8/TP9 (2 × 2 mm, right edge at mid-length), tuning parts C28/R30 |
 | Controls | on/off (SW1, also BOOT), + (SW3), − (SW4), mode (SW5) on the left edge, 12 mm apart and symmetric to the middle of that edge; reset SW2 centred between the long edges |
 
-Pin assignment: `../firmware/README.md`. 100 parts on the board (93 to buy, 7 test points), `BOM.csv` from
+Pin assignment: `../firmware/README.md`. 106 parts on the board (97 to buy, 9 test points and coil pads), `BOM.csv` from
 `generator/gen_bom.py`. Parts come from **DigiKey**: `order_list.csv` has an order code for every line, read on
-digikey.de on 2026-12-17 (about €41 of parts per board, €178 for 3 boards with spares). Open there:
+digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €44 of parts per board, about €191 for 3 boards with spares; the two NFC passives C28/R30 have unchecked order codes). Open there:
 
 - L1 is the CODACA CSEB0420H-2R2M (21 mΩ, 6.3 A saturation) on the Coilcraft XAL4020 land pattern: the XAL is
   no longer carried by DigiKey. Its terminals (0.88 × 3.5 mm, 1.6 mm gap, from the datasheet) land on the pads
@@ -49,8 +50,12 @@ digikey.de on 2026-12-17 (about €41 of parts per board, €178 for 3 boards wi
 
 - **23 × 97.5 mm**, the length of version 1. 4 layers: F.Cu signals + GND pour, In1.Cu solid GND plane, In2.Cu
   VSYS pour + signals, B.Cu supply tracks, signals and GND pour. All parts on top except the cell holder. Only
-  the USB-C socket, its ESD protection and the charge LEDs sit beyond the holder's plus pin; charger, fuse,
-  reverse-polarity FET, fuel gauge and USB-C detector are on the top side "behind" the holder.
+  the USB-C socket, the strip connector, the socket's ESD protection and the USB-C detector sit beyond the
+  holder's plus pin; charger, fuse, reverse-polarity FET and fuel gauge are on the top side "behind" the holder.
+- **The USB-C socket is not centred any more:** it sits 5.8 mm right of the middle of the bottom edge, the strip
+  connector J3 left of it (2.4 mm between the courtyards; both together need 19.8 of the 23 mm). The enclosure
+  needs two openings in that end face. The centred variant (J3 on the right long edge, LEDs beside the socket)
+  is commit 48e148c's board file.
 - **The holder footprint's two 3.2 mm mounting holes are removed** (owner decision 2026-12-17; `_mod_holder` in
   `gen_pcb.py`): fuse and FET sit where the lower one was. MPD's drawing (rev. G, 2024-08-21) shows them as
   holes for optional 2-56 screws or eyelets, nothing but the two pins protrudes below the base, and it names
@@ -84,17 +89,18 @@ digikey.de on 2026-12-17 (about €41 of parts per board, €178 for 3 boards wi
 
 | Path | Resistance | Loss | Narrowest piece |
 | --- | --- | --- | --- |
-| VBUS, socket J1 → charger U2 | 13 mΩ | 119 mW at 3 A | 0.25 mm for 1.7 mm (charger pin 1 is a single 0.25 mm pad) |
-| Charger U2 → inductor L1 (switch node) | 4 mΩ | 32 mW at 3 A | 0.6 mm |
+| VBUS, socket J1 → charger U2 | 16 mΩ | 145 mW at 3 A | 0.25 mm for 1.7 mm (charger pin 1 is a single 0.25 mm pad) |
+| Charger U2 → inductor L1 (switch node) | 2 mΩ | 14 mW at 3 A | 1.0 mm |
+| Inductor L1 → charger output capacitors (VSYS) | 10 mΩ | 86 mW at 3 A | 0.5 mm; a 0.6 mm track added after routing (`route/bridge.py`), the router had left it to a cut-up pour |
 | Charger U2 → sense resistor RS1 | 20 mΩ | 60 mW at 1.75 A | 0.25 mm for 2.3 mm (two pins in parallel) |
 | RS1 → reverse-polarity FET Q3 | 12 mΩ | 36 mW at 1.75 A | 0.4 mm |
-| Q3 → fuse F1 → cell plus | 1 + 3 mΩ | 11 mW at 1.75 A | 1.0 mm |
-| Cell minus → protection FETs | 2 + 4 mΩ | 18 mW at 1.75 A | 0.6 mm |
-| Charger → LED converter U4 (VSYS) | 18 mΩ | 18 mW at 1 A | 0.2 mm for 0.8 mm |
+| Q3 → fuse F1 → cell plus | 1 + 3 mΩ | 12 mW at 1.75 A | 0.6 mm |
+| Cell minus → protection FETs | 5 + 3 mΩ | 25 mW at 1.75 A | 0.2 mm for 1.9 mm |
+| Charger → LED converter U4 (VSYS) | 62 mΩ | 62 mW at 1 A | 0.2–0.3 mm for 27 mm on B.Cu (18 mΩ before the connector move) |
 | LED converter U4 ↔ inductor L2 | 5.5 mΩ each | 6 mW at 1 A | 0.25 mm for 2.8 mm (pin width) |
-| LED converter → H-bridge (VLED) | 11–13 mΩ | 3 mW at 0.5 A | 0.4 mm |
-| Strip output, H-bridge → J3 | 7–13 mΩ, two legs 33 mΩ | ≤ 8 mW at 0.5 A | two legs (Q4, Q7) 0.2 mm: 6 mm on F.Cu and 6 mm on In2.Cu. This sets the firmware's 0.5 A limit |
-| H-bridge → sense resistor RS2 (one leg) | 21 mΩ | 5 mW at 0.5 A | 0.2 mm for 4.1 mm on In2.Cu |
+| LED converter → H-bridge (VLED) | 6–8 mΩ | 2 mW at 0.5 A | 0.4 mm |
+| Strip output, H-bridge → J3 | 62–70 mΩ, one leg (Q6) 112 mΩ | ≤ 28 mW at 0.5 A | 0.2 mm for 6.5 mm (Q4) and 16.6 mm (Q6), 0.3 mm for 0.8 mm (Q5, Q7); 7–33 mΩ before the connector moved to the far end. This sets the firmware's 0.5 A limit |
+| H-bridge → sense resistor RS2 | 2 and 10 mΩ | 3 mW at 0.5 A | 0.6 mm |
 
 ## Before ordering
 
@@ -107,16 +113,25 @@ digikey.de on 2026-12-17 (about €41 of parts per board, €178 for 3 boards wi
    autorouter completes: the placement in `gen_pcb.py` routes, small changes to it have repeatedly left one to
    ten connections open (mostly at the 0.4 mm pitch USB-C detector U7, which therefore stands alone with 2 mm
    free around it).
-3. Silkscreen: 41 references found no room and are hidden (C1, C2, C3, C8, C12, C13, C15, C16, C17, C18, C26,
-   D2, D3, Q1, Q6, Q7, Q8, Q9, Q11, R3, R8, R9, R11, R12, R13, R18, R19, R21, R23, R24, R27, RS2, SW3, TH1, TP1,
-   TP3, TP5, TP6, U2, U4, U10; BT1's is hidden on purpose); use the assembly drawing (F.Fab). D2 (red) is the
-   left, D3 (green) the right LED beside the socket.
+3. Silkscreen: 50 references found no room and are hidden (C1, C2, C7, C8, C13, C14, C16, C17, C18, C19, C21,
+   C25, C26, C27, C28, D2, D3, L3, Q1, Q5, Q6, Q7, Q8, Q11, R2, R3, R6, R8, R9, R11, R12, R13, R16, R18, R21, R23,
+   R24, R25, R27, R29, R30, RS2, TP1, TP2, TP3, TP4, TP5, TP6, U4, U11; BT1's is hidden on purpose); use the
+   assembly drawing (F.Fab). D2 (red) is the upper LED (towards "+"), D3 (green) the lower one.
 4. The charger's PMID capacitors (C2, C15) are connected with 0.2 mm tracks of 10–12 mm: no DC current, but a
    long loop for the switching current. Part of the review in item 2.
 5. Footprints: BSS138 and the SC-59 FET pinouts are assumed standard; check every footprint against its
    datasheet as done for version 1.
-6. TUSB320LI: I2C address 0x47 expected (scan at bring-up). Its enable sequence (3.3 V first, enable about 150 ms after VBUS) is the reset path the datasheet describes (SLLSEP2D section 7.3.1, tI2C_EN 100 ms); the first read after plugging in may fail, then the firmware keeps the default input limit until the next measurement.
+6. TUSB320LI: I2C address 0x47 expected (ADDR pin on GND; scan at bring-up). Its enable sequence (3.3 V first, enable about 150 ms after VBUS) is the reset path the datasheet describes (SLLSEP2D section 7.3.1, tI2C_EN 100 ms); the first read after plugging in may fail, then the firmware keeps the default input limit until the next measurement.
 7. Sense resistors are not Kelvin-routed as separate nets.
+8. **NFC is unverified:** (a) whether the tag's unpowered supply pin loads the I2C bus (not in the datasheet;
+   if it does, hold GPIO13 high permanently: 195 µA typ.); (b) coil tuning: 2.1 µH with the chip's 50 pF and
+   C28 = 15 pF is calculated, the cell and the copper planes detune it, trim C28 in the enclosure; (c) the coil
+   needs its ferrite between winding and board/cell, check which face of the Molex part carries the adhesive
+   and where it can sit in the enclosure (wires to TP8/TP9 as short as possible, twisted); (d) whether Apple
+   Home offers pairing from an NFC tag; (e) FD and VOUT of the tag are not connected. The tag makes the pairing
+   code readable by anyone who can touch the device, like a printed QR code.
+9. The supply path charger → LED converter (VSYS) and two legs of the strip output got longer and narrower with
+   the connector move (table above): fine for 0.5 A, part of the review in item 2.
 
 ## Regenerating
 

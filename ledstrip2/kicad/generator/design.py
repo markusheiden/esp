@@ -82,7 +82,7 @@ SYMBOLS = {
     "TP": dict(ref="TP", w=7.62, right=[("1", "1", "passive")]),
     # NFC tag NXP NT3H2111 (NTAG I2C plus 1k), TSSOP8; same pin numbers in XQFN8 and SO8 (datasheet rev. 3.6, table 3)
     "NT3H2111": dict(ref="U", w=17.78, left=[("1", "LA", "passive"), ("8", "LB", "passive")],
-                     right=[("6", "VCC", "power_in"), ("3", "SCL", "input"), ("5", "SDA", "bidirectional"),
+                     right=[("6", "VCC", "passive"), ("3", "SCL", "input"), ("5", "SDA", "bidirectional"),
                             ("4", "FD", "open_collector"), ("7", "VOUT", "passive")],
                      bottom=[("2", "VSS", "power_in")]),
     # two-pin vertical parts (pin "a" top, pin "b" bottom)
@@ -325,22 +325,23 @@ part("SW2", "SW_Push", "RESET", "SW_SPST_TL3342", "E-Switch TL3342F160QG", {"1":
 # 1462360101, 15 x 25 mm, 3.1 uH: about 390 pF, C28 open). Final trimming with the cell in the enclosure.
 part("U11", "NT3H2111", "NT3H2111", "TSSOP-8_3x3mm_P0.65mm", "NXP NT3H2111W0FTTJ",
      {"1": "NFC_LA", "8": "NFC_LB", "6": "NFC_VCC", "3": "I2C_SCL", "5": "I2C_SDA", "4": None, "7": None,
-      "2": "GND"}, "mcu")
-part("C27", "C", "100n", C0603, "", {"1": "NFC_VCC", "2": "GND"}, "mcu")
-part("C28", "C", "15p C0G", C0603, "", {"1": "NFC_LA", "2": "NFC_LB"}, "mcu")
-part("R30", "R", "0R", R0603, "", {"1": "NFC_ANT", "2": "NFC_LA"}, "mcu")
-part("TP8", "TP", "NFC coil A", "TestPoint_Pad_2.0x2.0mm", "", {"1": "NFC_ANT"}, "mcu")
-part("TP9", "TP", "NFC coil B", "TestPoint_Pad_2.0x2.0mm", "", {"1": "NFC_LB"}, "mcu")
+      "2": "GND"}, "nfc")
+part("C27", "C", "100n", C0603, "", {"1": "NFC_VCC", "2": "GND"}, "nfc")
+part("C28", "C", "15p C0G", C0603, "", {"1": "NFC_LA", "2": "NFC_LB"}, "nfc")
+part("R30", "R", "0R", R0603, "", {"1": "NFC_ANT", "2": "NFC_LA"}, "nfc")
+part("TP8", "TP", "NFC coil A", "TestPoint_Pad_2.0x2.0mm", "", {"1": "NFC_ANT"}, "nfc")
+part("TP9", "TP", "NFC coil B", "TestPoint_Pad_2.0x2.0mm", "", {"1": "NFC_LB"}, "nfc")
 # Test points
 for ref, net in [("TP1", "UART_TX"), ("TP2", "VBAT"), ("TP3", "VSYS"), ("TP4", "LED_ISENSE"), ("TP5", "GND"),
                  ("TP6", "+3V3"), ("TP7", "VLED")]:
     part(ref, "TP", net, "TestPoint_Pad_D1.0mm", "", {"1": net}, "mcu")
 
-PWR_FLAGS = ["VBUS", "GND", "DW_VCC", "BAT_N", "VBAT", "+3V3", "NFC_VCC"]
+PWR_FLAGS = ["VBUS", "GND", "DW_VCC", "BAT_N", "VBAT", "+3V3"]
 
 BLOCK_TITLES = {
     "usb": "USB-C + ESD + CC detector (TUSB320) + charger with power path (BQ25895, 5 V / 3 A)",
     "bat": "18650 + fuse + reverse polarity + protection (S-8261) + fuel gauge (MAX17260)",
     "led": "LED driver: buck-boost TPS63802 + DAC setpoint + current sense + H-bridge",
     "mcu": "ESP32-H2 (Thread / Matter) + 3.3 V buck TPS62840 + buttons + test points",
+    "nfc": "NFC tag NT3H2111 for pairing (coil soldered to TP8/TP9)",
 }

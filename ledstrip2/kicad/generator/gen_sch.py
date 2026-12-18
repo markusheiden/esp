@@ -256,11 +256,12 @@ def snap(v):
 
 
 # blocks laid out in fixed regions on A3; parts packed into rows inside each region
-REGIONS = {  # x0, y0, x1, y1 (mm), paper A2
+REGIONS = {  # x0, y0, x1, y1 (mm), paper 594 x 470 mm (A2 plus 50 mm for the NFC block)
     "usb": (20, 25, 285, 190),
     "bat": (295, 25, 570, 150),
     "mcu": (20, 205, 285, 395),
     "led": (295, 165, 570, 345),
+    "nfc": (295, 402, 470, 455),
 }
 PAD = 3.0
 
@@ -359,12 +360,12 @@ def emit(out_path):
         "I2C: GPIO22 SDA, GPIO23 SCL. BQ25895 0x6A, MAX17260 0x36, TUSB320LI 0x47, MCP4725A1 0x62, NT3H2111 0x55",
         "VLED = 5.02 V - V(DAC) - 0.82 x V(ISENSE); open load: 5.0 V; converter and sense amplifier on with LED_EN",
         "Charger: ILIM 120R = 2.96 A input limit in hardware; charge current/voltage set by the firmware (max. 1.75 A)",
-        "TH1 (charger) and TH2 (gauge) touch the cell; GPIO2/3/25 (strapping) and GPIO13 (reserved for NFC) are open",
+        "TH1 (charger) and TH2 (gauge) touch the cell; GPIO2/3/25 (strapping) are open; GPIO13 = NFC_VCC, high only while the tag is written",
     ]
     for i, n in enumerate(notes):
         body.append(f'(text "{n}" (exclude_from_sim no) (at 400 {F(362 + i * 4)} 0) {eff(1.5, justify="left bottom")} (uuid "{U()}"))')
 
-    out = (f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "{ROOT}") (paper "A2")'
+    out = (f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "{ROOT}") (paper "User" 594 470)'
            f'(title_block (title "Matter driver for LED fairy lights, version 2") (date "2026-12-17") (rev "A")'
            f' (comment 1 "ESP32-H2 Thread/Matter, 1S Li-ion, BQ25895, MAX17260, TPS63802, H-bridge") (comment 2 "Generated - run ERC/DRC before ordering"))'
            f'(lib_symbols {" ".join(libs)})\n' + "\n".join(body) +

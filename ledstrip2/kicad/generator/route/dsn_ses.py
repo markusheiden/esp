@@ -16,6 +16,11 @@ Run with KiCad's Python, e.g.
                                                      # left 6 connections open; takes minutes
   $PY vias_out_of_pads.py ledstrip2.kicad_pcb        # safety net: move any via that still sits in an SMD pad
   $PY current_paths.py ledstrip2.kicad_pcb           # resistance and loss of the high-current paths
+If DRC then still reports two items of one net unconnected (the router counts on the In2.Cu VSYS pour, which its
+own tracks can cut apart: charger inductor L1 -> output capacitors in the shipped board), close it with
+  $PY bridge.py in.kicad_pcb /VSYS "x,y;x,y" "x,y;x,y" F.Cu out.kicad_pcb   # widest straight or L-shaped track
+(points of the one and of the other cluster; shipped board: 0.6 mm from 106.03,167.95 to 110.02,163.13).
+A fixed 1 mm VSYS track placed before routing was tried instead and cost 3 to 9 connections.
 Tried and not used, because signal connections stayed open (6 to 10): `power` (DSN with only the high-current
 nets for a first pass) followed by `lock` or `keep` and a second pass. The rules (clearance 0.15 mm, net classes,
 npth_inside_courtyard ignored) live in the committed ledstrip2.kicad_pro; the generator does not write it.
@@ -347,11 +352,6 @@ def power_routes(b):
     for net, j in (("OUT_A", j1), ("OUT_B", j2)) if trunk != "none" else ():
         via(net, j[0], ye, 0.6, 0.3)
         track(net, F, 0.5, [(j[0], ye), (j[0], j[1] + 1.0)])
-    # VSYS: charger inductor L1 -> output capacitor C19 (3 A). The In2.Cu pour alone does not carry it: signal
-    # tracks on that layer cut it apart between the two (one run left them unconnected). Above C19's GND pad.
-    l2, c19 = P("L1", "2"), P("C19", "1")
-    yvs = c19[1] - 2.0
-    track("VSYS", F, 1.0, [l2, (l2[0], yvs), (c19[0], yvs), c19])
     # LED converter: switch pins straight across to the inductor (pad width, 1.2 mm), not around the block
     for net, pin, lpad in (("LED_L1", "9", "1"), ("LED_L2", "7", "2")):
         u, l = P("U4", pin), P("L2", lpad)

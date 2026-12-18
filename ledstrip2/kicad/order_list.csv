@@ -2,7 +2,7 @@ Part;References;Manufacturer part;Qty/board;Order for 3 boards;DigiKey;Unit pric
 18650 holder, through hole;BT1;MPD BH-18650-PC;1;4;BH-18650-PC-ND;3.08;verified
 C 0603 1u X5R 25 V (C1 on VBUS needs 25 V, C10 shares the part: v1's 16 V part 311-1446-1-ND is out of stock);C1 C10;TDK C1608X5R1E105K080AC;2;16;445-5146-1-ND;0.065;verified
 C 0805 10u X5R 25 V (25 V needed on PMID C2 C15, same part for the others);C2 C15 C4 C8 C18 C19 C20;Murata GRM21BR61E106KA73L;7;26;490-5523-1-ND;0.087;verified
-C 0603 100n X7R 16 V;C3 C9 C11 C13 C21 C24 C25 C26;Yageo CC0603KRX7R7BB104;8;34;311-1088-1-ND;0.074;verified
+C 0603 100n X7R 16 V;C3 C9 C11 C13 C21 C24 C25 C26 C27;Yageo CC0603KRX7R7BB104;9;34;311-1088-1-ND;0.074;verified
 C 0805 22u X5R 10 V 20 % (v1's CL21A226KOQNNNE is NRND and out of stock);C5 C12;KEMET C0805C226M8PACTU;2;10;399-C0805C226M8PACTUCT-ND;0.409;verified
 C 0603 4u7 X5R 10 V;C7 C17;Yageo CC0603KRX5R6BB475;2;16;311-1455-1-ND;0.187;verified
 C 0603 470n X7R 16 V;C14 C22;Murata GRM188R71C474KA88D;2;16;490-3295-1-ND;0.057;verified
@@ -50,3 +50,7 @@ USB-C CC detector X2QFN-12, -40..85 degC, I2C address 0x47 (TUSB320IRWBR not bef
 Fuel gauge TDFN-14;U8;ADI MAX17260SETD+T;1;4;175-MAX17260SETD+TCT-ND;3.94;verified
 12-bit DAC SOT-23-6;U9;Microchip MCP4725A1T-E/CH;1;4;MCP4725A1T-E/CHCT-ND;1.17;verified
 Current-sense amplifier TSOT-23-8;U10;TI INA190A1IDDFR;1;4;296-INA190A1IDDFRCT-ND;2.15;verified
+NFC tag NTAG I2C plus 1k, TSSOP-8, -40..105 degC, 5900 in stock on 2026-12-18;U11;NXP NT3H2111W0FTTJ;1;4;568-12902-1-ND;1.26;verified
+NFC coil 15 x 15 mm with ferrite, 2.1 uH, self-adhesive, soldered to TP8/TP9 (not on the BOM; alternative 15 x 25 mm 3.1 uH: 1462360101, then R30 = 390 pF and C28 open);-;Molex 1462360151;1;4;900-1462360151-ND;1.86;verified
+C 0603 15p C0G 50 V (coil tuning, value to trim);C28;Murata GRM1885C1H150JA01D;1;10;490-1407-1-ND;0.10;part and code NOT read on digikey.de: check
+R 0603 0R (place for a series capacitor);R30;Yageo RC0603JR-070RL;1;10;311-0.0GRCT-ND;0.03;part and code NOT read on digikey.de: check
