@@ -25,7 +25,7 @@ Tried and not used, because signal connections stayed open (6 to 10): `power` (D
 nets for a first pass) followed by `lock` or `keep` and a second pass. The rules (clearance 0.15 mm, net classes,
 npth_inside_courtyard ignored) live in the committed ledstrip2.kicad_pro; the generator does not write it.
 """
-import re
+import math, re
 import sys
 
 import pcbnew
@@ -586,43 +586,54 @@ def split_t_junctions(b):
     is a common endpoint (KiCad's dangling check does not count an end on the middle of a track). Zero-length
     tracks are removed."""
     TOL = 2000  # nm: Freerouting's coordinates differ from KiCad's by rounding (up to ~0.5 um)
-    # snap endpoints that lie within TOL of another endpoint of the same net and layer
+    # All geometry on plain integers: pcbnew's Python wrappers fail after some 100,000 temporary objects in one
+    # process (GetTracks() or GetStart() then return bare SwigPyObjects), and its lists go stale after Remove.
+    V = pcbnew.VECTOR2I
     tracks = [t for t in b.GetTracks() if t.GetClass() == "PCB_TRACK"]
-    anchors = []
+    data = []
     for t in tracks:
-        for get, put in ((t.GetStart, t.SetStart), (t.GetEnd, t.SetEnd)):
-            p = get()
-            for net, layer, q in anchors:
-                if net == t.GetNetCode() and layer == t.GetLayer() and p != q and (p - q).EuclideanNorm() <= TOL:
-                    put(q)
+        s_, e_ = t.GetStart(), t.GetEnd()
+        data.append([(t.GetNetCode(), t.GetLayer()), (s_.x, s_.y), (e_.x, e_.y)])
+    # snap endpoints that lie within TOL of another endpoint of the same net and layer
+    anchors = {}
+    for d in data:
+        for i in (1, 2):
+            p = d[i]
+            for q in anchors.setdefault(d[0], []):
+                if p != q and math.hypot(p[0] - q[0], p[1] - q[1]) <= TOL:
+                    d[i] = q
                     break
             else:
-                anchors.append((t.GetNetCode(), t.GetLayer(), p))
-    for t in [t for t in b.GetTracks() if t.GetClass() == "PCB_TRACK" and t.GetStart() == t.GetEnd()]:
+                anchors[d[0]].append(p)
+
+    def dist(p, a, c):
+        vx, vy, wx, wy = c[0] - a[0], c[1] - a[1], p[0] - a[0], p[1] - a[1]
+        k = max(0.0, min(1.0, (vx * wx + vy * wy) / float(vx * vx + vy * vy)))
+        return math.hypot(wx - k * vx, wy - k * vy)
+
+    ends = {}
+    for key, a, c in data:
+        if a != c:
+            ends.setdefault(key, set()).update((a, c))
+    new, drop = [], []
+    for t, (key, a, c) in zip(tracks, data):
+        if a == c:
+            drop.append(t)
+            continue
+        pts = sorted((p for p in ends[key] if p != a and p != c and dist(p, a, c) <= TOL),
+                     key=lambda p: math.hypot(p[0] - a[0], p[1] - a[1]))
+        chain = pts + [c]
+        t.SetStart(V(*a)); t.SetEnd(V(*chain[0]))
+        for p, q in zip(chain, chain[1:]):
+            new.append((t.GetLayer(), t.GetNet(), t.GetWidth(), t.IsLocked(), p, q))
+    for layer, net, width, locked, p, q in new:
+        u = pcbnew.PCB_TRACK(b)
+        u.SetLayer(layer); u.SetNet(net); u.SetWidth(width); u.SetLocked(locked)
+        u.SetStart(V(*p)); u.SetEnd(V(*q))
+        b.Add(u)
+    for t in drop:
         b.Remove(t)
-    n = 0
-    changed = True
-    while changed:
-        changed = False
-        tracks = [t for t in b.GetTracks() if t.GetClass() == "PCB_TRACK"]
-        ends = [(t.GetNetCode(), t.GetLayer(), p) for t in tracks for p in (t.GetStart(), t.GetEnd())]
-        for t in tracks:
-            s_, e_ = t.GetStart(), t.GetEnd()
-            seg = pcbnew.SEG(s_, e_)
-            for net, layer, p in ends:
-                if net != t.GetNetCode() or layer != t.GetLayer() or p == s_ or p == e_:
-                    continue
-                if seg.Distance(p) <= TOL:  # on the segment
-                    u = pcbnew.PCB_TRACK(b)
-                    u.SetLayer(t.GetLayer()); u.SetNet(t.GetNet()); u.SetWidth(t.GetWidth()); u.SetLocked(t.IsLocked())
-                    u.SetStart(p); u.SetEnd(e_)
-                    t.SetEnd(p)
-                    b.Add(u)
-                    n += 1
-                    changed = True
-                    break
-            if changed:
-                break
+    n = len(new)
     print("T-junctions split", n)
 
 

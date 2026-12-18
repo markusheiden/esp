@@ -37,7 +37,7 @@ R 0603 267k 1 %;R27;Yageo RC0603FR-07267KL;1;13;311-267KHRCT-ND;0.026;verified
 R 0603 1k 1 % (Yageo RC0603FR-071KL is out of stock);R29;Stackpole RMCF0603FT1K00;1;13;RMCF0603FT1K00CT-ND;0.019;verified
 Current sense 10 mOhm 1 % 1206 1 W metal element 75 ppm/K;RS1;Vishay WSLP1206R0100FEA;1;5;WSLP-.01CT-ND;0.71;verified
 Current sense 50 mOhm 1 % 0805 0.5 W metal element 75 ppm/K;RS2;Vishay WSLP0805R0500FEA;1;5;541-10040-1-ND;1.01;verified
-Side-actuated button with front leads in plated holes and ESD pin, -40..85 degC, 19499 in stock on 2026-12-18;SW1 SW3 SW4 SW5;C&K PTS840 ESDPM SMTR LFS;4;14;CKN10830CT-ND;0.67;verified
+Side-actuated button with metal bracket and pegs, 160 gf, 1 million cycles, -40..90 degC, 1247 in stock on 2026-12-18;SW1 SW3 SW4 SW5;C&K PTS845VM20PSMTR41M LFS;4;14;108-PTS845VM20PSMTR41MLFSCT-ND;0.50;read on digikey.de 2026-12-18, not re-checked
 RESET button;SW2;E-Switch TL3342F160QG;1;5;EG2531CT-ND;0.54;verified
 NTC 10k 0603 B3380;TH1 TH2;Murata NCU18XH103F6SRB;2;16;490-18139-1-ND;0.108;verified
 ESP32-H2 module (only 71 in stock on 2026-12-17);U1;Espressif ESP32-H2-MINI-1-H4S;1;4;1965-ESP32-H2-MINI-1-H4SCT-ND;3.72;verified

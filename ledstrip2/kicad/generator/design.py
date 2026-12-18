@@ -102,7 +102,7 @@ FP_SRC = {
     "LED_0603_1608Metric": "v1", "SOT-23": "v1", "SOT-23-6": "v1",
     "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal": "v1",
     "JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal": "v1",
-    "BatteryHolder_MPD_BH-18650-PC": "v1", "SW_SPST_TL3342": "v1", "SW_SPST_CK_PTS840_PM": "own",
+    "BatteryHolder_MPD_BH-18650-PC": "v1", "SW_SPST_TL3342": "v1", "SW_SPST_CK_PTS845_P": "own",
     "ESP32-H2-MINI-1": "v1",
     "R_0805_2012Metric": "kicad/Resistor_SMD", "R_1206_3216Metric": "kicad/Resistor_SMD",
     "Fuse_1206_3216Metric": "kicad/Fuse",
@@ -309,12 +309,13 @@ part("R12", "R", "10k", R0603, "", {"1": "+3V3", "2": "BOOT"}, "mcu")
 part("R13", "R", "10k", R0603, "", {"1": "+3V3", "2": "INT_N"}, "mcu")
 part("R16", "R", "4k7", R0603, "", {"1": "+3V3", "2": "I2C_SDA"}, "mcu")
 part("R17", "R", "4k7", R0603, "", {"1": "+3V3", "2": "I2C_SCL"}, "mcu")
-# Buttons, side-actuated C&K PTS840 with front leads in plated holes (owner request 2026-12-18: sturdier than the
-# Panasonic EVQ-P7C of version 1; same body 3.5 x 2.9 x 1.35 mm, 1.6 N, -40..85 degC) along one long edge; the other three use the internal pull-ups
-part("SW1", "SW_Push", "on/off / BOOT", "SW_SPST_CK_PTS840_PM", "C&K PTS840 ESDPM SMTR LFS", {"1": "BOOT", "2": "GND"}, "mcu")
-part("SW3", "SW_Push", "brightness +", "SW_SPST_CK_PTS840_PM", "C&K PTS840 ESDPM SMTR LFS", {"1": "BTN_UP", "2": "GND"}, "mcu")
-part("SW4", "SW_Push", "brightness -", "SW_SPST_CK_PTS840_PM", "C&K PTS840 ESDPM SMTR LFS", {"1": "BTN_DOWN", "2": "GND"}, "mcu")
-part("SW5", "SW_Push", "mode", "SW_SPST_CK_PTS840_PM", "C&K PTS840 ESDPM SMTR LFS", {"1": "BTN_MODE", "2": "GND"}, "mcu")
+# Buttons, side-actuated C&K PTS845 with a metal bracket pegged into the board (owner request 2026-12-18: sturdier
+# than the Panasonic EVQ-P7C of version 1; 4.5 x 3.4 x 3.3 mm, 1.6 N, 1 million cycles, -40..90 degC; the PTS840
+# with leads in plated holes was the step in between) along one long edge; the other three use the internal pull-ups
+part("SW1", "SW_Push", "on/off / BOOT", "SW_SPST_CK_PTS845_P", "C&K PTS845VM20PSMTR41M LFS", {"1": "BOOT", "2": "GND"}, "mcu")
+part("SW3", "SW_Push", "brightness +", "SW_SPST_CK_PTS845_P", "C&K PTS845VM20PSMTR41M LFS", {"1": "BTN_UP", "2": "GND"}, "mcu")
+part("SW4", "SW_Push", "brightness -", "SW_SPST_CK_PTS845_P", "C&K PTS845VM20PSMTR41M LFS", {"1": "BTN_DOWN", "2": "GND"}, "mcu")
+part("SW5", "SW_Push", "mode", "SW_SPST_CK_PTS845_P", "C&K PTS845VM20PSMTR41M LFS", {"1": "BTN_MODE", "2": "GND"}, "mcu")
 part("SW2", "SW_Push", "RESET", "SW_SPST_TL3342", "E-Switch TL3342F160QG", {"1": "EN", "2": "GND"}, "mcu")
 # NFC tag (owner request 2026-12-18): NT3H2111 with an external stick-on coil soldered to the pads TP8/TP9 by two
 # short wires. A phone reads the Matter onboarding payload from the tag's EEPROM with field power alone; the

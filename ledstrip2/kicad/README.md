@@ -23,7 +23,7 @@ Requirements and design decisions: `../requirements.md` (section *Revision A as 
 | LED supply | TPS63802 buck-boost (U4), set by MCP4725 DAC (U9, 0x62) and INA190 current sense (U10, RS2 50 mΩ): VLED = 5.02 V − V(DAC) − 0.82 · V(ISENSE) |
 | Output | H-bridge Q4/Q5 (P) + Q6/Q7 (N) with interlock, strip connector J3 at the bottom edge left of the USB-C socket (owner request 2026-12-18) |
 | NFC | NT3H2111 tag (U11, I2C 0x55) holding the Matter pairing code, supplied from GPIO13 only while the firmware writes it; read by a phone from the field alone. Stick-on coil soldered to the pads TP8/TP9 (2 × 2 mm, right edge at mid-length), tuning parts C28/R30 |
-| Controls | on/off (SW1, also BOOT), + (SW3), − (SW4), mode (SW5) on the left edge, 12 mm apart and symmetric to the middle of that edge: C&K PTS840 ESDPM (owner request 2026-12-18: sturdier than version 1's Panasonic EVQ-P7C; same body and actuator position, but the two front leads are soldered into plated holes and take the push force; ESD pin to GND). Reset SW2 centred between the long edges |
+| Controls | on/off (SW1, also BOOT), + (SW3), − (SW4), mode (SW5) on the left edge, 12 mm apart and symmetric to the middle of that edge: C&K PTS845 with pegs, PTS845VM20PSMTR41M (owner request 2026-12-18: sturdier than version 1's Panasonic EVQ-P7C; 4.5 × 3.4 × 3.3 mm, a metal bracket soldered to two pads with two pegs in unplated 0.9 mm holes takes the push force, 2 mm round stem 1.7 mm above the board, 1 million cycles, −40…+90 °C; the stem ends 0.1 mm outside the board edge). Reset SW2 centred between the long edges |
 
 Pin assignment: `../firmware/README.md`. 106 parts on the board (97 to buy, 9 test points and coil pads), `BOM.csv` from
 `generator/gen_bom.py`. Parts come from **DigiKey**: `order_list.csv` has an order code for every line, read on
@@ -90,17 +90,17 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
 
 | Path | Resistance | Loss | Narrowest piece |
 | --- | --- | --- | --- |
-| VBUS, socket J1 → charger U2 | 16 mΩ | 145 mW at 3 A | 0.25 mm for 1.7 mm (charger pin 1 is a single 0.25 mm pad) |
+| VBUS, socket J1 → charger U2 | 14 mΩ | 124 mW at 3 A | 0.4 mm |
 | Charger U2 → inductor L1 (switch node) | 2 mΩ | 14 mW at 3 A | 1.0 mm |
-| Inductor L1 → charger output capacitors (VSYS) | 10 mΩ | 86 mW at 3 A | 0.5 mm; a 0.6 mm track added after routing (`route/bridge.py`), the router had left it to a cut-up pour |
-| Charger U2 → sense resistor RS1 | 20 mΩ | 60 mW at 1.75 A | 0.25 mm for 2.3 mm (two pins in parallel) |
-| RS1 → reverse-polarity FET Q3 | 12 mΩ | 36 mW at 1.75 A | 0.4 mm |
+| Inductor L1 → charger output capacitors (VSYS) | 8 mΩ | 68 mW at 3 A | 0.5 mm; a 0.6 mm track added after routing (`route/bridge.py`), the router had left it to a cut-up pour |
+| Charger U2 → sense resistor RS1 | 16 mΩ | 48 mW at 1.75 A | 1.0 mm |
+| RS1 → reverse-polarity FET Q3 | 9 mΩ | 27 mW at 1.75 A | 1.0 mm |
 | Q3 → fuse F1 → cell plus | 1 + 3 mΩ | 12 mW at 1.75 A | 0.6 mm |
 | Cell minus → protection FETs | 5 + 3 mΩ | 25 mW at 1.75 A | 0.2 mm for 1.9 mm |
 | Charger → LED converter U4 (VSYS) | 62 mΩ | 62 mW at 1 A | 0.2–0.3 mm for 27 mm on B.Cu (18 mΩ before the connector move) |
-| LED converter U4 ↔ inductor L2 | 5.5 mΩ each | 6 mW at 1 A | 0.25 mm for 2.8 mm (pin width) |
+| LED converter U4 ↔ inductor L2 | 2.4 and 3 mΩ | 3 mW at 1 A | 0.25 mm for 0.5 mm (pin width) |
 | LED converter → H-bridge (VLED) | 6–8 mΩ | 2 mW at 0.5 A | 0.4 mm |
-| Strip output, H-bridge → J3 | 62–70 mΩ, one leg (Q6) 112 mΩ | ≤ 28 mW at 0.5 A | 0.2 mm for 6.5 mm (Q4) and 16.6 mm (Q6), 0.3 mm for 0.8 mm (Q5, Q7); 7–33 mΩ before the connector moved to the far end. This sets the firmware's 0.5 A limit |
+| Strip output, H-bridge → J3 | 70 mΩ (Q4), 108 mΩ (Q6), 84–85 mΩ (Q5, Q7) | ≤ 27 mW at 0.5 A | 0.2 mm for 18 mm (Q4), 28 mm (Q6) and 22 mm (Q5, Q7), partly on In2.Cu: longer thin sections since the switch change of 2026-12-19 (the peg holes cut the OUT_A track along the edge on B.Cu), resistance about as before for OUT_A, 20 mΩ more for OUT_B; 7–33 mΩ before the connector moved to the far end. This sets the firmware's 0.5 A limit |
 | H-bridge → sense resistor RS2 | 2 and 10 mΩ | 3 mW at 0.5 A | 0.6 mm |
 
 ## Before ordering
@@ -124,11 +124,15 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
    datasheet as done for version 1.
 6. TUSB320LI: I2C address 0x47 expected (ADDR pin on GND; scan at bring-up). Its enable sequence (3.3 V first, enable about 150 ms after VBUS) is the reset path the datasheet describes (SLLSEP2D section 7.3.1, tI2C_EN 100 ms); the first read after plugging in may fail, then the firmware keeps the default input limit until the next measurement.
 7. Sense resistors are not Kelvin-routed as separate nets.
-   The side buttons' footprint (`generator/own.pretty/SW_SPST_CK_PTS840_PM`) is drawn from C&K's data sheet
-   (page B-35) and not checked against a part: plated holes 0.65 mm with 0.95 mm pads (0.15 mm ring, 0.475 mm
-   to the board edge, hence the board rule "copper to edge" 0.45 instead of 0.5 mm; AISLER asks for 0.3 mm),
-   covered by solder mask on the bottom. The switch is not rated for sideways load on the actuator: the
-   enclosure must guide the plunger and limit its travel.
+   The side buttons' footprint (`generator/own.pretty/SW_SPST_CK_PTS845_P`) is drawn from the PTS845 data
+   sheet (Littelfuse CM.12/12/24, page 2) and not checked against a part. Open points: (a) the data sheet
+   shows no circuit for the three leads; the footprint takes the centre lead as the contact and the two outer
+   leads as common (as the Alps SKRT of the same land pattern), outer leads and bracket on GND: **check a
+   part with a meter before soldering four of them**; (b) the outer lead pads are 0.15 mm narrower and the
+   bracket pads 0.1 mm shorter than drawn, for 0.25 mm between copper and the unplated peg holes (AISLER's
+   minimum); (c) the bracket pads end 0.45 mm from the board edge (board rule "copper to edge" 0.45 mm;
+   AISLER asks for 0.3 mm), the stem ends 0.1 mm outside the edge: the enclosure's plunger has to reach in;
+   (d) no strength figure in the data sheet; the enclosure must guide the plunger and limit its travel.
 8. **NFC is unverified:** (a) whether the tag's unpowered supply pin loads the I2C bus (not in the datasheet;
    if it does, hold GPIO13 high permanently: 195 µA typ.); (b) coil tuning: 2.1 µH with the chip's 50 pF and
    C28 = 15 pF is calculated, the cell and the copper planes detune it, trim C28 in the enclosure; (c) the coil

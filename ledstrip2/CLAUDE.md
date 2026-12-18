@@ -24,7 +24,7 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
 - The owner will not measure a strip (2026-12-17): the device has to work with the usual two-wire strings sold in
   Germany. Envelope and sources: `requirements.md`, *Strip envelope*. Consequence in firmware: the
   full-brightness current is a runtime value set by eye with the buttons (NVS key `strip/imax`, default 100 mA,
-  limit 500 mA because of 0.2 mm sections in the output tracks, up to 112 mΩ per leg), and a short is detected at 1.7 V instead of by current.
+  limit 500 mA because of 0.2 mm sections in the output tracks, up to 108 mΩ per leg), and a short is detected at 1.7 V instead of by current.
 
 ## Decisions (details in requirements.md)
 
@@ -61,7 +61,18 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   before routing cost 3–9 connections. Two silkscreen texts ("A" at J3, "+" of the holder) were moved in the
   routed board and in the generator alike. Reproducing the shipped board needs these steps; a fresh run will
   give a different, probably incomplete route.
-- Side buttons changed to C&K PTS840 ESDPM on the routed board (2026-12-18), without a new routing run:
+- Side buttons changed again to C&K PTS845 with pegs (2026-12-19, owner: the enclosure does not exist yet, so
+  3.3 mm height is fine). Much harder than the PTS840 swap: the leads reach 0.75 mm deeper into the board and
+  the unplated peg holes (x = 101.95) cut the OUT_A track that ran along the edge on B.Cu. What worked:
+  remove what collides, then **also remove** (not just unlock: Freerouting does not rip up existing wires)
+  every track left of x = 108.5 between y = 124 and 173 except the supply nets right of x = 105.6, keep vias
+  that still hold a remaining track, Freerouting with 200 passes (1 of 16 variants of those two limits closed
+  all connections), import, `widen_power` (without it the strip output had twice the resistance; it needs the
+  board under the project's name for the net classes), `widen_necks`, `split_t_junctions`,
+  `narrow_violators`, then remove dangling stubs DRC pass by pass. Each step in its own Python process: after
+  some 100,000 temporary objects pcbnew returns bare `SwigPyObject`s or crashes (`split_t_junctions` now
+  works on plain integers for that reason). Scripts were in the session scratchpad only.
+- Before that, side buttons changed to C&K PTS840 ESDPM on the routed board (2026-12-18), without a new routing run:
   footprints swapped with pcbnew, the tracks and vias that violated the new pads/holes removed (GND stubs,
   BTN_UP/DOWN/MODE behind the switches, one I2C_SCL piece on In2.Cu, one LED_FULL_K via), everything else
   locked, `dsn_ses.py export`, Freerouting (13 open ends, 0 left, seconds), `merge_ses`, dangling stubs removed.
