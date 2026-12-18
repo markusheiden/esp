@@ -51,6 +51,6 @@ Fuel gauge TDFN-14;U8;ADI MAX17260SETD+T;1;4;175-MAX17260SETD+TCT-ND;3.94;verifi
 12-bit DAC SOT-23-6;U9;Microchip MCP4725A1T-E/CH;1;4;MCP4725A1T-E/CHCT-ND;1.17;verified
 Current-sense amplifier TSOT-23-8;U10;TI INA190A1IDDFR;1;4;296-INA190A1IDDFRCT-ND;2.15;verified
 NFC tag NTAG I2C plus 1k, TSSOP-8, -40..105 degC, 5900 in stock on 2026-12-18;U11;NXP NT3H2111W0FTTJ;1;4;568-12902-1-ND;1.26;verified
-NFC coil 15 x 15 mm with ferrite, 2.1 uH, self-adhesive, soldered to TP8/TP9 (not on the BOM; alternative 15 x 25 mm 3.1 uH: 1462360101, then R30 = 390 pF and C28 open);-;Molex 1462360151;1;4;900-1462360151-ND;1.86;verified
+NFC coil 15 x 15 mm with ferrite, 2.1 uH, self-adhesive, soldered to TP8/TP9 (not on the BOM, alternative 15 x 25 mm 3.1 uH: 1462360101, then R30 = 390 pF and C28 open);-;Molex 1462360151;1;4;900-1462360151-ND;1.86;verified
 C 0603 15p C0G 50 V (coil tuning, value to trim);C28;Murata GRM1885C1H150JA01D;1;10;490-1407-1-ND;0.10;part and code NOT read on digikey.de: check
 R 0603 0R (place for a series capacitor);R30;Yageo RC0603JR-070RL;1;10;311-0.0GRCT-ND;0.03;part and code NOT read on digikey.de: check
