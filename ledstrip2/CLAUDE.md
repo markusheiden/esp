@@ -61,6 +61,13 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   before routing cost 3–9 connections. Two silkscreen texts ("A" at J3, "+" of the holder) were moved in the
   routed board and in the generator alike. Reproducing the shipped board needs these steps; a fresh run will
   give a different, probably incomplete route.
+- Side buttons changed to C&K PTS840 ESDPM on the routed board (2026-12-18), without a new routing run:
+  footprints swapped with pcbnew, the tracks and vias that violated the new pads/holes removed (GND stubs,
+  BTN_UP/DOWN/MODE behind the switches, one I2C_SCL piece on In2.Cu, one LED_FULL_K via), everything else
+  locked, `dsn_ses.py export`, Freerouting (13 open ends, 0 left, seconds), `merge_ses`, dangling stubs removed.
+  This local repair is the way to make small footprint changes; pruning the cut nets back too far left one
+  connection open, so cut only what collides. pcbnew crashes on the third `LoadBoard` in one process, and a
+  track list goes stale after `Remove` (take `list(b.GetTracks())` once).
 - `verify.py` reads only the generated board (kiutils fails on the file pcbnew saves after routing); the routed
   board is covered by DRC with `--schematic-parity`.
 - A footprint changed by removing pads must be written to the project library as text (`gen_pcb.py`, holder):
@@ -70,7 +77,7 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   sections; every two-pass variant (0.4 mm necks first; supply nets alone first, then `lock` or `keep`) had wider
   tracks and 6–10 open connections. `route/current_paths.py` gives resistance and loss per high-current path:
   run it after every routing, DRC does not see undersized tracks.
-- The rules (clearance 0.15 mm, net classes, `npth_inside_courtyard` ignored) are only in the committed
+- The rules (clearance 0.15 mm, net classes, `npth_inside_courtyard` and `pth_inside_courtyard` ignored, copper to edge 0.45 mm) are only in the committed
   `ledstrip2.kicad_pro`; no generator script writes it.
 - `kicad-cli pcb drc --schematic-parity` reports parity 0 when no schematic of the same base name lies next to the
   board. Always check in a folder with both.

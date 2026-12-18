@@ -23,11 +23,11 @@ Requirements and design decisions: `../requirements.md` (section *Revision A as 
 | LED supply | TPS63802 buck-boost (U4), set by MCP4725 DAC (U9, 0x62) and INA190 current sense (U10, RS2 50 mΩ): VLED = 5.02 V − V(DAC) − 0.82 · V(ISENSE) |
 | Output | H-bridge Q4/Q5 (P) + Q6/Q7 (N) with interlock, strip connector J3 at the bottom edge left of the USB-C socket (owner request 2026-12-18) |
 | NFC | NT3H2111 tag (U11, I2C 0x55) holding the Matter pairing code, supplied from GPIO13 only while the firmware writes it; read by a phone from the field alone. Stick-on coil soldered to the pads TP8/TP9 (2 × 2 mm, right edge at mid-length), tuning parts C28/R30 |
-| Controls | on/off (SW1, also BOOT), + (SW3), − (SW4), mode (SW5) on the left edge, 12 mm apart and symmetric to the middle of that edge; reset SW2 centred between the long edges |
+| Controls | on/off (SW1, also BOOT), + (SW3), − (SW4), mode (SW5) on the left edge, 12 mm apart and symmetric to the middle of that edge: C&K PTS840 ESDPM (owner request 2026-12-18: sturdier than version 1's Panasonic EVQ-P7C; same body and actuator position, but the two front leads are soldered into plated holes and take the push force; ESD pin to GND). Reset SW2 centred between the long edges |
 
 Pin assignment: `../firmware/README.md`. 106 parts on the board (97 to buy, 9 test points and coil pads), `BOM.csv` from
 `generator/gen_bom.py`. Parts come from **DigiKey**: `order_list.csv` has an order code for every line, read on
-digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €44 of parts per board, about €191 for 3 boards with spares; the two NFC passives C28/R30 have unchecked order codes). Open there:
+digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per board, about €197 for 3 boards with spares; the two NFC passives C28/R30 have unchecked order codes). Open there:
 
 - L1 is the CODACA CSEB0420H-2R2M (21 mΩ, 6.3 A saturation) on the Coilcraft XAL4020 land pattern: the XAL is
   no longer carried by DigiKey. Its terminals (0.88 × 3.5 mm, 1.6 mm gap, from the datasheet) land on the pads
@@ -36,7 +36,7 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €44 of parts per boar
   same pins, enable polarity and registers; I2C address 0x47 instead of 0x61 (set in the firmware). The
   TUSB320RWBR (0–70 °C) would have been the only part on the board not rated for frost.
 - Temperature (ratings read from datasheets or DigiKey on 2026-12-18): all ICs, connectors, inductors, LEDs and
-  the cell holder are rated to −40 °C or colder; the five push buttons (EVQ-P7C01P, TL3342) to −20…+70 °C. The
+  the cell holder are rated to −40 °C or colder; the reset button (TL3342) to −20…+70 °C. The
   cell sets the real limit: discharge down to −10 °C (Samsung 35E) or −20 °C (Panasonic NCR18650B), charging
   only at 0–45 °C (the charger's TS window with TH1 blocks it outside). The bare board is not protected against
   moisture: outdoors it needs a sealed enclosure.
@@ -66,7 +66,7 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €44 of parts per boar
   0.25–0.45 mm with ≥ 0.1 mm ring, copper to edge ≥ 0.3 mm, unplated hole to copper ≥ 0.25 mm, plated slots
   ≥ 0.7 mm, silkscreen ≥ 0.15 mm lines and 0.8 mm text). Board rules (`ledstrip2.kicad_pro`): clearance
   0.15 mm, track ≥ 0.2 mm, net class Power 0.6 mm, vias 0.6/0.3 mm (supply vias 1.0/0.45 mm), copper to edge
-  0.5 mm.
+  0.45 mm.
 - **Why not 0.2 mm clearance:** tried on this board. The fuel gauge (U8) and the USB-C detector (U7) have
   0.4 mm pin pitch; a 0.2 mm track cannot leave a pin with 0.2 mm to its neighbours, so the router left 38
   connections open. With 0.15 mm pin exits it routed, but then drew 199 track segments at 0.15 mm, which is the
@@ -75,10 +75,10 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €44 of parts per boar
   B.Cu with one 1.0/0.45 mm via per end: VBUS socket → charger (1.0 mm), charger → sense resistor (1.0 mm),
   sense resistor → reverse-polarity FET (0.8 mm); on F.Cu the LED converter's two inductor tracks. Everything
   else by Freerouting 2.6.0 in one pass: 1966 track segments, 192 vias.
-- **Checks (kicad-cli 10.0.8, 2026-12-17):** ERC 0. DRC 0 errors, 0 unconnected, schematic parity 0. Three
-  `silk_edge_clearance` warnings (outlines of U1 and J1 at the edge, intended). One rule is switched off in the
-  project file: `npth_inside_courtyard` (the buttons' locating holes lie under the courtyard of the cell holder on
-  the other side). `generator/verify.py` (run on the generated board before routing; it cannot read the routed file): nets of
+- **Checks (kicad-cli 10.0.8, 2026-12-18):** ERC 0. DRC 0 errors, 0 unconnected, schematic parity 0. Three
+  `silk_edge_clearance` warnings (outlines of U1 and J1 at the edge, intended). Two rules are switched off in the
+  project file: `npth_inside_courtyard` and `pth_inside_courtyard` (the side buttons' plated holes lie under the
+  courtyard of the cell holder on the other side; their leads are 0.5 mm long and do not come through). `generator/verify.py` (run on the generated board before routing; it cannot read the routed file): nets of
   schematic and board equal `design.py`. The module pads, GPIO
   numbers and the firmware's pin defaults were compared one by one: they agree.
 - **The rules live in `ledstrip2.kicad_pro`** (clearance, net classes, the switched-off check). The generator does
@@ -124,6 +124,11 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €44 of parts per boar
    datasheet as done for version 1.
 6. TUSB320LI: I2C address 0x47 expected (ADDR pin on GND; scan at bring-up). Its enable sequence (3.3 V first, enable about 150 ms after VBUS) is the reset path the datasheet describes (SLLSEP2D section 7.3.1, tI2C_EN 100 ms); the first read after plugging in may fail, then the firmware keeps the default input limit until the next measurement.
 7. Sense resistors are not Kelvin-routed as separate nets.
+   The side buttons' footprint (`generator/own.pretty/SW_SPST_CK_PTS840_PM`) is drawn from C&K's data sheet
+   (page B-35) and not checked against a part: plated holes 0.65 mm with 0.95 mm pads (0.15 mm ring, 0.475 mm
+   to the board edge, hence the board rule "copper to edge" 0.45 instead of 0.5 mm; AISLER asks for 0.3 mm),
+   covered by solder mask on the bottom. The switch is not rated for sideways load on the actuator: the
+   enclosure must guide the plunger and limit its travel.
 8. **NFC is unverified:** (a) whether the tag's unpowered supply pin loads the I2C bus (not in the datasheet;
    if it does, hold GPIO13 high permanently: 195 µA typ.); (b) coil tuning: 2.1 µH with the chip's 50 pF and
    C28 = 15 pF is calculated, the cell and the copper planes detune it, trim C28 in the enclosure; (c) the coil
