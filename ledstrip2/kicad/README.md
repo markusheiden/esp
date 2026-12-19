@@ -72,9 +72,9 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
   MPD's drawing (rev. G, 2024-08-21) shows the holes as optional, for 2-56 screws or eyelets; nothing but the two
   pins protrudes below the base, and it names adhesive or double-sided tape as an alternative.
 - **Thermistors on the bottom side** (owner 2026-12-19: the holder's floor is open at the left and right):
-  `gen_pcb.py` puts TH1 and TH2 on the bottom, 7 mm beside the cell axis (`TH_SIDE`, `TH1_Y`, `TH2_Y`). **These
-  positions are assumed**: MPD's drawing does not show the openings. Measure them on a holder (position and size
-  of an opening, relative to a pin) before the routing run, otherwise the holder may not sit flat. The parts are
+  `gen_pcb.py` puts TH1 and TH2 on the bottom, 7 mm beside the cell axis (`TH_SIDE`, `TH1_Y`, `TH2_Y`). The owner
+  confirmed the 7 mm on 2026-12-19; the positions along the board are not confirmed and MPD's drawing does not
+  show the openings: check on a holder that it sits flat over the parts before ordering. The parts are
   0.8 mm high and must be soldered before the holder; they read the air beside the cell unless a gap filler
   couples them to it.
 - Made for **AISLER** 4-layer (35 µm, ENIG; rules read 2026-12-17: track and spacing ≥ 0.125 mm, via drill

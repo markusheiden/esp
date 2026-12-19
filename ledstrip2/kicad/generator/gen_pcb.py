@@ -35,10 +35,9 @@ HOLDER_HOLES = {"plus": 8.445, "minus": 64.055}
 HOLES = {"none": (), "minus": ("minus",), "plus": ("plus",), "both": ("plus", "minus")}[os.environ.get("LS_HOLES", "both")]
 HOLE_KEEPOUT = 1.6 + 0.25     # hole radius + hole clearance of the board rules
 # Thermistors on the bottom side under the holder (owner 2026-12-19: the holder's floor is open at the left and at
-# the right, so a part on the board can face the cell there). ASSUMED positions, not measured: TH_SIDE is the
-# distance from the cell axis to the middle of the opening, TH1_Y/TH2_Y the position along the board. The MPD
-# drawing does not show the openings: measure them on a holder before ordering boards, otherwise the holder may
-# not sit flat. A cell of 18.6 mm diameter is 3.2 mm above the holder's floor line 7 mm beside its axis, the
+# the right, so a part on the board can face the cell there). TH_SIDE is the distance from the cell axis to the
+# middle of the opening (7 mm: confirmed by the owner on 2026-12-19); TH1_Y/TH2_Y, the positions along the board,
+# are not confirmed and the MPD drawing does not show the openings: check on a holder that it sits flat. A cell of 18.6 mm diameter is 3.2 mm above the holder's floor line 7 mm beside its axis, the
 # thermistor is 0.8 mm high (Murata NCU18): solder it before the holder.
 TH_SIDE = 7.0
 TH1_Y, TH2_Y = Y0 + 70.0, Y0 + 76.0
