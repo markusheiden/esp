@@ -65,7 +65,9 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
   no NFC); the generator of that commit is already this layout.
 - **The holder's two 3.2 mm mounting holes are back** (owner 2026-12-19): `gen_pcb.py` places both by default
   (`LS_HOLES=both|minus|plus|none`); fuse and reverse-polarity FET sit right of the hole near the plus pin. The
-  board routed with both (1 of 13 router runs with both holes was complete).
+  board routed with both (2 of 21 router runs with both holes were complete). Copper that is not ground starts
+  1.9 mm (plus-end hole, a VBUS via and track) and 2.1 mm (minus-end hole) from the hole centres: a screw head
+  or nut wider than 3.5 mm needs an insulating washer, or use nylon screws.
   MPD's drawing (rev. G, 2024-08-21) shows the holes as optional, for 2-56 screws or eyelets; nothing but the two
   pins protrudes below the base, and it names adhesive or double-sided tape as an alternative.
 - **Thermistors on the bottom side** (owner 2026-12-19: the holder's floor is open at the left and right):
@@ -87,11 +89,12 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
   VBUS socket → charger, charger → sense resistor, sense resistor → reverse-polarity FET, VSYS charger → LED
   converter (1.0 mm), both strip outputs from the bridge to J3 (1.0 mm, 0.7 mm below the last button) and the
   USB data lines (0.2 mm, 0.2 mm apart, along the right edge); on F.Cu the charger's switch node, bootstrap,
-  REGN and PMID capacitors, the LED converter's inductor tracks and the cell minus. Everything else by
-  Freerouting 2.6.0 in one pass: 1828 track segments, 196 vias. After routing, by script: one stray via with its
-  stub removed, and a direct F.Cu link from the charger's inductor to its output capacitors added (the router
-  had joined them only through a 0.3 mm track on In2.Cu), for which the ground link between C18 and C19 gave
-  way to a ground via at C19.
+  REGN and PMID capacitors, the LED converter's inductor tracks, VLED from the output capacitor to both
+  high-side FETs and the cell minus. Everything else by Freerouting 2.6.0 in one pass: 2089 track segments,
+  188 vias. After routing, by script: (a) the 3.3 V regulator's VSYS feed, which the router had counted as
+  connected through a cut-off piece of the In2.Cu pour, joined with a 0.2 mm track over three layers (33 mm
+  long, 0.1 A); (b) the fuel gauge's sense pin on the charger side taken straight to the pad of RS1 instead of
+  to the supply via 0.8 mm before it; (c) two dangling ground stubs on In2.Cu removed.
 - **Checks (kicad-cli 10.0.8, 2026-12-19, with zones refilled):** ERC 0. DRC 0 errors, 0 unconnected, schematic parity 0. Three
   `silk_edge_clearance` warnings (outlines of U1 and J1 at the edge, intended) and two `lib_footprint_mismatch` warnings (TH1, TH2: their courtyards are removed on the board because they lie inside the holder's). Two rules are switched off in the
   project file: `npth_inside_courtyard` and `pth_inside_courtyard` (the side buttons' unplated peg holes lie under the
@@ -110,17 +113,18 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
 | --- | --- | --- | --- |
 | VBUS, socket J1 → charger U2 | 16 mΩ | 145 mW at 3 A | 0.25 mm for 1.7 mm (pin exits) |
 | Charger U2 → inductor L1 (switch node) | 5 mΩ | 42 mW at 3 A | 0.25 mm for 1.5 mm (pin exits) |
-| Inductor L1 → charger (VSYS) | 7 mΩ | 65 mW at 3 A | 0.3 mm for 2.6 mm between the ground pads of C18 and C19 |
+| Inductor L1 → charger (VSYS) | 4 mΩ | 32 mW at 3 A | 0.8 mm |
 | Charger pin PMID → C2, C15 | 5 and 6 mΩ | ripple only | 0.25–0.3 mm for 2.8 mm (pin exit) |
 | Charger U2 → sense resistor RS1 | 20 mΩ | 177 mW at 3 A | 0.25 mm for 2.3 mm (pin exits) |
 | RS1 → reverse-polarity FET Q3 | 10 mΩ | 85 mW at 3 A | 0.4 mm |
 | Q3 → fuse F1 → cell plus | 1 + 3 mΩ | 39 mW at 3 A | 0.8 mm |
-| Cell minus → protection FETs | 2 + 5 mΩ | 55 mW at 3 A | 0.6 mm |
+| Cell minus → protection FETs | 2 + 4 mΩ | 55 mW at 3 A | 0.6 mm |
 | Charger → LED converter U4 (VSYS) | 25 mΩ | 73 mW at 1.7 A | 0.4 mm |
+| Charger → 3.3 V regulator U5 (VSYS) | 107 mΩ | 1 mW at 0.1 A (11 mV) | 0.2 mm for 33 mm (link added by script, see *Board*) |
 | LED converter U4 ↔ inductor L2 | 5.5 mΩ each | 22 mW at 2 A | 0.25 mm for 2.8 mm (pin width) |
-| LED converter → H-bridge (VLED) | 20 mΩ (Q4), 26 mΩ (Q5) | ≤ 26 mW at 1 A | **0.2 mm for 6.3 and 9.2 mm** |
+| LED converter → H-bridge (VLED) | 11 mΩ (Q4), 7 mΩ (Q5) | ≤ 11 mW at 1 A | 0.4 mm |
 | Strip output, H-bridge → J3 | 38 mΩ (Q4, Q6, Q7), 42 mΩ (Q5) | ≤ 42 mW at 1 A | 0.4 mm (stubs at the FET pads); target was below 30 mΩ |
-| H-bridge → sense resistor RS2 | 12 and 9 mΩ | 12 mW at 1 A | **0.2 mm for 1.7 mm** |
+| H-bridge → sense resistor RS2 | 12 mΩ (Q6), 7 mΩ (Q7) | 12 mW at 1 A | **0.2 mm for 1.5 mm** (Q6's leg, on In2.Cu) |
 
 The currents are the worst case of each path (3 A = charger input limit and the charger's supplement mode; the
 charge current itself is 1.75 A). The table shows the best route per path; parallel copper is not counted.
@@ -133,6 +137,8 @@ charge current itself is 1.75 A). The table shows the best route per path; paral
 | LED converter capacitors | C4 1.2 mm, C5 1.2 mm; ground vias 1.0 mm beside C4, C5 and C12 |
 | Other supply capacitors | C7 1.3 mm (U5), C22 2.7 mm (U8), C24 3.3 mm (U9), C21 4.3 mm (U8), C25 4.5 mm (U10) |
 | USB data lines | D+ 96.6 mm (F.Cu 7.4, B.Cu 78.2, In2.Cu 11.0; 3 vias), D− 88.2 mm (F.Cu 10.8, B.Cu 77.5; 2 vias): 8.4 mm apart in length (about 55 ps). Side by side with 0.17–0.49 mm between them for 80 % of the length; the rest (around the socket's ESD protection, router-made) is not paired |
+| Sense taps | Fuel gauge: both sense pins on own tracks to the pads of RS1. Strip amplifier U10: its input shares 0.85 mm of 1.0 mm track with the bridge current before RS2 (about 0.4 mΩ of 50 mΩ, under 1 %) |
+| Holder holes | nearest copper not on ground 1.9 mm (plus end) and 2.1 mm (minus end) from the centre; hole radius 1.6 mm |
 | Smallest copper spacing / track width | 0.15 mm (rule) / 0.2 mm |
 
 ## Before ordering
@@ -179,9 +185,9 @@ charge current itself is 1.75 A). The table shows the best route per path; paral
    and where it can sit in the enclosure (wires to TP8/TP9 as short as possible, twisted); (d) whether Apple
    Home offers pairing from an NFC tag; (e) FD and VOUT of the tag are not connected. The tag makes the pairing
    code readable by anyone who can touch the device, like a printed QR code.
-9. Thin sections left by the router (table above): VLED from the converter to the bridge (0.2 mm for up to
-   9 mm, 1 A) and the bridge's ground to RS2 (0.2 mm for 1.7 mm). The strip output legs have 38–42 mΩ instead
-   of the 30 mΩ aimed at (about 4 % of the output power at 1 A and 4.5 V over both legs). `../open.md`.
+9. Left below target (table above): the strip output legs have 38–42 mΩ instead of the 30 mΩ aimed at (about
+   2 % of the output power at 1 A and 4.5 V over both legs), the bridge's ground has 0.2 mm for 1.5 mm, and the
+   3.3 V regulator is fed through 33 mm of 0.2 mm track. `../open.md`.
 
 ## Regenerating
 

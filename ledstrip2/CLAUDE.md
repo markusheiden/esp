@@ -10,8 +10,8 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   **Routed again on 2026-12-19** with the CC lines on the ESP's ADC instead of the TUSB320 (see Decisions), the
   1 A output, the thermistors on the bottom side under the holder (7 mm beside the cell axis, confirmed by the
   owner; position along the board not confirmed) and both holder mounting holes (`LS_HOLES=both`): DRC 0 errors,
-  0 unconnected, schematic parity 0. Not reached: VLED tracks to the bridge 0.2 mm, output legs 38–42 mΩ
-  (target 30), USB lines paired for 80 % only, sense taps unchanged (`open.md`).
+  0 unconnected, schematic parity 0. Not reached: output legs 38–42 mΩ (review target 30), USB lines paired
+  for 80 % only, bridge ground 0.2 mm for 1.5 mm, 3.3 V regulator fed through 33 mm of 0.2 mm track (`open.md`).
   **Not reviewed by a person and not ready to order**; no fab data. Open points: `kicad/README.md`,
   *Before ordering*.
 - Owner decisions 2026-12-17: parts from **DigiKey** (`kicad/order_list.csv`, codes read on digikey.de that day;
@@ -88,15 +88,18 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   This local repair is the way to make small footprint changes; pruning the cut nets back too far left one
   connection open, so cut only what collides. pcbnew crashes on the third `LoadBoard` in one process, and a
   track list goes stale after `Remove` (take `list(b.GetTracks())` once).
-- Routing run of 2026-12-19 (both holder holes, no TUSB320): 1 of 13 runs complete, the one with
-  `LS_VAR="SW2:0,0.4"` (now in `gen_pcb.py`). What made it possible: the strip outputs entirely by hand on B.Cu
-  (a via beside each bridge FET pad; with only the trunk locked, the router's thin F.Cu feeders doubled the
-  resistance), VSYS charger → U4 and the USB pair as locked B.Cu tracks, the charger's capacitors with locked
-  F.Cu tracks. Gate every placement change with a DRC of the prepared board before routing (locked tracks can
-  short among themselves; a ground via under C2 landed on the VBAT_CHG track and was taken out afterwards, so
-  the generator now differs from the routed board by that one via). After routing check L1 → C18/C19: the
-  router again joined them only through In2.Cu; a 0.3 mm F.Cu link between the capacitors' ground pads was
-  added by script. Freerouting does not pair the USB lines around U6.
+- Routing run of 2026-12-19 (both holder holes, no TUSB320): 2 of 21 runs complete (`LS_VAR="SW2:0,0.4"`,
+  then with VLED locked too `SW2` 0.2 mm lower than originally, now in `gen_pcb.py`). What made it possible: the
+  strip outputs entirely by hand on B.Cu (a via beside each bridge FET pad; with only the trunk locked, the
+  router's thin F.Cu feeders doubled the resistance), VSYS charger → U4 and the USB pair as locked B.Cu tracks,
+  the charger's capacitors and VLED with locked F.Cu tracks. Gate every placement change with a DRC of the
+  prepared board before routing (locked tracks can short among themselves: a ground via under C2 sat on the
+  VBAT_CHG track). **"0 unrouted" from Freerouting is not complete:** it counts the In2.Cu VSYS pour as
+  connecting, but the refilled pour is cut into islands. Both complete runs had one such gap (L1 → C18/C19,
+  then the feed of U5); closed by script with a grid search over F.Cu/In2.Cu/B.Cu (scratchpad only). Always
+  read `unconnected_items` after a DRC with `--refill-zones` and the `NOT CONNECTED` lines of
+  `current_paths.py`. Freerouting does not pair the USB lines around U6. Removing a dangling stub can expose the
+  next piece: repeat DRC until none is left.
 - `verify.py` reads only the generated board (kiutils fails on the file pcbnew saves after routing); the routed
   board is covered by DRC with `--schematic-parity`.
 - A footprint changed by removing pads must be written to the project library as text (`gen_pcb.py`, holder):

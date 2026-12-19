@@ -9,25 +9,26 @@ found in the review were corrected on 2026-12-19.
 ## Board, after the routing run of 2026-12-19
 
 The board was routed again with the new circuit (no TUSB320, 1 A output, thermistors under the holder, both
-holder holes): DRC 0 errors, 0 unconnected, schematic parity 0. 1 of 13 router runs with both holes was
-complete, so routing stays fragile; whatever is changed below belongs into one further run or is done by hand in
-KiCad. Measured values: `kicad/README.md`, *Supply paths* and *Distances*.
+holder holes): DRC 0 errors, 0 unconnected, schematic parity 0. 2 of 21 router runs with both holes were
+complete, so routing stays fragile; whatever is changed below is best done by hand in KiCad.
+Measured values: `kicad/README.md`, *Supply paths* and *Distances*.
 
 Done in this run (removed from the list): charger capacitors at the PMID pin (C2 1.2 mm, C15 2.9 mm), thermistors
-on the bottom side, wide VSYS feed to the LED converter (25 mΩ, at least 0.4 mm; was 62 mΩ), neck in the cell
-minus path (now 0.6 mm and wider), ground vias beside C4/C5/C12, holder mounting holes, CC circuit on the board.
+on the bottom side, wide VSYS feed to the LED converter (25 mΩ, at least 0.4 mm; was 62 mΩ), wide VLED to the
+bridge (7–11 mΩ, at least 0.4 mm), neck in the cell minus path (now 0.6 mm and wider), ground vias 1.0 mm beside
+C4/C5/C12, fuel gauge sense pins on own tracks to the pads of RS1, holder mounting holes, CC circuit on the board.
 
 | # | Issue | Evidence | Proposed change |
 | --- | --- | --- | --- |
 | 1 | **USB data lines are only partly a pair** (owner requirement 2026-12-19) | Side by side on B.Cu for 78 mm (0.2 mm apart); around the socket's ESD protection the router separated them: D+ 96.6 mm with 11 mm on In2.Cu and 3 vias, D− 88.2 mm with 2 vias, 8.4 mm length difference (about 55 ps; full speed tolerates far more) | Route the socket end by hand in KiCad, or accept |
-| 2 | **Thin VLED tracks to the bridge** | 0.2 mm for 6.3 mm (to Q4) and 9.2 mm (to Q5), 20 and 26 mΩ, 1 A. About +20 K at 1 A (rule of thumb, estimate) | Widen to 0.6 mm by hand; mandatory before running 1 A continuously |
-| 3 | **Strip output legs above target** | 38–42 mΩ per leg (was 70–108 mΩ), at least 0.4 mm wide; the target was below 30 mΩ. Loss over both legs about 80 mW at 1 A (2 %) | Accept, or 1.0 mm also below the last button (no room beside the peg holes without moving the VBAT via) |
-| 4 | **Bridge ground to RS2** | 0.2 mm for 1.7 mm at (109.1, 143.8), 9–12 mΩ in total | Widen by hand |
-| 5 | **Fuel gauge sense tap** | Not checked on the new route; on the board before, CSPH tapped 1.4 mm down the power track behind RS1 (current reads 4–5 % high; percentage unaffected) | Own track from the RS1 pad |
-| 6 | **Strip sense amplifier** | U10's Kelvin connection to RS2 not made as a separate track; C25 is 4.5 mm from U10 (was 11 mm) | Kelvin connection to the RS2 pad |
-| 7 | **Other capacitors far from their pins** | C21 (U8) 4.3 mm, C24 (U9) 3.3 mm | Closer |
-| 8 | **Pin exits of the charger** | 0.25 mm for 1.5–2.8 mm at the QFN pins (pin width) on VBUS, SW, PMID and BAT; largest loss 177 mW at 3 A on charger → RS1 (20 mΩ) | Accept (pin pitch), or copper areas instead of tracks by hand |
-| 9 | **Thermistor positions along the board** | 7 mm beside the cell axis confirmed by the owner; TH1 at 70 mm and TH2 at 76 mm from the top edge are not confirmed, and MPD's drawing does not show the floor openings | Check on a holder before ordering |
+| 2 | **Strip output legs above the review's target** | 38–42 mΩ per leg (was 70–108 mΩ), at least 0.4 mm wide; the target of 30 mΩ came from the review, not from a datasheet. Loss over both legs about 80 mW at 1 A (2 %) | Accept, or 1.0 mm also below the last button (no room beside the peg holes without moving the VBAT via) |
+| 3 | **Bridge ground to RS2** | Q6's leg: 0.2 mm for 1.5 mm on In2.Cu at (108.9, 143.5), 12.5 mΩ in total; about +20 K on that piece at 1 A (rule of thumb for outer layers, estimate; inner layers run warmer) | Widen by hand |
+| 4 | **Feed of the 3.3 V regulator** | VSYS → U5: 107 mΩ, 33 mm of 0.2 mm track over three layers, added by script because the router had relied on a cut-off piece of the pour. 11 mV at 0.1 A; C7 sits 1.3 mm from U5 | Shorter link by hand |
+| 5 | **Strip sense amplifier** | U10's input shares 0.85 mm of track with the bridge current (under 1 % error); C25 is 4.5 mm from U10 (was 11 mm) | Accept |
+| 6 | **Other capacitors far from their pins** | C21 (U8) 4.3 mm, C24 (U9) 3.3 mm, C22 (U8) 2.7 mm | Closer |
+| 7 | **Pin exits of the charger** | 0.25 mm for 1.5–2.8 mm at the QFN pins (pin width) on VBUS, SW, PMID and BAT; largest loss 177 mW at 3 A on charger → RS1 (20 mΩ) | Accept (pin pitch), or copper areas instead of tracks by hand |
+| 8 | **Thermistor positions along the board** | 7 mm beside the cell axis confirmed by the owner; TH1 at 70 mm and TH2 at 76 mm from the top edge are not confirmed, and MPD's drawing does not show the floor openings | Check on a holder before ordering |
+| 9 | **Holder screws** | Copper that is not ground starts 1.9 mm (plus end: VBUS via and track) and 2.1 mm (minus end) from the hole centres, under solder mask | Nylon screws or insulating washers; or no screws (the holder is held by its pins) |
 | 10 | **Reference texts** | 54 of 106 references have room on the silkscreen; the rest are hidden | Assemble from the position file or the board view |
 
 ### Notes on the changes of 2026-12-19
@@ -38,7 +39,7 @@ minus path (now 0.6 mm and wider), ground vias beside C4/C5/C12, holder mounting
   firmware constants and `LK_STRIP_LIMIT_MA` default 1000 follow the schematic.
   Checked on paper only: converter current limit 4 A min. in boost mode against about 2.2 A peak, RS2 50 mW,
   a short at the 1.8 V probe step now draws about 2.6 A for a few milliseconds. L2's saturation current was
-  not looked up again. Until the VLED tracks are widened (item 2), `LK_STRIP_LIMIT_MA=500` is the cautious build.
+  not looked up again.
 
 ## Firmware
 

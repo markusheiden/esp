@@ -65,8 +65,8 @@ FIXED = {
     "SW1": (BTN_X, YM - 18, 270), "SW3": (BTN_X, YM - 6, 270),
     "SW4": (BTN_X, YM + 6, 270), "SW5": (BTN_X, YM + 18, 270),
     # reset button centred between the long edges
-    # (0.4 mm lower than before: the placement variant of 2026-12-19 that routed completely)
-    "SW2": (XC, YM + 9.8, 0),
+    # (0.2 mm lower than before: the placement variant of 2026-12-19 that routed completely)
+    "SW2": (XC, YM + 9.6, 0),
     # charger
     # (L1 1.5 mm higher than on the board of 2026-12-18: its courtyard then leaves the rows beside the charger's
     # left pins free. There, in pin order: C16 boot capacitor beside BTST and under the inductor's switch pad,

@@ -396,9 +396,11 @@ def power_routes(b):
     if trunk == "full":
         q4, q5, q6, q7 = P("Q4", "1"), P("Q5", "6"), P("Q6", "3"), P("Q7", "3")
         q4m, q5m = (P("Q4", "1")[1] + P("Q4", "2")[1]) / 2, (P("Q5", "5")[1] + P("Q5", "6")[1]) / 2
-        v4, v5 = (q4[0] - 0.85, q4m), (q5[0] + 0.71, q5m)
+        # Q5's via sits above its output pads: the gap between Q5 and Q8 belongs to VLED (below)
+        p7 = P("Q5", "7")
+        v4, v5 = (q4[0] - 0.85, q4m), (q5[0] - 0.14, p7[1] - 1.27)
         v6, v7 = (q6[0] + 0.9, q6[1]), (q7[0] - 0.7, q7[1] + 1.0)
-        for net, v, pads in (("OUT_A", v4, [P("Q4", "1"), P("Q4", "2")]), ("OUT_B", v5, [P("Q5", "5"), P("Q5", "6")]),
+        for net, v, pads in (("OUT_A", v4, [P("Q4", "1"), P("Q4", "2")]), ("OUT_B", v5, [(p7[0] + 0.4, p7[1] - 0.3)]),
                              ("OUT_A", v6, [q6]), ("OUT_B", v7, [(q7[0] - 0.3, q7[1] + 0.3)])):
             via(net, v[0], v[1], 0.6, 0.3)
             for pd in pads:
@@ -407,7 +409,15 @@ def power_routes(b):
         track("OUT_A", B, WU, [v6, (xa, v6[1])])
         track("OUT_A", B, WU, [v4, (xa, v4[1] + 0.8), (xa, 170.2)])
         track("OUT_A", B, WL, [(xa, 170.2), (xa2, 170.2), (xa2, ye), (j1[0], ye)])
-        track("OUT_B", B, WU, [v5, (v5[0], v7[1] - 0.4), v7, (v7[0], yb1), (xb, yb1), (xb, 171.5)])
+        xo = q5[0] + 0.71
+        track("OUT_B", B, WU, [v5, (xo, v5[1] + 0.85), (xo, v7[1] - 0.4), v7, (v7[0], yb1), (xb, yb1), (xb, 171.5)])
+        # VLED: output capacitor C12 -> both high-side FETs, 1 A (the router left 0.2 mm for up to 9 mm here)
+        c12, q5p4, q5p8, q4p4 = P("C12", "1"), P("Q5", "4"), P("Q5", "8"), P("Q4", "4")
+        xv = q5p4[0] + 0.81
+        track("VLED", F, 0.6, [(c12[0] - 0.25, c12[1] + 0.5), (xv, c12[1] + 1.45), (xv, q5p4[1])])
+        track("VLED", F, 0.4, [(xv, q5p4[1]), q5p4, q5p8])
+        track("VLED", F, 0.5, [q5p8, (q5p8[0], q5p8[1] + 0.75), (q4p4[0], q5p8[1] + 0.75)])
+        track("VLED", F, 0.4, [(q4p4[0], q5p8[1] + 0.75), q4p4])
         track("OUT_B", B, WL, [(xb, 171.5), (xb2, 171.5), (xb2, ye - 0.95), (j2[0], ye - 0.95), (j2[0], ye)])
         for net, j in (("OUT_A", j1), ("OUT_B", j2)):
             via(net, j[0], ye, 0.6, 0.3)
