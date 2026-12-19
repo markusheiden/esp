@@ -80,7 +80,10 @@ def thermal_vias(b):
 
 
 # Extra GND vias at ground pins: (part, pad, dx, dy in mm)
-GND_VIAS = []
+# LED converter: its input and output capacitors (the plane was 7 mm away through the top pour only);
+# charger: the two PMID capacitors
+# (C2 shares C15's via: a via of its own below it would sit on the VBAT_CHG track of the bottom layer)
+GND_VIAS = [("C4", "2", 1.0, 0.0), ("C5", "2", 1.0, 0.0), ("C12", "2", 1.0, 0.0), ("C15", "2", 0.0, 1.0)]
 
 
 def gnd_vias(b):
@@ -290,13 +293,63 @@ def power_routes(b):
     c1 = P("C1", "1")
     a4, a9 = P("J1", "A4"), P("J1", "A9")
     vy = a4[1] - 1.25                      # via row above the J1 pads
-    vx = c1[0] + 1.3                       # via right of C1 pad 1
+    vc1 = (c1[0], c1[1] + 1.3)             # via below C1 pad 1 (clear of the holder's mounting hole below it)
     xr = 113.9                             # vertical run right of the plus pin (0.4 mm from its pad)
     xe = a4[0] if abs(a4[0] - xr) > abs(a9[0] - xr) else a9[0]   # the VBUS pad pair farther from the run
     track("VBUS", F, 0.25, [u2, (u2[0], c1[1])])
-    track("VBUS", F, 0.8, [(u2[0], c1[1]), (vx, c1[1])])
-    via("VBUS", vx, c1[1])
-    track("VBUS", B, 1.0, [(vx, c1[1]), (xr, c1[1]), (xr, vy), (xe, vy)])
+    track("VBUS", F, 0.8, [c1, vc1])
+    via("VBUS", *vc1)
+    track("VBUS", B, 1.0, [vc1, (xr, vc1[1]), (xr, vy), (xe, vy)])
+    # Charger, left pin column (top to bottom SW, SW, BTST, REGN, PMID): capacitors directly beside their pins.
+    # SW: both pins up and across to the inductor pad, the boot capacitor's other end straight up into that pad.
+    sw19, sw20, bt, rg, pm = P("U2", "19"), P("U2", "20"), P("U2", "21"), P("U2", "22"), P("U2", "23")
+    l1 = P("L1", "1")
+    xs = sw19[0] - 0.64                    # 0.2 mm right of the boot capacitor's pad, 0.05 mm left of the pin pads
+    ys = l1[1] + 0.75                      # level of the cross track, in the lower half of the inductor pad...
+    ys = min(ys, sw19[1] - 0.65)
+    track("CHG_SW", F, 0.25, [sw19, (xs, sw19[1])])
+    track("CHG_SW", F, 0.25, [sw20, (xs, sw20[1])])
+    track("CHG_SW", F, 0.35, [(xs, sw20[1]), (xs, ys)])
+    track("CHG_SW", F, 0.8, [(xs, ys), (l1[0] + 1.2, ys)])
+    c16a, c16b = P("C16", "1"), P("C16", "2")
+    track("CHG_SW", F, 0.5, [c16b, (c16b[0], ys)])
+    track("CHG_BTST", F, 0.2, [bt, (c16a[0] + 0.5, bt[1]), (c16a[0] + 0.2, c16a[1] + 0.25)])
+    c17a = P("C17", "1")
+    track("CHG_REGN", F, 0.2, [rg, (c17a[0] + 0.85, rg[1]), (c17a[0] + 0.35, c17a[1] - 0.2)])
+    # PMID (input ripple, about 1.2 A RMS at 3 A): down past the REGN capacitor into C2, on to C15
+    c2a, c15a = P("C2", "1"), P("C15", "1")
+    xp = pm[0] - 0.74
+    track("CHG_PMID", F, 0.25, [pm, (xp, pm[1])])
+    track("CHG_PMID", F, 0.3, [(xp, pm[1]), (xp, c2a[1] - 0.2), (c2a[0] + 0.5, c2a[1])])
+    track("CHG_PMID", F, 0.9, [c2a, c15a])
+    # VSYS: charger output capacitors -> LED converter input capacitor (up to 1.7 A at 1 A strip current). The
+    # inner VSYS pour is cut up by signal tracks; this is the one low-resistance path. B.Cu, under the cell.
+    c19, c4 = P("C19", "1"), P("C4", "1")
+    va, vb = (c19[0], c19[1] - 1.45), (c4[0], c4[1] - 1.5)
+    track("VSYS", F, 0.8, [c19, va])
+    via("VSYS", *va)
+    track("VSYS", B, 1.0, [va, (va[0], vb[1] + 1.0), vb])
+    via("VSYS", *vb)
+    track("VSYS", F, 0.8, [vb, c4])
+    track("VSYS", F, 0.5, [c4, (c4[0], P("U4", "10")[1])])
+    track("VSYS", F, 0.4, [(c4[0], P("U4", "10")[1]), P("U4", "10")])
+    # USB data lines as a pair (owner requirement 2026-12-19): from the ESD protection U6 to the module on B.Cu
+    # along the right edge, 0.2 mm wide, 0.2 mm apart, one via per line at each end.
+    dn6, dp4 = P("U6", "6"), P("U6", "4")
+    mdn, mdp = P("U1", "26"), P("U1", "27")
+    xdp, xdn = 121.9, 121.5
+    yv6 = dn6[1] - 1.5
+    track("USB_DN", F, 0.2, [(dn6[0], dn6[1] - 0.5), (xdn - 0.6, yv6)])
+    track("USB_DP", F, 0.2, [(dp4[0], dp4[1] - 0.5), (xdp, yv6)])
+    via("USB_DN", xdn - 0.6, yv6, 0.6, 0.3)
+    via("USB_DP", xdp, yv6, 0.6, 0.3)
+    xm = mdn[0] + 1.2                      # via column right of the module pads
+    track("USB_DN", B, 0.2, [(xdn - 0.6, yv6), (xdn, yv6 - 0.6), (xdn, mdn[1]), (xm, mdn[1])])
+    track("USB_DP", B, 0.2, [(xdp, yv6), (xdp, mdn[1] - 0.4), (xm + 0.8, mdn[1] - 0.4), (xm + 0.4, mdp[1]), (xm, mdp[1])])
+    via("USB_DN", xm, mdn[1], 0.6, 0.3)
+    via("USB_DP", xm, mdp[1], 0.6, 0.3)
+    track("USB_DN", F, 0.2, [(xm, mdn[1]), mdn])
+    track("USB_DP", F, 0.2, [(xm, mdp[1]), mdp])
     for p in (a4, a9):
         via("VBUS", p[0], vy)
         track("VBUS", F, 0.6, [p, (p[0], vy)])
@@ -329,29 +382,39 @@ def power_routes(b):
     tp = P("TP2", "1")                     # test point above the B.Cu track: a via in its pad (nothing is soldered there)
     via("VBAT", tp[0], tp[1], 0.6, 0.3)
     track("VBAT", B, 0.4, [(tp[0], yv), tp])
-    # Strip outputs: H-bridge (middle of the board) -> J3 at the bottom edge, about 50 mm. Two 0.5 mm tracks on
-    # B.Cu along the button edge: right of the buttons' locating holes (x = 102.65), then, below the last button,
-    # at the edge past the fuel gauge's thermal vias. The router joins the bridge FETs to the two start vias.
+    # Strip outputs: H-bridge (middle of the board) -> J3 at the bottom edge, about 55 mm, 1 A. Everything on
+    # B.Cu, where only the cell holder sits: a via beside each bridge FET's output pad, 1.0 mm tracks down the
+    # button side right of the buttons' peg holes (hole edge 102.4), then below the last button 0.7 mm at the
+    # edge, left of the VBAT via and the fuel gauge's thermal vias, and under J3's pads to a via below each pad.
     j1, j2 = P("J3", "1"), P("J3", "2")
-    ya, yb = 145.9, 146.75                 # start vias between the "+" button and the charge LEDs
-    xa, xb = 104.4, 103.65                 # upper run
-    xa2, xb2 = 101.5, 100.8                # lower run
+    xa, xb = 103.25, 104.45                # upper run: OUT_A outside, OUT_B inside
+    xa2, xb2 = 100.85, 101.75              # lower run
+    WU, WL = 1.0, 0.7
     ye = j1[1] + 1.75 + 0.55               # end vias just below the J3 pads
     import os
-    trunk = os.environ.get("LS_TRUNK", "full")   # full | low (only below the last button) | none
+    trunk = os.environ.get("LS_TRUNK", "full")   # full | none
     if trunk == "full":
-        via("OUT_A", xa, ya, 0.6, 0.3)
-        via("OUT_B", xb, yb, 0.6, 0.3)
-        track("OUT_B", B, 0.5, [(xb, yb), (xb, 170.3), (xb2, 170.3), (xb2, ye + 0.85), (j2[0], ye + 0.85), (j2[0], ye)])
-        track("OUT_A", B, 0.5, [(xa, ya), (xa, 171.0), (xa2, 171.0), (xa2, ye), (j1[0], ye)])
-    elif trunk == "low":
-        via("OUT_A", xa2, 172.0, 0.6, 0.3)
-        via("OUT_B", xb2, 171.1, 0.6, 0.3)
-        track("OUT_B", B, 0.5, [(xb2, 171.1), (xb2, ye + 0.85), (j2[0], ye + 0.85), (j2[0], ye)])
-        track("OUT_A", B, 0.5, [(xa2, 172.0), (xa2, ye), (j1[0], ye)])
-    for net, j in (("OUT_A", j1), ("OUT_B", j2)) if trunk != "none" else ():
-        via(net, j[0], ye, 0.6, 0.3)
-        track(net, F, 0.5, [(j[0], ye), (j[0], j[1] + 1.0)])
+        q4, q5, q6, q7 = P("Q4", "1"), P("Q5", "6"), P("Q6", "3"), P("Q7", "3")
+        q4m, q5m = (P("Q4", "1")[1] + P("Q4", "2")[1]) / 2, (P("Q5", "5")[1] + P("Q5", "6")[1]) / 2
+        v4, v5 = (q4[0] - 0.85, q4m), (q5[0] + 0.71, q5m)
+        v6, v7 = (q6[0] + 0.9, q6[1]), (q7[0] - 0.7, q7[1] + 1.0)
+        for net, v, pads in (("OUT_A", v4, [P("Q4", "1"), P("Q4", "2")]), ("OUT_B", v5, [P("Q5", "5"), P("Q5", "6")]),
+                             ("OUT_A", v6, [q6]), ("OUT_B", v7, [(q7[0] - 0.3, q7[1] + 0.3)])):
+            via(net, v[0], v[1], 0.6, 0.3)
+            for pd in pads:
+                track(net, F, 0.4, [v, pd])
+        yb1 = v7[1] + 1.4                  # OUT_B crosses to its run below the bridge
+        track("OUT_A", B, WU, [v6, (xa, v6[1])])
+        track("OUT_A", B, WU, [v4, (xa, v4[1] + 0.8), (xa, 170.2)])
+        track("OUT_A", B, WL, [(xa, 170.2), (xa2, 170.2), (xa2, ye), (j1[0], ye)])
+        track("OUT_B", B, WU, [v5, (v5[0], v7[1] - 0.4), v7, (v7[0], yb1), (xb, yb1), (xb, 171.5)])
+        track("OUT_B", B, WL, [(xb, 171.5), (xb2, 171.5), (xb2, ye - 0.95), (j2[0], ye - 0.95), (j2[0], ye)])
+        for net, j in (("OUT_A", j1), ("OUT_B", j2)):
+            via(net, j[0], ye, 0.6, 0.3)
+            track(net, F, 0.5, [(j[0], ye), (j[0], j[1] + 1.0)])
+    # Cell minus: holder pin -> protection FET Q1 (the router left a 0.2 mm neck here)
+    bn, q1 = P("BT1", "2"), P("Q1", "2")
+    track("BAT_N", F, 0.8, [bn, (q1[0] - 1.5, q1[1]), q1])
     # LED converter: switch pins straight across to the inductor (pad width, 1.2 mm), not around the block
     for net, pin, lpad in (("LED_L1", "9", "1"), ("LED_L2", "7", "2")):
         u, l = P("U4", pin), P("L2", lpad)

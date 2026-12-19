@@ -65,12 +65,18 @@ FIXED = {
     "SW1": (BTN_X, YM - 18, 270), "SW3": (BTN_X, YM - 6, 270),
     "SW4": (BTN_X, YM + 6, 270), "SW5": (BTN_X, YM + 18, 270),
     # reset button centred between the long edges
-    "SW2": (XC, YM + 9.4, 0),
+    # (0.4 mm lower than before: the placement variant of 2026-12-19 that routed completely)
+    "SW2": (XC, YM + 9.8, 0),
     # charger
-    "U2": (U2X, U2Y, 90), "L1": (U2X - 6.3, U2Y - 2.5, 90),
-    "C16": (U2X - 4.5, U2Y + 0.9, 180), "C17": (U2X - 5.1, U2Y + 2.5, 180), "C2": (U2X - 5.9, U2Y + 4.5, 180),
-    # VBUS capacitor directly below the VBUS pin (pin 1), next to the via to the bottom-layer VBUS track
-    "C1": (U2X - 2.025, U2Y + 3.7, 180),
+    # (L1 1.5 mm higher than on the board of 2026-12-18: its courtyard then leaves the rows beside the charger's
+    # left pins free. There, in pin order: C16 boot capacitor beside BTST and under the inductor's switch pad,
+    # C17 beside REGN, then the two PMID capacitors C2/C15 upright below, PMID pads up: 1.6 mm from the pin
+    # instead of 4.8 and 9.6 mm; TI's layout rule puts the PMID capacitor first)
+    "U2": (U2X, U2Y, 90), "L1": (U2X - 6.3, U2Y - 4.0, 90),
+    "C16": (U2X - 4.2, U2Y - 0.75, 180), "C17": (U2X - 4.5, U2Y + 0.83, 180),
+    "C2": (U2X - 3.75, U2Y + 3.36, 270), "C15": (U2X - 5.85, U2Y + 3.36, 270),
+    # VBUS capacitor directly below the VBUS pin (pin 1), the via to the bottom-layer VBUS track below its pad
+    "C1": (U2X - 0.475, U2Y + 3.7, 0),
     "C18": (U2X - 1.0, U2Y - 4.1, 180), "C19": (U2X - 1.0, U2Y - 6.2, 180), "C20": (U2X + 3.2, U2Y - 4.1, 0),
     "R4": (U2X + 4.7, U2Y + 0.1, 0), "R20": (U2X + 4.7, U2Y - 1.5, 0),
     # bottom edge (owner request 2026-12-18): strip connector left, USB-C socket right. Side by side they need
@@ -95,7 +101,7 @@ for _v in filter(None, os.environ.get("LS_VAR", "").split(";")):
     _r, _d = _v.split(":")
     _dx, _dy = map(float, _d.split(","))
     FIXED[_r] = (FIXED[_r][0] + _dx, FIXED[_r][1] + _dy, FIXED[_r][2])
-HOLES_PLUS_ZONE = (113.5, 174.0, 122.6, 184.4)   # fuse and FET with the hole near the plus pin in place
+HOLES_PLUS_ZONE = (107.8, 179.9, 116.2, 184.5)   # fuse and FET with the hole near the plus pin in place
 BTN_STRIP = 103.7  # x < this is reserved for the buttons between the first and the last button
 # zones: (x0, y0, x1, y1), parts in packing order with rotation[, gap between courtyards]. First fit, row by
 # row, on a 0.1 mm grid. The gap leaves routing channels: the autorouter needs them around fine-pitch parts.
@@ -104,20 +110,22 @@ ZONES = [
     ((113.6, 112.3, 122.6, 122.2), [("Q1", 0), ("Q2", 0), ("U3", 0), ("R6", 0), ("C3", 0), ("R7", 0)]),
     ((100.4, 122.4, 122.6, 127.2), [("U9", 0), ("C24", 0), ("R14", 0), ("R15", 0), ("C11", 0), ("TP7", 0), ("C14", 0)]),
     ((BTN_STRIP, 137.8, 122.6, YM + 5.4), [("Q4", 0), ("Q5", 0), ("R25", 0), ("R26", 0), ("Q8", 0), ("Q9", 0),
-                                         ("Q6", 0), ("Q7", 0), ("R18", 0), ("R19", 0), ("RS2", 0), ("U10", 0), ("Q11", 0),
-                                         ("C25", 0), ("R24", 0), ("C26", 0), ("TP4", 0)], 0.5),
+                                         ("Q6", 0), ("Q7", 0), ("R18", 0), ("R19", 0), ("RS2", 0), ("U10", 0), ("C25", 0), ("Q11", 0),
+                                         ("R24", 0), ("C26", 0), ("TP4", 0)], 0.5),
     # beside the reset button
     ((BTN_STRIP, YM + 1.6, 116.0, YM + 12.4), [("R28", 0)], 0.4),
     # NFC tag below its coil pads (pins 1 and 8 face them), right of the reset button
     ((116.4, YM + 5.0, 122.6, YM + 13.4), [("U11", 0), ("R30", 90), ("C28", 90), ("C27", 90)], 0.4),
     # around the charger
-    ((100.4, 170.0, 122.6, 177.8), [("C15", 90), ("R5", 90), ("TP3", 0)], 0.4),
+    ((100.4, 170.0, 122.6, 177.8), [("R5", 90), ("TP3", 0)], 0.4),
     # fuel gauge with its sense resistor left of the plus pin, sensors right of it
     # (U8 kept 1.6 mm off the board edge: its left pin row has to escape towards the edge)
     ((102.0, 177.6, 109.4, 188.4), [("U8", 0), ("RS1", 0), ("C21", 0)], 0.6),
     # where the holder's mounting hole was: reverse-polarity FET, fuse (next to the plus pin)
     # (Q3 turned so that its drain pins face the fuse and the source pins the supply via above it)
-    (HOLES_PLUS_ZONE if "plus" in HOLES else (107.8, 175.7, 113.3, 184.5), [("Q3", 180), ("F1", 90)], 0.3),
+    # (with the hole near the plus pin kept: both side by side between that hole and the pin, fuse lying)
+    (HOLES_PLUS_ZONE, [("Q3", 180), ("F1", 180)], 0.3) if "plus" in HOLES else
+    ((107.8, 176.3, 113.3, 184.5), [("Q3", 180), ("F1", 90)], 0.3),
     # right of the VBUS track that runs down on B.Cu at x = 113.9
     ((115.0, 174.0, 122.6, 182.2), [("R1", 90), ("R2", 90), ("R3", 90), ("R31", 90)], 0.5),
     ((106.9, 184.5, 109.6, 187.2), [("TP2", 0)], 0.0),

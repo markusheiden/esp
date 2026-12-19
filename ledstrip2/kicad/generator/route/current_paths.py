@@ -17,9 +17,10 @@ PATHS = [
     ("CHG_PMID", "U2", "C2", 0), ("CHG_PMID", "U2", "C15", 0),
     ("VBAT_CHG", "U2", "RS1", 3.0), ("VBAT", "RS1", "Q3", 3.0), ("BAT_F", "Q3", "F1", 3.0), ("BAT_P", "F1", "BT1", 3.0),
     ("BAT_N", "BT1", "Q1", 3.0), ("FET_D", "Q1", "Q2", 3.0),
-    ("VSYS", "U2", "U4", 1.0), ("VSYS", "U2", "U5", 0.1), ("LED_L1", "U4", "L2", 1.0), ("LED_L2", "U4", "L2", 1.0),
-    ("VLED", "U4", "Q4", 0.5), ("VLED", "U4", "Q5", 0.5), ("OUT_A", "Q4", "J3", 0.5), ("OUT_A", "Q6", "J3", 0.5),
-    ("OUT_B", "Q5", "J3", 0.5), ("OUT_B", "Q7", "J3", 0.5), ("HB_GND", "Q6", "RS2", 0.5), ("HB_GND", "Q7", "RS2", 0.5),
+    # strip at 1 A / 4.5 V from a cell at 3.0 V: 1.7 A into the LED converter
+    ("VSYS", "U2", "U4", 1.7), ("VSYS", "U2", "U5", 0.1), ("LED_L1", "U4", "L2", 2.0), ("LED_L2", "U4", "L2", 2.0),
+    ("VLED", "U4", "Q4", 1.0), ("VLED", "U4", "Q5", 1.0), ("OUT_A", "Q4", "J3", 1.0), ("OUT_A", "Q6", "J3", 1.0),
+    ("OUT_B", "Q5", "J3", 1.0), ("OUT_B", "Q7", "J3", 1.0), ("HB_GND", "Q6", "RS2", 1.0), ("HB_GND", "Q7", "RS2", 1.0),
 ]
 WIDE = 99.0
 CU = (pcbnew.F_Cu, pcbnew.In1_Cu, pcbnew.In2_Cu, pcbnew.B_Cu)

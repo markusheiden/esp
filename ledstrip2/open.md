@@ -6,36 +6,39 @@ first prototype: nothing is built and the firmware has never run on hardware. Th
 are not measured or simulated. Fixed items are removed from this file; the four documentation errors
 found in the review were corrected on 2026-12-19.
 
-## Next routing run (deferred until the owner asks for it)
+## Board, after the routing run of 2026-12-19
 
-Routing is fragile (1 of 12 and 1 of 16 runs complete), so these belong into one run.
+The board was routed again with the new circuit (no TUSB320, 1 A output, thermistors under the holder, both
+holder holes): DRC 0 errors, 0 unconnected, schematic parity 0. 1 of 13 router runs with both holes was
+complete, so routing stays fragile; whatever is changed below belongs into one further run or is done by hand in
+KiCad. Measured values: `kicad/README.md`, *Supply paths* and *Distances*.
+
+Done in this run (removed from the list): charger capacitors at the PMID pin (C2 1.2 mm, C15 2.9 mm), thermistors
+on the bottom side, wide VSYS feed to the LED converter (25 mΩ, at least 0.4 mm; was 62 mΩ), neck in the cell
+minus path (now 0.6 mm and wider), ground vias beside C4/C5/C12, holder mounting holes, CC circuit on the board.
 
 | # | Issue | Evidence | Proposed change |
 | --- | --- | --- | --- |
-| 1 | **USB data lines are not a pair** (owner requirement 2026-12-19) | D+ 103.6 mm on F.Cu/In2.Cu, D− 99.1 mm on F.Cu/B.Cu, spacing 0.16–4.35 mm. Works at full speed (mismatch about 30 ps), but is not what `requirements.md` asks for | Route D+ and D− next to each other on the same layers, with the same vias and constant spacing, before the other nets |
-| 2 | **Charger input capacitors too far from U2** | C2 is 4.8 mm and C15 9.6 mm from the PMID pin; their connections contain 1.6 mm and 7.2 mm of 0.2 mm track; ground return 8.9–10.9 mm. They carry about 1.2 A RMS ripple at 3 A input (estimate). TI's first layout rule: directly at the PMID and GND pins | Place both at the pins, wide copper, ground vias beside them |
-| 3 | **Thermistors read the board, not the cell** | TH1/TH2 sit on the top side 8 mm from the charger; the cell is on the bottom. While charging at 1.75 A the charger dissipates about 0.7 W, so the reading is 10–15 K above the cell (estimate) and charging will pause at 30–35 °C ambient. The 0 °C start check is right; a charge already running while the cell cools below 0 °C slips through | Owner 2026-12-19: on the bottom side in the holder's floor openings. In `gen_pcb.py` (TH1 right, TH2 left, 7 mm beside the cell axis), 7 mm confirmed by the owner, position along the board not confirmed |
-| 4 | **Thin feed to the LED converter** | VSYS U2 → U4: 62 mΩ, 0.2 mm for 26.6 mm on B.Cu. Not covered by the 4 A fuse or the 6 A protection; only the firmware limit protects it. About +40 K at 1.5 A (rule of thumb). **Mandatory for 1 A** (up to 1.7 A here) | Net class width (0.6 mm) along the whole path |
-| 5 | **Thin strip output legs** | OUT_A 70/108 mΩ (0.2 mm for 18–28 mm, partly on In2.Cu), OUT_B 85/84 mΩ. Reason for the 500 mA limit of this board; loss about 1 % at 100 mA, 7 % at 0.5 A. **Mandatory for 1 A** (owner 2026-12-19; schematic and firmware default are 1 A already) | At least 0.5 mm along each leg, target below 30 mΩ per leg |
-| 6 | **Neck in the cell minus path** | BAT_N: 0.2 mm for 1.9 mm at (112.1, 115.0), 5.0 mΩ in total | Widen |
-| 7 | **Fuel gauge sense tap** | CSPH taps 1.4 mm down the power track behind RS1 instead of at its pad: about 0.45 mΩ extra, current reads 4–5 % high. Percentage is unaffected | Own track from the RS1 pad |
-| 8 | **Strip sense amplifier ground reference** | U10 IN− references ground 7 mm from RS2; error of a few percent at most. Its supply capacitor C25 is 11 mm away | Kelvin connection to the RS2 pad, C25 at U10 |
-| 9 | **Ground vias of the LED converter** | Nearest ground via to U4 pin 8, C4, C5 and C12 is 7.2–7.9 mm away; they connect through the top pour only | Vias beside the capacitors' ground pads |
-| 10 | **Other capacitors far from their pins** | C21 (U8) 5.3 mm | Closer |
-| 11 | **Holder mounting holes back** (owner 2026-12-19, "if possible") | `gen_pcb.py` places both (`LS_HOLES=both`, fuse and FET right of the plus-end hole); all variants place without overlaps, none is routed. With both holes and the detector chip the board did not route on 2026-12-17 | Try `both`, then `minus`, then `none` |
+| 1 | **USB data lines are only partly a pair** (owner requirement 2026-12-19) | Side by side on B.Cu for 78 mm (0.2 mm apart); around the socket's ESD protection the router separated them: D+ 96.6 mm with 11 mm on In2.Cu and 3 vias, D− 88.2 mm with 2 vias, 8.4 mm length difference (about 55 ps; full speed tolerates far more) | Route the socket end by hand in KiCad, or accept |
+| 2 | **Thin VLED tracks to the bridge** | 0.2 mm for 6.3 mm (to Q4) and 9.2 mm (to Q5), 20 and 26 mΩ, 1 A. About +20 K at 1 A (rule of thumb, estimate) | Widen to 0.6 mm by hand; mandatory before running 1 A continuously |
+| 3 | **Strip output legs above target** | 38–42 mΩ per leg (was 70–108 mΩ), at least 0.4 mm wide; the target was below 30 mΩ. Loss over both legs about 80 mW at 1 A (2 %) | Accept, or 1.0 mm also below the last button (no room beside the peg holes without moving the VBAT via) |
+| 4 | **Bridge ground to RS2** | 0.2 mm for 1.7 mm at (109.1, 143.8), 9–12 mΩ in total | Widen by hand |
+| 5 | **Fuel gauge sense tap** | Not checked on the new route; on the board before, CSPH tapped 1.4 mm down the power track behind RS1 (current reads 4–5 % high; percentage unaffected) | Own track from the RS1 pad |
+| 6 | **Strip sense amplifier** | U10's Kelvin connection to RS2 not made as a separate track; C25 is 4.5 mm from U10 (was 11 mm) | Kelvin connection to the RS2 pad |
+| 7 | **Other capacitors far from their pins** | C21 (U8) 4.3 mm, C24 (U9) 3.3 mm | Closer |
+| 8 | **Pin exits of the charger** | 0.25 mm for 1.5–2.8 mm at the QFN pins (pin width) on VBUS, SW, PMID and BAT; largest loss 177 mW at 3 A on charger → RS1 (20 mΩ) | Accept (pin pitch), or copper areas instead of tracks by hand |
+| 9 | **Thermistor positions along the board** | 7 mm beside the cell axis confirmed by the owner; TH1 at 70 mm and TH2 at 76 mm from the top edge are not confirmed, and MPD's drawing does not show the floor openings | Check on a holder before ordering |
+| 10 | **Reference texts** | 54 of 106 references have room on the silkscreen; the rest are hidden | Assemble from the position file or the board view |
 
-### Decided 2026-12-19, waiting for the routing run
+### Notes on the changes of 2026-12-19
 
-12. **TUSB320 replaced by resistors and the ESP's ADC.** Done in the schematic, `design.py`, BOM, order list and
-    firmware (`usbc.cpp`); the routed board still has the old circuit and fails schematic parity for U7, R1–R3,
-    R31, C13, C14 and Q10. The new placement in `gen_pcb.py` generates without overlaps but is not routed. U7
-    (two TVS diodes ESDA5V3L on the CC lines) and R1/R2 belong close to the socket, C13/C14 close to the module.
-13. **Strip output for 1 A.** R9 23.7 kΩ and R23 470 kΩ (droop 0.48 V/A instead of 1.03 V/A: 4.5 V at 1 A),
-    firmware constants and `LK_STRIP_LIMIT_MA` default 1000 follow the schematic. On the board routed before,
-    build with `LK_STRIP_LIMIT_MA=500` and, if R9/R23 are populated with the old values, the old constants.
-    Checked on paper only: converter current limit 4 A min. in boost mode against about 2.2 A peak, RS2 50 mW,
-    a short at the 1.8 V probe step now draws about 2.6 A for a few milliseconds. L2's saturation current was
-    not looked up again.
+- **TUSB320 replaced by resistors and the ESP's ADC**: schematic, board, BOM, order list and firmware (`usbc.cpp`)
+  agree. U7 (two TVS diodes ESDA5V3L on the CC lines) and R1/R2 sit at the socket.
+- **Strip output for 1 A.** R9 23.7 kΩ and R23 470 kΩ (droop 0.48 V/A instead of 1.03 V/A: 4.5 V at 1 A),
+  firmware constants and `LK_STRIP_LIMIT_MA` default 1000 follow the schematic.
+  Checked on paper only: converter current limit 4 A min. in boost mode against about 2.2 A peak, RS2 50 mW,
+  a short at the 1.8 V probe step now draws about 2.6 A for a few milliseconds. L2's saturation current was
+  not looked up again. Until the VLED tracks are widened (item 2), `LK_STRIP_LIMIT_MA=500` is the cautious build.
 
 ## Firmware
 
