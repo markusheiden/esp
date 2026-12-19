@@ -81,6 +81,9 @@ SYMBOLS = {
     # two-pin vertical parts (pin "a" top, pin "b" bottom)
     "R": dict(ref="R", two=("1", "2"), shape="R"),
     "C": dict(ref="C", two=("1", "2"), shape="C"),
+    # Two TVS diodes with a common anode, ST ESDAxxL (SOT-23): 1 and 2 cathodes (lines), 3 anode (ground)
+    "TVS2": dict(ref="U", w=12.7, left=[("1", "K1", "passive"), ("2", "K2", "passive")],
+                 bottom=[("3", "A", "passive")]),
     "L": dict(ref="L", two=("1", "2"), shape="L"),
     "F": dict(ref="F", two=("1", "2"), shape="R"),
     "LED": dict(ref="D", two=("2", "1"), shape="LED"),
@@ -135,12 +138,11 @@ part("U6", "USBLC6-2SC6", "USBLC6-2SC6", "SOT-23-6", "ST USBLC6-2SC6",
 # and keeps a plugged-in source from feeding an unpowered ESP. C13/C14 at the module give the ADC a low source
 # impedance (0.5 ms with 47 k; Power Delivery messages on CC last a few ms, the firmware takes the median of
 # several samples). Nothing here draws current without a source attached.
-# U7 protects CC1/CC2 against ESD like U6 the data lines. Its pin 5 stays open, deliberately not on VBUS: before
-# the source switches VBUS on, the diode from CC to pin 5 would pull CC down to ~0.6 V into the discharged VBUS
-# rail and the source could take that for a cable's Ra instead of Rd. Open, the internal clamp between pin 5 and
-# GND still limits both lines (breakdown 6.1 V typ. + one diode); ST's datasheet does not mention this use.
-part("U7", "USBLC6-2SC6", "USBLC6-2SC6", "SOT-23-6", "ST USBLC6-2SC6",
-     {"1": "CC1", "6": "CC1", "3": "CC2", "4": "CC2", "5": None, "2": "GND"}, "usb")
+# U7 protects CC1/CC2 against ESD: ST ESDA5V3L, two TVS diodes to ground, used as its datasheet shows (DocID7058
+# rev. 5, figure 1: pins 1 and 2 = lines, pin 3 = common anode = ground). Stand-off 3 V (2 uA max., i.e. at most
+# 10 mV across Rd), breakdown 5.3-5.9 V, 220 pF per line (USB Type-C allows 200-600 pF at a CC pin). The CC lines
+# carry at most 2.04 V here. Before 2026-12-19 a second USBLC6-2SC6 with pin 5 open, which ST does not describe.
+part("U7", "TVS2", "ESDA5V3L", "SOT-23", "ST ESDA5V3L", {"1": "CC1", "2": "CC2", "3": "GND"}, "usb")
 part("R1", "R", "5k1 1%", R0603, "", {"1": "CC1", "2": "GND"}, "usb")
 part("R2", "R", "5k1 1%", R0603, "", {"1": "CC2", "2": "GND"}, "usb")
 part("R3", "R", "47k", R0603, "", {"1": "CC1", "2": "CC1_SENSE"}, "usb")
@@ -216,11 +218,12 @@ part("TH2", "R", "10k NTC B3380", R0603, "Murata NCU18XH103F6SRB", {"1": "GAUGE_
 
 # ================================================================ LED driver: buck-boost, setpoint, H-bridge
 # TPS63802 in its normal voltage loop; the feedback node sums three branches (VFB = 0.5 V):
-#   VLED = 5.02 V - V(DAC) - 0.82 x V(ISENSE)
-# R8/R9 alone limit the open-load voltage to 5.0 V. The DAC (0..3.3 V) lowers VLED down to 1.7 V. The current
-# branch (ISENSE = 1.25 V/A) makes the output behave like a source with ~1 Ohm, similar to the 3 x AA the chains are
-# made for; the firmware closes the current loop slowly by trimming the DAC. R23 may be changed to try a stiffer
-# current source (smaller value); C23 is an unpopulated feed-forward footprint.
+#   VLED = 4.99 V - V(DAC) - 0.383 x V(ISENSE)
+# The divider limits the open-load voltage to 5.0 V. The DAC (0..3.3 V) lowers VLED down to 1.7 V. The current
+# branch (ISENSE = 1.25 V/A) makes the output behave like a source with 0.48 Ohm: it softens load steps, the
+# firmware closes the current loop slowly by trimming the DAC. Until 2026-12-19 R23 was 220k and R9 24k9 (1.03 Ohm,
+# like the 3 x AA the chains are made for): that left only 4.0 V at 1 A; now 4.5 V at 1 A (owner: 1 A strings).
+# C23 is an unpopulated feed-forward footprint.
 part("U4", "TPS63802", "TPS63802", "Texas_DLA0010A_VSON-HR-10_2x3mm_P0.5mm", "TI TPS63802DLAR",
      {"10": "VSYS", "1": "LED_EN", "2": "GND", "3": "GND", "4": "LED_FB", "5": None, "6": "VLED",
       "7": "LED_L2", "8": "GND", "9": "LED_L1"}, "led")
@@ -229,9 +232,9 @@ part("C4", "C", "10u", C0805, "", {"1": "VSYS", "2": "GND"}, "led")
 part("C5", "C", "22u", C0805, "", {"1": "VLED", "2": "GND"}, "led")
 part("C12", "C", "22u", C0805, "", {"1": "VLED", "2": "GND"}, "led")
 part("R8", "R", "180k 1%", R0603, "", {"1": "VLED", "2": "LED_FB"}, "led")
-part("R9", "R", "24k9 1%", R0603, "", {"1": "LED_FB", "2": "GND"}, "led")
+part("R9", "R", "23k7 1%", R0603, "", {"1": "LED_FB", "2": "GND"}, "led")
 part("R22", "R", "180k 1%", R0603, "", {"1": "DAC_OUT", "2": "LED_FB"}, "led")
-part("R23", "R", "220k 1%", R0603, "", {"1": "ISENSE_RAW", "2": "LED_FB"}, "led")
+part("R23", "R", "470k 1%", R0603, "", {"1": "ISENSE_RAW", "2": "LED_FB"}, "led")
 part("C23", "C", "DNP", C0603, "", {"1": "VLED", "2": "LED_FB"}, "led")
 part("R10", "R", "100k", R0603, "", {"1": "LED_EN", "2": "GND"}, "led")
 # Setpoint DAC, I2C address 0x62 (A1 variant, A0 low); powered down by the firmware while the strip is off

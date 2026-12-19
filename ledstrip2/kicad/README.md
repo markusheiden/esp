@@ -7,8 +7,9 @@
 > layers, drill files and positions come out).
 
 > **2026-12-19: the schematic is ahead of the board.** By owner decision the TUSB320 is replaced by pull-downs
-> on the CC lines read by the ESP's ADC (U7 is now a second USBLC6-2SC6; R1–R3, R31, C13, C14 changed, Q10
-> dropped). Schematic, `generator/`, `BOM.csv` and `order_list.csv` show the new circuit; `ledstrip2.kicad_pcb`
+> on the CC lines read by the ESP's ADC (U7 is now a two-diode TVS, ESDA5V3L; R1–R3, R31, C13, C14 changed, Q10
+> dropped), the strip output is laid out for 1 A (R9 23.7 kΩ, R23 470 kΩ), the thermistors go to the bottom
+> side under the holder and the holder's mounting holes come back (generator only, see *Board*). Schematic, `generator/`, `BOM.csv` and `order_list.csv` show the new circuit; `ledstrip2.kicad_pcb`
 > is still the board routed with the TUSB320 and fails schematic parity for these parts until the next routing
 > run. Statements below about the routed board (U7 at 0.4 mm pitch, checks) describe that older state.
 
@@ -20,7 +21,7 @@ Requirements and design decisions: `../requirements.md` (section *Revision A as 
 | Block | Parts |
 | --- | --- |
 | MCU | ESP32-H2-MINI-1-H4S (U1), antenna overhangs the top edge |
-| USB-C in | GCT USB4105 (J1), USBLC6-2SC6 on the data lines (U6) and on the CC lines (U7, pin 5 open), Rd 5.1 kΩ on CC1/CC2 (R1, R2), each CC line through 47 kΩ/10 nF (R3/C13, R31/C14) to an ADC pin (GPIO2, GPIO3) |
+| USB-C in | GCT USB4105 (J1), USBLC6-2SC6 on the data lines (U6), two TVS diodes ESDA5V3L on the CC lines (U7), Rd 5.1 kΩ on CC1/CC2 (R1, R2), each CC line through 47 kΩ/10 nF (R3/C13, R31/C14) to an ADC pin (GPIO2, GPIO3) |
 | Charger / power path | BQ25895 (U2, I2C 0x6A), L1, input limit set by firmware from the CC voltage, 2.96 A hardware limit |
 | Charge LEDs | on the button edge, centred between the "+" and "−" buttons (owner request 2026-12-18): red D2 (towards "+") = charging, green D3 (towards "−") = USB present and charging finished (Q11 inverts the charger's STAT pin); both fed from the charger's REGN, so dark and without drain on battery; alternating at 1 Hz = charger fault |
 | Fuel gauge | MAX17260 (U8, I2C 0x36), 10 mΩ high-side sense RS1 |
@@ -33,13 +34,13 @@ Requirements and design decisions: `../requirements.md` (section *Revision A as 
 
 Pin assignment: `../firmware/README.md`. 106 parts on the board (97 to buy, 9 test points and coil pads), `BOM.csv` from
 `generator/gen_bom.py`. Parts come from **DigiKey**: `order_list.csv` has an order code for every line, read on
-digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per board, about €197 for 3 boards with spares; about €44 per board since the TUSB320 was dropped on 2026-12-19, order total not recalculated; the two NFC passives C28/R30 have unchecked order codes). Open there:
+digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per board, about €197 for 3 boards with spares; about €44 per board since the TUSB320 was dropped on 2026-12-19, order total not recalculated; the ESDA5V3L (U7) was read there on 2026-12-19: 225,151 in stock, €0.38; the two NFC passives C28/R30 have unchecked order codes). Open there:
 
 - L1 is the CODACA CSEB0420H-2R2M (21 mΩ, 6.3 A saturation) on the Coilcraft XAL4020 land pattern: the XAL is
   no longer carried by DigiKey. Its terminals (0.88 × 3.5 mm, 1.6 mm gap, from the datasheet) land on the pads
   (0.98 × 3.4 mm, 2.37 mm apart); the body may be 4.5 mm, 0.1 mm over the courtyard on each side.
-- The order codes of the parts added on 2026-12-19 (5.1 kΩ, 47 kΩ, 10 nF) were not read on digikey.de; the second
-  USBLC6-2SC6 is the part already on the list.
+- The order codes of the 5.1 kΩ, 47 kΩ and 10 nF parts added on 2026-12-19 were found on digikey.de that day
+  (stock not read). The codes of R9 (23.7 kΩ) and R23 (470 kΩ) follow Yageo's pattern and were not read there.
 - Temperature (ratings read from datasheets or DigiKey on 2026-12-18): all ICs, connectors, inductors, LEDs and
   the cell holder are rated to −40 °C or colder; the reset button (TL3342) to −20…+70 °C. The
   cell sets the real limit: discharge down to −10 °C (Samsung 35E) or −20 °C (Panasonic NCR18650B), charging
@@ -49,8 +50,8 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
 - U1 (ESP32-H2-MINI-1-H4S): only 71 in stock.
 - L3 (Murata DFE201612E, 2.0 × 1.6 mm) sits on a generic 0805 land pattern (pads 0.875 × 1.2 mm): solderable, but
   the library's `L_Murata_DFE201610P` pattern is the better fit at the next regeneration.
-- F1 carries at most 1.75 A (charge current; the strip limit of 0.5 A needs less than 1 A from the cell), 44 % of
-  its 4 A rating.
+- F1 carries at most about 1.8 A (charge current 1.75 A; a strip at 1 A and 4.5 V needs about 1.7 A from a cell
+  at 3.0 V), 45 % of its 4 A rating.
 
 ## Board
 
@@ -63,11 +64,19 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
   needs two openings in that end face. The centred variant (J3 on the right long edge, LEDs beside the socket) exists
   only as the routed board and schematic of commit 48e148c (there with the detector's ADDR pin on 3.3 V = 0x67,
   no NFC); the generator of that commit is already this layout.
-- **The holder footprint's two 3.2 mm mounting holes are removed** (owner decision 2026-12-17; `_mod_holder` in
-  `gen_pcb.py`): fuse and FET sit where the lower one was. MPD's drawing (rev. G, 2024-08-21) shows them as
-  holes for optional 2-56 screws or eyelets, nothing but the two pins protrudes below the base, and it names
-  adhesive or double-sided tape as an alternative: the holder is held by its solder pins, add tape if the cell
-  is changed often.
+- **The holder's two 3.2 mm mounting holes** are missing on the routed board (owner decision 2026-12-17: fuse and
+  FET sit where the lower one was). The owner wants them back if possible (2026-12-19): `gen_pcb.py` now places
+  both by default (`LS_HOLES=both|minus|plus|none`; with the hole near the plus pin, fuse and FET move right of
+  it). All four variants place without overlaps; **whether the board still routes is unproven** (with both holes
+  and the detector chip it did not on 2026-12-17). Fall back to `minus` (nothing has to move for it), then `none`.
+  MPD's drawing (rev. G, 2024-08-21) shows the holes as optional, for 2-56 screws or eyelets; nothing but the two
+  pins protrudes below the base, and it names adhesive or double-sided tape as an alternative.
+- **Thermistors on the bottom side** (owner 2026-12-19: the holder's floor is open at the left and right):
+  `gen_pcb.py` puts TH1 and TH2 on the bottom, 7 mm beside the cell axis (`TH_SIDE`, `TH1_Y`, `TH2_Y`). **These
+  positions are assumed**: MPD's drawing does not show the openings. Measure them on a holder (position and size
+  of an opening, relative to a pin) before the routing run, otherwise the holder may not sit flat. The parts are
+  0.8 mm high and must be soldered before the holder; they read the air beside the cell unless a gap filler
+  couples them to it.
 - Made for **AISLER** 4-layer (35 µm, ENIG; rules read 2026-12-17: track and spacing ≥ 0.125 mm, via drill
   0.25–0.45 mm with ≥ 0.1 mm ring, copper to edge ≥ 0.3 mm, unplated hole to copper ≥ 0.25 mm, plated slots
   ≥ 0.7 mm, silkscreen ≥ 0.15 mm lines and 0.8 mm text). Board rules (`ledstrip2.kicad_pro`): clearance
@@ -113,7 +122,7 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
 ## Before ordering
 
 1. **The LED stage is untested.** The strip is not measured on purpose: the stage is laid out for the usual
-   two-wire strings (up to 5 V, 0.5 A, either polarity or anti-parallel; `../firmware/README.md`, *Which
+   two-wire strings (up to 5 V, 1 A in the schematic, 0.5 A on the routed board, either polarity or anti-parallel; `../firmware/README.md`, *Which
    strips*), and the full-brightness current is set by eye with the buttons. Converter with DAC/current
    feedback and H-bridge have never run; the feedback values and loop gains are first estimates.
 2. **Review placement and routing by eye**, above all the switching loops of U2, U4 and U5 (input/output
@@ -131,7 +140,7 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
    over all, 0.95 mm pitch; board 0.8 × 0.9 mm, 2.9 mm over all) and DMN1019USN (SC-59, Diodes DS36999; pads
    0.05 mm shorter than suggested) were checked against their datasheets on 2026-12-19: pin order and land
    pattern fit. Check every other footprint against its datasheet as done for version 1.
-6. CC lines on the ADC (2026-12-19, not routed yet): the voltage bands (0.25–0.61 V default, 0.70–1.16 V 1.5 A, 1.31–2.04 V 3 A) come from a secondary source and TI's detector thresholds, not from the USB Type-C specification itself. U7's pin 5 is left open, which ST's datasheet does not describe (the clamp between pin 5 and GND is internal). Check at bring-up with a default, a 1.5 A and a 3 A source, a Power Delivery charger and an empty cell.
+6. CC lines on the ADC (2026-12-19, not routed yet): the voltage bands (0.25–0.61 V default, 0.70–1.16 V 1.5 A, 1.31–2.04 V 3 A) come from a secondary source and TI's detector thresholds, not from the USB Type-C specification itself. U7 is an ESDA5V3L (two TVS diodes to ground, as in ST's datasheet DocID7058 rev. 5: stand-off 3 V with 2 µA max., 220 pF per line). Check at bring-up with a default, a 1.5 A and a 3 A source, a Power Delivery charger and an empty cell.
 7. Sense resistors are not Kelvin-routed as separate nets.
    The side buttons' footprint (`generator/own.pretty/SW_SPST_CK_PTS845_P`) is drawn from the PTS845 data
    sheet (Littelfuse CM.12/12/24, page 2) and not checked against a part. (a) Lead assignment: **confirmed

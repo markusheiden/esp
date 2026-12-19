@@ -65,11 +65,12 @@ menu "Fairy light driver (version 2)"
     config LK_STRIP_LIMIT_MA
         int "Highest strip current the buttons can set (mA)"
         range 50 1000
-        default 500
+        default 1000
         help
-            Limit of the board: two output tracks run 0.2 mm wide on an inner layer for 4-6 mm, good
-            for about 0.5 A. The converter's highest voltage falls with the current (4.5 V at 0.5 A).
-            Long USB strings (200-300 LEDs) may be dimmer at this limit than on their own plug.
+            Limit of the board. The schematic is made for 1 A since 2026-12-19 (4.5 V at 1 A: the
+            converter's highest voltage falls by 0.48 V per A). The board routed before that has
+            output tracks 0.2 mm wide for up to 28 mm: set 500 there. Long USB strings (200-300
+            LEDs) may still be dimmer at this limit than on their own plug.
     config LK_STRIP_MIN_REG_PCT
         int "Regulate the current down to this share of the maximum (%)"
         range 2 100

@@ -3,7 +3,7 @@
  *   TPS63802 buck-boost (LED_EN) -> VLED -> H-bridge (HB_A, HB_B) -> strip -> RS2 50 mOhm -> GND
  *   MCP4725 DAC into the converter's feedback node, INA190 (x25) on RS2 -> LED_ISENSE (1.25 V/A)
  *
- *   VLED = 5.02 V - V(DAC) - 0.82 x V(ISENSE)        (R8 180k, R9 24k9, R22 180k, R23 220k, VFB 0.5 V)
+ *   VLED = 4.99 V - V(DAC) - 0.383 x V(ISENSE)       (R8 180k, R9 23k7, R22 180k, R23 470k, VFB 0.5 V)
  *
  * The converter regulates a voltage; this file closes the current loop in software: every 20 ms the
  * strip task measures the average strip current and trims the DAC until the current matches the
@@ -66,12 +66,13 @@ static constexpr uint32_t k_gap = 8;             /* counts between the two direc
 
 static constexpr uint32_t k_b_max = 65535;       /* brightness scale: share of Imax */
 static constexpr int k_tick_ms = 20;             /* regulation period */
-static constexpr int k_vref_mv = 5020;           /* VLED with DAC = 0 V and no current */
+static constexpr int k_vref_mv = 4990;           /* VLED with DAC = 0 V and no current */
 static constexpr int k_dac_max_mv = 3300;        /* DAC reference = 3V3 */
 static constexpr int k_vset_min_mv = 1800;       /* lowest setting: TPS63802 output range 1.8..5.2 V (the DAC
-                                                  * would reach 1.72 V) */
-static constexpr int k_droop_mohm = 1025;        /* analogue current feedback: VLED drops 1.025 V per A */
-static constexpr int k_gain_mohm = 750;          /* integrator: mV per mA of error and tick */
+                                                  * would reach 1.69 V) */
+static constexpr int k_droop_mohm = 479;         /* analogue current feedback: VLED drops 0.479 V per A */
+static constexpr int k_gain_mohm = 350;          /* integrator: mV per mA of error and tick (same share of the
+                                                  * droop as before the droop was halved: 750 at 1025) */
 static constexpr int k_step_max_mv = 100;        /* slew limit per tick */
 static constexpr int k_isense_uv_per_ma = 1250;  /* 50 mOhm x 25 */
 static constexpr int k_vled_div_num = 1470, k_vled_div_den = 470; /* R14 1M, R15 470k */
@@ -347,7 +348,8 @@ static strip_kind_t probe()
     /* Short circuit: decided at the lowest voltage, where white/blue-based LEDs do not conduct yet. A large
      * string draws several hundred mA just above its forward voltage, so the current alone says nothing
      * later on. A big string of red or amber LEDs can conduct here too, but it keeps more than 1 V across
-     * itself, while a short pulls the output down through the 1 Ohm of current feedback. */
+     * itself, while a short pulls the output down through the 0.48 Ohm of current feedback (about 2.6 A flow
+     * for these few milliseconds). */
     set_vset(k_vset_min_mv);
     ia = drive(STRIP_DIR_A);
     int va = v_probe;

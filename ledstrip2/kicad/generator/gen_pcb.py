@@ -23,9 +23,25 @@ X0, Y0, W, H = 100.0, 100.0, 23.0, 97.5
 XC = X0 + W / 2
 YM = Y0 + H / 2             # middle of the long sides: buttons and strip connector are symmetric to it
 U1_EDGE = 3.1
-BOTTOM = {"BT1"}
+BOTTOM = {"BT1", "TH1", "TH2"}
 BT_PLUS = (XC, Y0 + 86.4)
 BT_MINUS = (XC, Y0 + 86.4 - 72.9)
+# The holder's two unplated 3.2 mm mounting holes (MPD drawing rev. G: optional, for 2-56 screws or eyelets), as
+# distances from the plus pin along the cell axis (version 1 footprint). LS_HOLES = none | minus | plus | both
+# chooses which ones the board gets (default both; fall back to minus, then none, if the board does not route). "minus" is the hole near the cell's minus end, where nothing has to
+# move; the one near the plus pin needs the place of the fuse and the reverse-polarity FET, which then go to
+# HOLES_PLUS_ZONE. With both holes and the detector chip a 97.5 mm board did not route completely (2026-12-17).
+HOLDER_HOLES = {"plus": 8.445, "minus": 64.055}
+HOLES = {"none": (), "minus": ("minus",), "plus": ("plus",), "both": ("plus", "minus")}[os.environ.get("LS_HOLES", "both")]
+HOLE_KEEPOUT = 1.6 + 0.25     # hole radius + hole clearance of the board rules
+# Thermistors on the bottom side under the holder (owner 2026-12-19: the holder's floor is open at the left and at
+# the right, so a part on the board can face the cell there). ASSUMED positions, not measured: TH_SIDE is the
+# distance from the cell axis to the middle of the opening, TH1_Y/TH2_Y the position along the board. The MPD
+# drawing does not show the openings: measure them on a holder before ordering boards, otherwise the holder may
+# not sit flat. A cell of 18.6 mm diameter is 3.2 mm above the holder's floor line 7 mm beside its axis, the
+# thermistor is 0.8 mm high (Murata NCU18): solder it before the holder.
+TH_SIDE = 7.0
+TH1_Y, TH2_Y = Y0 + 70.0, Y0 + 76.0
 
 # ---------------------------------------------------------------- placement
 # Fixed parts: ref: (x, y, rot), absolute mm, rot in degrees (KiCad CCW). Everything else is packed into ZONES.
@@ -72,12 +88,15 @@ FIXED = {
     # pads for the two wires of the stick-on NFC coil, at the right edge
     "TP8": (117.6, YM + 3.2, 0), "TP9": (120.9, YM + 3.2, 0),
     "BT1": (BT_PLUS[0], BT_PLUS[1], 90),
+    # bottom side, in the holder's floor openings: charger thermistor right, gauge thermistor left
+    "TH1": (XC + TH_SIDE, TH1_Y, 90), "TH2": (XC - TH_SIDE, TH2_Y, 90),
 }
 # placement variants for routing trials: LS_VAR="U7:0.4,0;R21:0.5,0" shifts fixed parts by dx,dy
 for _v in filter(None, os.environ.get("LS_VAR", "").split(";")):
     _r, _d = _v.split(":")
     _dx, _dy = map(float, _d.split(","))
     FIXED[_r] = (FIXED[_r][0] + _dx, FIXED[_r][1] + _dy, FIXED[_r][2])
+HOLES_PLUS_ZONE = (113.5, 174.0, 122.6, 184.4)   # fuse and FET with the hole near the plus pin in place
 BTN_STRIP = 103.7  # x < this is reserved for the buttons between the first and the last button
 # zones: (x0, y0, x1, y1), parts in packing order with rotation[, gap between courtyards]. First fit, row by
 # row, on a 0.1 mm grid. The gap leaves routing channels: the autorouter needs them around fine-pitch parts.
@@ -99,13 +118,15 @@ ZONES = [
     ((102.0, 177.6, 109.4, 188.4), [("U8", 0), ("RS1", 0), ("C21", 0)], 0.6),
     # where the holder's mounting hole was: reverse-polarity FET, fuse (next to the plus pin)
     # (Q3 turned so that its drain pins face the fuse and the source pins the supply via above it)
-    ((107.8, 175.7, 113.3, 184.5), [("Q3", 180), ("F1", 90)], 0.3),
+    (HOLES_PLUS_ZONE if "plus" in HOLES else (107.8, 175.7, 113.3, 184.5), [("Q3", 180), ("F1", 90)], 0.3),
     # right of the VBUS track that runs down on B.Cu at x = 113.9
-    ((115.0, 174.0, 122.6, 182.2), [("R1", 90), ("R2", 90), ("R3", 90), ("R31", 90), ("TH2", 0), ("TH1", 0)], 0.5),
+    ((115.0, 174.0, 122.6, 182.2), [("R1", 90), ("R2", 90), ("R3", 90), ("R31", 90)], 0.5),
     ((106.9, 184.5, 109.6, 187.2), [("TP2", 0)], 0.0),
 ]
 PACK_GAP = 0.25   # between courtyards of packed parts (room for tracks and reference texts)
-BT_KEEPOUT = [(BT_PLUS, 1.85), (BT_MINUS, 1.85)]   # the holder's two mounting holes are removed (_mod_holder)
+# through-hole parts of the holder that take room on the top side: its two pins and the mounting holes kept
+BT_KEEPOUT = [(BT_PLUS, 1.85), (BT_MINUS, 1.85)] + [((BT_PLUS[0], BT_PLUS[1] - HOLDER_HOLES[h]), HOLE_KEEPOUT)
+                                                    for h in HOLES]
 
 
 def _pack():
@@ -171,9 +192,10 @@ def _mod_tsot8(fp):
 
 
 def _mod_holder(fp):
-    # BH-18650-PC: drop the two unplated 3.2 mm mounting holes (owner decision 2026-12-17). The holder is held by
-    # its two solder pins only; the freed area is needed for routing.
-    fp.pads = [p for p in fp.pads if p.type != "np_thru_hole"]
+    # BH-18650-PC: keep only the mounting holes named in HOLES (see there). Without them the holder is held by its
+    # two solder pins only.
+    keep = [HOLDER_HOLES[h] for h in HOLES]
+    fp.pads = [p for p in fp.pads if p.type != "np_thru_hole" or any(abs(p.position.X - k) < 0.01 for k in keep)]
     # "+" mark beside the board end instead of on the axis: the USB-C socket's shield pin comes out there
     for g in fp.graphicItems:
         if type(g).__name__ == "FpText" and g.text == "+" and g.layer == "F.SilkS":
@@ -244,7 +266,7 @@ def build(out_dir, check_only=False):
     i_b = [i for i, l in enumerate(b.layers) if l.name == "B.Cu"][0]
     b.layers[i_b:i_b] = [LayerToken(ordinal=1, name="In1.Cu", type="power"), LayerToken(ordinal=2, name="In2.Cu", type="signal")]
     b.nets = [Net(0, "")] + [Net(netidx[n], "/" + n) for n in nets]
-    rects = {}
+    rects, rects_b = {}, {}
     for p in P:
         x, y, a = PLACE[p["ref"]]
         fp = load_fp(p["fp"])
@@ -304,13 +326,27 @@ def build(out_dir, check_only=False):
             for pad in fp.pads:
                 pad.layers = ["B." + l[2:] if l.startswith("F.") else l for l in pad.layers]
             b.footprints.append(fp)
-            for i, ((kx, ky), kr) in enumerate(BT_KEEPOUT):
-                rects[f"{p['ref']}.hole{i}"] = (kx - kr, ky - kr, kx + kr, ky + kr)
+            if p["ref"] == "BT1":
+                for i, ((kx, ky), kr) in enumerate(BT_KEEPOUT):
+                    rects[f"{p['ref']}.hole{i}"] = (kx - kr, ky - kr, kx + kr, ky + kr)
+            else:
+                # other bottom-side parts: must clear the holder's pins and holes, and each other
+                # (they sit inside the holder's courtyard on purpose: no courtyard of their own on the board)
+                fp.graphicItems = [g for g in fp.graphicItems if getattr(g, "layer", "") != "B.CrtYd"]
+                rects_b[p["ref"]] = abs_rect(courtyard(load_fp(p["fp"])), x, y, a)
             continue
         b.footprints.append(fp)
         rects[p["ref"]] = abs_rect(courtyard(fp), x, y, a)
     # overlap + board bounds check
     probs = []
+    refs_b = list(rects_b)
+    for i, r1 in enumerate(refs_b):
+        A = rects_b[r1]
+        for (kx, ky), kr in BT_KEEPOUT:
+            if A[0] < kx + kr and kx - kr < A[2] and A[1] < ky + kr and ky - kr < A[3]:
+                probs.append(f"{r1} (bottom) on a holder pin or hole")
+        if any(A[0] < B[2] and B[0] < A[2] and A[1] < B[3] and B[1] < A[3] for B in (rects_b[r] for r in refs_b[i + 1:])):
+            probs.append(f"courtyard overlap on the bottom side at {r1}")
     refs = list(rects)
     for i, r1 in enumerate(refs):
         A = rects[r1]
@@ -369,8 +405,9 @@ def build(out_dir, check_only=False):
             # from the footprint on the board)
             with open(fp_path(name)) as f:
                 txt = f.read()
+            pos = 0
             while True:
-                i = txt.find('np_thru_hole')
+                i = txt.find('np_thru_hole', pos)
                 if i < 0:
                     break
                 i = txt.rfind('(pad', 0, i)
@@ -380,6 +417,9 @@ def build(out_dir, check_only=False):
                     j += 1
                     if depth == 0:
                         break
+                if any(f"(at {HOLDER_HOLES[h]} 0)" in txt[i:j] for h in HOLES):
+                    pos = j     # this hole stays
+                    continue
                 txt = txt[:i].rstrip(' \t') + txt[j:].lstrip('\n')
             old = '(fp_text user "+"\n\t\t(at -4.5 0.05 0)\n\t\t(layer "F.SilkS")'
             assert txt.count(old) == 1

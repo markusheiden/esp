@@ -358,9 +358,9 @@ def emit(out_path):
         "Wake-capable pins: GPIO9 on/off + BOOT, GPIO10 brightness +, GPIO11 brightness -, GPIO12 mode, GPIO8 INT_N, GPIO14 LED_EN",
         "GPIO5 = HB_A, GPIO0 = HB_B (H-bridge, both low = off), GPIO1 = LED_ISENSE (1.25 V/A), GPIO4 = VLED_SENSE (x 0.32)",
         "I2C: GPIO22 SDA, GPIO23 SCL. BQ25895 0x6A, MAX17260 0x36, MCP4725A1 0x62, NT3H2111 0x55",
-        "VLED = 5.02 V - V(DAC) - 0.82 x V(ISENSE); open load: 5.0 V; converter and sense amplifier on with LED_EN",
+        "VLED = 4.99 V - V(DAC) - 0.383 x V(ISENSE) (4.5 V at 1 A); open load: 5.0 V; converter and sense amplifier on with LED_EN",
         "Charger: ILIM 120R = 2.96 A input limit in hardware; charge current/voltage set by the firmware (max. 1.75 A)",
-        "TH1 (charger) and TH2 (gauge) should sit at the cell (routed board: top side near U2); GPIO2/3 = CC1/CC2 (ADC: 0.25-0.61 V default, 0.70-1.16 V 1.5 A, 1.31-2.04 V 3 A); GPIO25 (strapping) is open; GPIO13 = NFC_VCC, high only while the tag is written",
+        "TH1 (charger) and TH2 (gauge) sit on the bottom side under the cell holder (routed board: top side near U2); GPIO2/3 = CC1/CC2 (ADC: 0.25-0.61 V default, 0.70-1.16 V 1.5 A, 1.31-2.04 V 3 A); GPIO25 (strapping) is open; GPIO13 = NFC_VCC, high only while the tag is written",
     ]
     for i, n in enumerate(notes):
         body.append(f'(text "{n}" (exclude_from_sim no) (at 400 {F(362 + i * 4)} 0) {eff(1.5, justify="left bottom")} (uuid "{U()}"))')
