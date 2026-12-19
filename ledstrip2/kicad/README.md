@@ -93,8 +93,18 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
   high-side FETs and the cell minus. Everything else by Freerouting 2.6.0 in one pass: 2089 track segments,
   188 vias. After routing, by script: (a) the 3.3 V regulator's VSYS feed, which the router had counted as
   connected through a cut-off piece of the In2.Cu pour, joined with a 0.2 mm track over three layers (33 mm
-  long, 0.1 A); (b) the fuel gauge's sense pin on the charger side taken straight to the pad of RS1 instead of
+  long, 0.1 A; replaced later, see the next point); (b) the fuel gauge's sense pin on the charger side taken straight to the pad of RS1 instead of
   to the supply via 0.8 mm before it; (c) two dangling ground stubs on In2.Cu removed.
+- **Edited by script after routing, 2026-12-19 (not reproduced by the generator; scripts in the session
+  scratchpad only):** (a) Q6's leg of the bridge ground (a 0.2 mm neck on F.Cu at 108.9, 143.5) replaced by
+  0.7 mm on F.Cu and 0.8 mm on B.Cu through one via; (b) both strip outputs widened: wider B.Cu runs and jogs
+  (0.78–1.8 mm), a 2.0 mm OUT_B strip on In2.Cu between y 146.8 and 161, OUT_A on In2.Cu (1.4–2.3 mm) beside
+  the last buttons down to J3, extra vias beside the bridge FETs and two more at each J3 pin; (c) 42 ground
+  tracks on In2.Cu removed (x 104.4–104.7 between y 145 and 171, and in y 100–140); the In1.Cu plane and the
+  outer pours carry ground there, DRC still finds every ground pad connected; (d) the 33 mm 0.2 mm feed of U5
+  replaced by a 0.4 mm F.Cu link of 5.3 mm with two vias between U5's piece of the In2.Cu VSYS pour and the
+  main one; CC1_SENSE rerouted around it at 0.2 mm (its new via is off the pad of C13). Every added item was
+  checked to keep its net after reload; no footprint moved.
 - **Checks (kicad-cli 10.0.8, 2026-12-19, with zones refilled):** ERC 0. DRC 0 errors, 0 unconnected, schematic parity 0. Three
   `silk_edge_clearance` warnings (outlines of U1 and J1 at the edge, intended) and two `lib_footprint_mismatch` warnings (TH1, TH2: their courtyards are removed on the board because they lie inside the holder's). Two rules are switched off in the
   project file: `npth_inside_courtyard` and `pth_inside_courtyard` (the side buttons' unplated peg holes lie under the
@@ -107,27 +117,31 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
 
 ### Supply paths
 
-`generator/route/current_paths.py` (resistance of the best route per path, 35 µm copper):
+`generator/route/current_paths.py` (resistance network of all tracks of the net between the two pads, parallel
+copper included; vias count as their plated barrel, 20 µm over the full board thickness, about 1.4 mΩ for a
+0.3 mm drill; pads and filled pours count as zero; 35 µm copper on every layer, assumed for AISLER's 4-layer
+boards from their community forum, to be confirmed; `--inner-um 18` recounts In1/In2 for 18 µm inner copper):
 
 | Path | Resistance | Loss | Narrowest piece |
 | --- | --- | --- | --- |
-| VBUS, socket J1 → charger U2 | 16 mΩ | 145 mW at 3 A | 0.25 mm for 1.7 mm (pin exits) |
-| Charger U2 → inductor L1 (switch node) | 5 mΩ | 42 mW at 3 A | 0.25 mm for 1.5 mm (pin exits) |
-| Inductor L1 → charger (VSYS) | 4 mΩ | 32 mW at 3 A | 0.8 mm |
-| Charger pin PMID → C2, C15 | 5 and 6 mΩ | ripple only | 0.25–0.3 mm for 2.8 mm (pin exit) |
-| Charger U2 → sense resistor RS1 | 20 mΩ | 177 mW at 3 A | 0.25 mm for 2.3 mm (pin exits) |
-| RS1 → reverse-polarity FET Q3 | 10 mΩ | 85 mW at 3 A | 0.4 mm |
-| Q3 → fuse F1 → cell plus | 1 + 3 mΩ | 39 mW at 3 A | 0.8 mm |
+| VBUS, socket J1 → charger U2 | 15 mΩ | 135 mW at 3 A | 0.25 mm for 1.7 mm (pin exits) |
+| Charger U2 → inductor L1 (switch node) | 4 mΩ | 36 mW at 3 A | 0.25 mm for 1.5 mm (pin exits) |
+| Inductor L1 → charger (VSYS) | 5 mΩ | 47 mW at 3 A | 0.8 mm |
+| Charger pin PMID → C2, C15 | 5 and 6 mΩ | ripple only | 0.25 mm for 2.8 mm (pin exit) |
+| Charger U2 → sense resistor RS1 | 20 mΩ | 176 mW at 3 A | 0.25 mm for 2.3 mm (pin exits) |
+| RS1 → reverse-polarity FET Q3 | 11 mΩ | 97 mW at 3 A | 0.4 mm |
+| Q3 → fuse F1 → cell plus | 1 + 3 mΩ | 38 mW at 3 A | 1.0 mm |
 | Cell minus → protection FETs | 2 + 4 mΩ | 55 mW at 3 A | 0.6 mm |
-| Charger → LED converter U4 (VSYS) | 25 mΩ | 73 mW at 1.7 A | 0.4 mm |
-| Charger → 3.3 V regulator U5 (VSYS) | 107 mΩ | 1 mW at 0.1 A (11 mV) | 0.2 mm for 33 mm (link added by script, see *Board*) |
+| Charger → LED converter U4 (VSYS) | 27 mΩ | 79 mW at 1.7 A | 0.4 mm |
+| Charger → 3.3 V regulator U5 (VSYS) | 41 mΩ (through two pieces of the In2.Cu pour, counted as zero; their narrowest necks are 0.4–0.6 mm wide) | 4 mV at 0.1 A | 0.2 mm for 2.3 mm (U5's pin exits: 0.25 mm pads at 0.5 mm pitch, 0.3 mm does not clear the ground pins) |
 | LED converter U4 ↔ inductor L2 | 5.5 mΩ each | 22 mW at 2 A | 0.25 mm for 2.8 mm (pin width) |
-| LED converter → H-bridge (VLED) | 11 mΩ (Q4), 7 mΩ (Q5) | ≤ 11 mW at 1 A | 0.4 mm |
-| Strip output, H-bridge → J3 | 38 mΩ (Q4, Q6, Q7), 42 mΩ (Q5) | ≤ 42 mW at 1 A | 0.4 mm (stubs at the FET pads); target was below 30 mΩ |
-| H-bridge → sense resistor RS2 | 12 mΩ (Q6), 7 mΩ (Q7) | 12 mW at 1 A | **0.2 mm for 1.5 mm** (Q6's leg, on In2.Cu) |
+| LED converter → H-bridge (VLED) | 11 mΩ (Q4), 6 mΩ (Q5) | ≤ 11 mW at 1 A | 0.4 mm |
+| Strip output, H-bridge → J3 | 28.1 (Q4), 28.2 (Q6), 29.7 (Q5), 28.4 mΩ (Q7); with 18 µm inner copper 29.1–31.1 mΩ | ≤ 30 mW at 1 A | 0.4 mm (stubs at the FET pads); target below 30 mΩ, met only with 35 µm inner copper |
+| H-bridge → sense resistor RS2 | 14 mΩ (Q6), 9 mΩ (Q7) | 14 mW at 1 A | 0.6 mm |
 
 The currents are the worst case of each path (3 A = charger input limit and the charger's supplement mode; the
-charge current itself is 1.75 A). The table shows the best route per path; parallel copper is not counted.
+charge current itself is 1.75 A). Before the script edits of 2026-12-19 the same method gave 39.9–44.6 mΩ per
+strip output leg, 14.8 mΩ with a 0.2 mm neck for Q6's bridge ground and 113 mΩ for the feed of U5.
 
 ### Distances (measured on the routed board, 2026-12-19)
 
@@ -136,9 +150,9 @@ charge current itself is 1.75 A). The table shows the best route per path; paral
 | Charger capacitors to their pins (pad edge to pad edge) | C1 0.8 mm, C2 1.2 mm, C15 2.9 mm, C16 0.6 mm, C17 0.9 mm |
 | LED converter capacitors | C4 1.2 mm, C5 1.2 mm; ground vias 1.0 mm beside C4, C5 and C12 |
 | Other supply capacitors | C7 1.3 mm (U5), C22 2.7 mm (U8), C24 3.3 mm (U9), C21 4.3 mm (U8), C25 4.5 mm (U10) |
-| USB data lines | D+ 96.6 mm (F.Cu 7.4, B.Cu 78.2, In2.Cu 11.0; 3 vias), D− 88.2 mm (F.Cu 10.8, B.Cu 77.5; 2 vias): 8.4 mm apart in length (about 55 ps). Side by side with 0.17–0.49 mm between them for 80 % of the length; the rest (around the socket's ESD protection, router-made) is not paired |
+| USB data lines | D+ 96.6 mm (F.Cu 7.4, B.Cu 78.2, In2.Cu 11.0; 3 vias), D− 88.2 mm (F.Cu 10.8, B.Cu 77.5; 2 vias): 8.4 mm apart in length (about 55 ps). Side by side with 0.17–0.49 mm between them for 80 % of the length; the rest lies between the socket and the ESD diode U6 (y 183–192) and about 2 mm at the module. The socket's D+ and D− pads interleave and U6's D+ and D− pins are 1.9 mm apart with its ground and VBUS pins between them. Tried by script 2026-12-19: D+ on F.Cu straight to U6 pin 3 is blocked by the ground track of U6 pin 2 (no room for its own via) and the locked VBUS via; D− on In2.Cu beside D+ fails on the left (1 mm VBUS track and via, 0.22 mm gap for a 0.5 mm need) and on the right (D+ via, J1 peg hole, and D− would have to cross D+ to reach its via) |
 | Sense taps | Fuel gauge: both sense pins on own tracks to the pads of RS1. Strip amplifier U10: its input shares 0.85 mm of 1.0 mm track with the bridge current before RS2 (about 0.4 mΩ of 50 mΩ, under 1 %) |
-| Holder holes | nearest copper not on ground 1.9 mm (plus end) and 2.1 mm (minus end) from the centre; hole radius 1.6 mm |
+| Holder holes | nearest copper not on ground 1.9 mm (plus end) and 2.0 mm (minus end, the new VSYS via) from the centre; hole radius 1.6 mm |
 | Smallest copper spacing / track width | 0.15 mm (rule) / 0.2 mm |
 
 ## Before ordering
@@ -185,9 +199,9 @@ charge current itself is 1.75 A). The table shows the best route per path; paral
    and where it can sit in the enclosure (wires to TP8/TP9 as short as possible, twisted); (d) whether Apple
    Home offers pairing from an NFC tag; (e) FD and VOUT of the tag are not connected. The tag makes the pairing
    code readable by anyone who can touch the device, like a printed QR code.
-9. Left below target (table above): the strip output legs have 38–42 mΩ instead of the 30 mΩ aimed at (about
-   2 % of the output power at 1 A and 4.5 V over both legs), the bridge's ground has 0.2 mm for 1.5 mm, and the
-   3.3 V regulator is fed through 33 mm of 0.2 mm track. `../open.md`.
+9. Left below target (table above): the USB lines are paired for 80 % only (socket end); the strip output legs
+   meet 30 mΩ only if AISLER's inner copper is 35 µm (29.1–31.1 mΩ with 18 µm); U5's pin exits are 0.2 mm.
+   `../open.md`.
 
 ## Regenerating
 

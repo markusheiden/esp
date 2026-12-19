@@ -10,8 +10,10 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   **Routed again on 2026-12-19** with the CC lines on the ESP's ADC instead of the TUSB320 (see Decisions), the
   1 A output, the thermistors on the bottom side under the holder (7 mm beside the cell axis, confirmed by the
   owner; position along the board not confirmed) and both holder mounting holes (`LS_HOLES=both`): DRC 0 errors,
-  0 unconnected, schematic parity 0. Not reached: output legs 38–42 mΩ (review target 30), USB lines paired
-  for 80 % only, bridge ground 0.2 mm for 1.5 mm, 3.3 V regulator fed through 33 mm of 0.2 mm track (`open.md`).
+  0 unconnected, schematic parity 0. Then edited by script (not reproduced by the generator, `kicad/README.md`,
+  *Board*): bridge ground widened, output legs 28.1–29.7 mΩ (target 30 met only with 35 µm inner copper),
+  U5 fed by a 5.3 mm 0.4 mm link, 42 redundant In2.Cu ground tracks removed; DRC still 0/0/0. Not reached: USB
+  lines paired for 80 % only (no room at U6), U5's pin exits 0.2 mm (`open.md`).
   **Not reviewed by a person and not ready to order**; no fab data. Open points: `kicad/README.md`,
   *Before ordering*.
 - Owner decisions 2026-12-17: parts from **DigiKey** (`kicad/order_list.csv`, codes read on digikey.de that day;
@@ -107,8 +109,12 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
 - Never wait for a background job with `pgrep -f <pattern>` in a loop: the loop's own command line matches.
 - Clearance 0.15 mm was needed for 0 unrouted. The single-pass route is complete but has narrow supply
   sections; every two-pass variant (0.4 mm necks first; supply nets alone first, then `lock` or `keep`) had wider
-  tracks and 6–10 open connections. `route/current_paths.py` gives resistance and loss per high-current path:
-  run it after every routing, DRC does not see undersized tracks.
+  tracks and 6–10 open connections. `route/current_paths.py` gives resistance and loss per high-current path
+  (network of all tracks with via barrels; pours count as zero, so check pour necks separately; `--inner-um 18`
+  for thin inner copper): run it after every routing, DRC does not see undersized tracks.
+- Script edits after routing: copper of a new net that overlaps another net's copper comes back from a reload
+  with the other net's name, so a scripted short shows as renamed copper, not as a DRC short. Compare the nets
+  of all added items against the script after reloading. Keep scripted vias off SMD pads.
 - The rules (clearance 0.15 mm, net classes, `npth_inside_courtyard` and `pth_inside_courtyard` ignored, copper to edge 0.45 mm) are only in the committed
   `ledstrip2.kicad_pro`; no generator script writes it.
 - `kicad-cli pcb drc --schematic-parity` reports parity 0 when no schematic of the same base name lies next to the

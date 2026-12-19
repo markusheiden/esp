@@ -16,20 +16,21 @@ Measured values: `kicad/README.md`, *Supply paths* and *Distances*.
 Done in this run (removed from the list): charger capacitors at the PMID pin (C2 1.2 mm, C15 2.9 mm), thermistors
 on the bottom side, wide VSYS feed to the LED converter (25 mΩ, at least 0.4 mm; was 62 mΩ), wide VLED to the
 bridge (7–11 mΩ, at least 0.4 mm), neck in the cell minus path (now 0.6 mm and wider), ground vias 1.0 mm beside
-C4/C5/C12, fuel gauge sense pins on own tracks to the pads of RS1, holder mounting holes, CC circuit on the board.
+C4/C5/C12, fuel gauge sense pins on own tracks to the pads of RS1, holder mounting holes, CC circuit on the board;
+by script after routing: bridge ground of Q6 at least 0.6 mm (was a 0.2 mm neck on F.Cu, not In2.Cu as noted
+before; now 14 mΩ), strip output legs widened (see 2), feed of U5 shortened (see 3).
 
 | # | Issue | Evidence | Proposed change |
 | --- | --- | --- | --- |
-| 1 | **USB data lines are only partly a pair** (owner requirement 2026-12-19) | Side by side on B.Cu for 78 mm (0.2 mm apart); around the socket's ESD protection the router separated them: D+ 96.6 mm with 11 mm on In2.Cu and 3 vias, D− 88.2 mm with 2 vias, 8.4 mm length difference (about 55 ps; full speed tolerates far more) | Route the socket end by hand in KiCad, or accept |
-| 2 | **Strip output legs above the review's target** | 38–42 mΩ per leg (was 70–108 mΩ), at least 0.4 mm wide; the target of 30 mΩ came from the review, not from a datasheet. Loss over both legs about 80 mW at 1 A (2 %) | Accept, or 1.0 mm also below the last button (no room beside the peg holes without moving the VBAT via) |
-| 3 | **Bridge ground to RS2** | Q6's leg: 0.2 mm for 1.5 mm on In2.Cu at (108.9, 143.5), 12.5 mΩ in total; about +20 K on that piece at 1 A (rule of thumb for outer layers, estimate; inner layers run warmer) | Widen by hand |
-| 4 | **Feed of the 3.3 V regulator** | VSYS → U5: 107 mΩ, 33 mm of 0.2 mm track over three layers, added by script because the router had relied on a cut-off piece of the pour. 11 mV at 0.1 A; C7 sits 1.3 mm from U5 | Shorter link by hand |
-| 5 | **Strip sense amplifier** | U10's input shares 0.85 mm of track with the bridge current (under 1 % error); C25 is 4.5 mm from U10 (was 11 mm) | Accept |
-| 6 | **Other capacitors far from their pins** | C21 (U8) 4.3 mm, C24 (U9) 3.3 mm, C22 (U8) 2.7 mm | Closer |
-| 7 | **Pin exits of the charger** | 0.25 mm for 1.5–2.8 mm at the QFN pins (pin width) on VBUS, SW, PMID and BAT; largest loss 177 mW at 3 A on charger → RS1 (20 mΩ) | Accept (pin pitch), or copper areas instead of tracks by hand |
-| 8 | **Thermistor positions along the board** | 7 mm beside the cell axis confirmed by the owner; TH1 at 70 mm and TH2 at 76 mm from the top edge are not confirmed, and MPD's drawing does not show the floor openings | Check on a holder before ordering |
-| 9 | **Holder screws** | Copper that is not ground starts 1.9 mm (plus end: VBUS via and track) and 2.1 mm (minus end) from the hole centres, under solder mask | Nylon screws or insulating washers; or no screws (the holder is held by its pins) |
-| 10 | **Reference texts** | 54 of 106 references have room on the silkscreen; the rest are hidden | Assemble from the position file or the board view |
+| 1 | **USB data lines are only partly a pair** (owner requirement 2026-12-19); tried again 2026-12-19, not fixed | Side by side on B.Cu for 78 mm (0.2 mm apart); unpaired between the socket and the ESD diode U6 (y 183–192) and for about 2 mm at the module: D+ 96.6 mm with 11 mm on In2.Cu and 3 vias, D− 88.2 mm with 2 vias, 8.4 mm length difference (about 55 ps; full speed tolerates far more). The socket's D+/D− pads interleave and U6's D+/D− pins are 1.9 mm apart with ground and VBUS between them; tried by script: D+ on F.Cu straight to U6 pin 3 is blocked by the ground track of U6 pin 2 (no room for its own via) and the locked VBUS via; D− on In2.Cu beside D+ fails on the left (1 mm VBUS track and via, 0.22 mm gap for a 0.5 mm need) and on the right (D+ via, J1 peg hole, and D− would have to cross D+ to reach its via) | Accept, or turn/move U6 (moves parts near the socket) |
+| 2 | **Strip output legs at the review's target only with 35 µm inner copper** | Widened by script 2026-12-19: 28.1–29.7 mΩ per leg (was 39.9–44.6 mΩ, same method with via barrels); with 18 µm inner copper 29.1–31.1 mΩ. Part of the copper is on In2.Cu. Loss over both legs about 57 mW at 1 A | Confirm AISLER's inner copper (35 µm according to their community forum; not read on their own stack-up page) |
+| 3 | **Feed of the 3.3 V regulator** | Replaced by script 2026-12-19: 0.4 mm F.Cu link of 5.3 mm between U5's piece of the In2.Cu VSYS pour and the main one; 41 mΩ with the pours counted as zero (their necks are 0.4–0.6 mm wide). Left: 0.2 mm for 2.3 mm at U5's own pins (0.5 mm pitch, 0.3 mm does not clear the ground pins). 4 mV at 0.1 A | Accept |
+| 4 | **Strip sense amplifier** | U10's input shares 0.85 mm of track with the bridge current (under 1 % error); C25 is 4.5 mm from U10 (was 11 mm) | Accept |
+| 5 | **Other capacitors far from their pins** | C21 (U8) 4.3 mm, C24 (U9) 3.3 mm, C22 (U8) 2.7 mm | Closer |
+| 6 | **Pin exits of the charger** | 0.25 mm for 1.5–2.8 mm at the QFN pins (pin width) on VBUS, SW, PMID and BAT; largest loss 177 mW at 3 A on charger → RS1 (20 mΩ) | Accept (pin pitch), or copper areas instead of tracks by hand |
+| 7 | **Thermistor positions along the board** | 7 mm beside the cell axis confirmed by the owner; TH1 at 70 mm and TH2 at 76 mm from the top edge are not confirmed, and MPD's drawing does not show the floor openings | Check on a holder before ordering |
+| 8 | **Holder screws** | Copper that is not ground starts 1.9 mm (plus end: VBUS via and track) and 2.0 mm (minus end: VSYS via) from the hole centres, under solder mask | Nylon screws or insulating washers; or no screws (the holder is held by its pins) |
+| 9 | **Reference texts** | 54 of 106 references have room on the silkscreen; the rest are hidden | Assemble from the position file or the board view |
 
 ### Notes on the changes of 2026-12-19
 
