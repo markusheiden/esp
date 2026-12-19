@@ -5,6 +5,9 @@
  * reads it with field power alone, so the chip is supplied from a GPIO only while this file talks to it
  * (195 uA typ. with VCC present). The payload comes from the device's own commissioning data at run time;
  * it is compared first and written only if it differs (EEPROM). It is never logged.
+ * Errata ES_NT3H2111_2211 rev. 4.1, 3 "SCL and SDA glitch": the chip pulls both bus lines low for a moment
+ * when VCC comes up, which other devices can take for a start condition. Recommended: no communication with
+ * them during the start-up and ignore pulses for 1 ms. So VCC is switched on with the bus locked.
  *
  * I2C (address 0x55): blocks of 16 bytes. Read = block address, stop, then 16 bytes (no repeated start: the
  * chip can take one as a soft reset). Write = block address + 16 bytes, then about 4 ms programming time.
@@ -16,6 +19,7 @@
 #include <driver/gpio.h>
 #include <esp_log.h>
 #include <esp_pm.h>
+#include <esp_rom_sys.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -115,8 +119,11 @@ void nfc_update()
     }
 #endif
     const gpio_num_t vcc = (gpio_num_t)CONFIG_LK_GPIO_NFC_VCC;
+    i2c_bus_lock(); /* waits for a running transfer of another task, then keeps the bus quiet */
     gpio_set_level(vcc, 1);
     gpio_set_direction(vcc, GPIO_MODE_OUTPUT);
+    esp_rom_delay_us(3000); /* errata: 1 ms; the rise time of VCC behind the pin is not specified */
+    i2c_bus_unlock();
     int result = -1;
     for (int i = 0; i < 5 && result < 0; i++) { /* the start-up time after VCC is not in the datasheet */
         vTaskDelay(pdMS_TO_TICKS(20));

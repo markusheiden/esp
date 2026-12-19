@@ -14,7 +14,7 @@ menu "Fairy light driver (version 2)"
         int "GPIO button mode"
         default 12
     config LK_GPIO_INT_N
-        int "GPIO INT_N (charger, gauge, USB-C detector; open drain, low = event)"
+        int "GPIO INT_N (charger, gauge; open drain, low = event)"
         default 8
     config LK_GPIO_LED_EN
         int "GPIO LED_EN (LED converter and current-sense amplifier)"
@@ -31,6 +31,12 @@ menu "Fairy light driver (version 2)"
     config LK_GPIO_VLED_SENSE
         int "GPIO VLED_SENSE (ADC, VLED x 470/1470)"
         default 4
+    config LK_GPIO_CC1
+        int "GPIO CC1_SENSE (ADC, USB-C CC1 behind 47k)"
+        default 2
+    config LK_GPIO_CC2
+        int "GPIO CC2_SENSE (ADC, USB-C CC2 behind 47k)"
+        default 3
     config LK_GPIO_I2C_SDA
         int "GPIO I2C SDA"
         default 22
@@ -186,6 +192,15 @@ menu "Fairy light driver (version 2)"
     config LK_BATTERY_INTERVAL_S
         int "Battery measurement interval (s)"
         default 60
+    config LK_CPU_MIN_FREQ_MHZ
+        int "Lowest CPU frequency while awake (MHz, 0 = no scaling)"
+        range 0 96
+        default 0
+        help
+            The chip stays awake while the strip is lit or USB is present. At 96 MHz it then draws
+            6-13 mA when idle, at 32 MHz 3-7 mA (module datasheet v1.6). 32 lets the clock drop to the
+            crystal frequency between the regulation ticks; the H-bridge timer then runs from the
+            crystal. Not tried on hardware (Thread timing, ADC, I2C): 0 keeps the fixed frequency.
     config LK_BASE_CURRENT_MA
         int "Board current besides the strip while it is lit (mA)"
         default 15

@@ -13,8 +13,9 @@ Setup of the toolchain, build, flashing, OTA, commissioning and USB debugging wo
 | 10 | Button +: brighter, hold = keeps stepping; switches the strip on |
 | 11 | Button −: darker, hold = keeps stepping |
 | 12 | Button mode: short = next mode, hold 3 s = charge to 100 % once |
-| 8 | INT_N: interrupt of charger, fuel gauge and USB-C detector (open drain, 10k pull-up) |
-| 22 / 23 | I2C SDA / SCL, 400 kHz: BQ25895 0x6A, MAX17260 0x36, TUSB320LI 0x47, MCP4725A1 0x62, NT3H2111 0x55 |
+| 8 | INT_N: interrupt of charger and fuel gauge (open drain, 10k pull-up) |
+| 2 / 3 | CC1_SENSE / CC2_SENSE (ADC): the USB-C CC lines behind 47 kΩ, Rd 5.1 kΩ on the board |
+| 22 / 23 | I2C SDA / SCL, 400 kHz: BQ25895 0x6A, MAX17260 0x36, MCP4725A1 0x62, NT3H2111 0x55 |
 | 13 | NFC_VCC: supply of the NFC tag, high only while `nfc.cpp` writes it at start-up, otherwise high impedance |
 | 14 | LED_EN: LED converter TPS63802 and current-sense amplifier INA190 |
 | 5 / 0 | HB_A / HB_B: H-bridge direction A (OUT_A → OUT_B) / direction B |
@@ -26,16 +27,17 @@ Setup of the toolchain, build, flashing, OTA, commissioning and USB debugging wo
 - **Brightness = current.** The strip current is Imax × (level / 254)². The LED converter regulates a voltage; every 20 ms the firmware measures the average strip current and trims the DAC in the converter's feedback until the current matches (`light_driver.cpp`). The strip never gets more than `LK_STRIP_VMAX_MV` (4.8 V); the hardware limit is 5.0 V.
 - **Imax is set by eye, nothing has to be measured.** A new device starts with `LK_STRIP_MAX_MA` (100 mA). With the strip at full brightness, press "+" again and hold it: after 3 s the current that "full" stands for rises by 5 % every 0.25 s for as long as the button is held. With the strip at its lowest brightness, hold "−" the same way to lower it; the strip then shows full brightness while the value changes and returns to the set level on release. Range 10 mA to `LK_STRIP_LIMIT_MA` (500 mA); the value is kept in NVS (until a factory reset). Holding "+" from a lower brightness only goes to 100 %, so the current cannot be raised by accident. Raise it only as far as the strip looks right: bought strings run at 40–250 mA from their battery box, whatever the number of LEDs.
 - **Low brightness:** below `LK_STRIP_MIN_REG_PCT` (10 %) of the maximum, and at least 12 mA, the current stays at that value and the H-bridge chops it at `LK_STRIP_PWM_HZ` (500 Hz).
-- **Polarity test at every switch-on:** first both directions at the lowest voltage (1.7 V, below the forward voltage of white and blue-based LEDs): more than 300 mA with less than 1 V left at the output is a short circuit. Then the voltage rises from 2.0 V in 0.25 V steps. One direction conducts → ordinary strip, that direction is used (so the plug may be either way round). Both conduct → anti-parallel strip. None up to 4.8 V → nothing connected. The test takes about 0.2 s with a strip and 0.5 s without. On a short or an open output the strip stays off and Matter is set back to "off".
+- **Polarity test at every switch-on:** first both directions at the lowest voltage (1.8 V, the converter's lowest specified output, below the forward voltage of white and blue-based LEDs): more than 300 mA with less than 1 V left at the output is a short circuit. Then the voltage rises from 2.0 V in 0.25 V steps. One direction conducts → ordinary strip, that direction is used (so the plug may be either way round). Both conduct → anti-parallel strip. None up to 4.8 V → nothing connected. The test takes about 0.2 s with a strip and 0.5 s without. On a short or an open output the strip stays off and Matter is set back to "off".
 - **Anti-parallel strips:** the two directions alternate at 500 Hz. The share of direction A is the *mix*. As Dimmable Light the mode button cycles both halves → half A → half B (kept in NVS). With `LK_COLOR_TEMPERATURE_LIGHT=y` the device is a Colour Temperature Light: the colour temperature (2700–6500 K) sets the mix, and the mode button cycles warm → neutral → cold. The device type is a build setting, because Matter fixes it at commissioning. For an anti-parallel strip Imax is the current of one direction while it is on.
 - **Fades:** on/off 500 ms, level changes 200 ms, done by the strip task. `OnOffTransitionTime` = 0.5 s as in version 1.
 - **Identify** and TriggerEffect as in version 1.
-- **Charging** (`charger.cpp`, `battery.cpp`): at every start, every interrupt and every measurement the firmware writes charge current (`LK_CHARGE_MA`, default 1750 mA), charge voltage (`LK_CHARGE_MV`, default 4.096 V for cell life) and the USB input limit (from the USB-C detector: 500 mA, 1.5 A or 3 A), then switches the charger's watchdog off, so the values hold while the ESP sleeps or hangs. Hold the mode button for 3 s to charge to `LK_CHARGE_FULL_MV` (4.208 V) until the next unplug (one blink = requested, two = cancelled).
+- **Charging** (`charger.cpp`, `battery.cpp`): at every start, every interrupt and every measurement the firmware writes charge current (`LK_CHARGE_MA`, default 1750 mA), charge voltage (`LK_CHARGE_MV`, default 4.096 V for cell life) and the USB input limit (from the voltage on the USB-C CC lines, `usbc.cpp`: 500 mA, 1.5 A or 3 A; median of 5 ADC samples so that Power Delivery messages do not disturb it, more current only after two equal readings, polled every second while USB is present), then switches the charger's watchdog off, so the values hold while the ESP sleeps or hangs. Hold the mode button for 3 s to charge to `LK_CHARGE_FULL_MV` (4.208 V) until the next unplug (one blink = requested, two = cancelled).
 - **Battery values** come from the fuel gauge: voltage, state of charge, time to empty, time to full. The percentage is scaled so that a cell charged to the default voltage reads 100 % (`LK_REDUCED_FULL_SOC_PCT`, default 88, check with the log after a few cycles). Without a readable gauge the voltage comes from the charger and the percentage from a voltage table.
 - **Remaining runtime:** strip lit → the gauge's time to empty; strip off → the time the strip would run at full brightness (gauge "at rate"); on USB → null.
 - **Below 3.55 V** on battery the brightness is capped at 40 %; **below 3.3 V** the strip fades out over 30 s and switching on is refused until 3.5 V. On USB the converter is fed from the charger's power path, so the limits do not apply.
 - **Measurement** every 60 s, 2 s after a load change and on INT_N (plug, unplug, charge phase, fault). INT_N also wakes the chip from light sleep.
-- While the strip is lit or USB power is present, light sleep is blocked (PM locks). Otherwise the chip sleeps between Thread polls; with the converter off the DAC is in power-down.
+- While the strip is lit or USB power is present, light sleep is blocked (PM locks). Otherwise the chip sleeps between Thread polls; with the converter off the DAC is in power-down. `LK_CPU_MIN_FREQ_MHZ` (default 0 = off) lets the CPU clock drop while awake: 6–13 mA at 96 MHz against 3–7 mA at 32 MHz when idle (module datasheet); not tried on hardware.
+- The converter is only enabled after the DAC has accepted its lowest setting; if the DAC does not answer, the strip stays off (without the DAC the output would be 4.7–5.0 V).
 
 ## Which strips
 
@@ -50,19 +52,19 @@ Designed from published measurements of bought strings, not from a strip on the 
 Connect the bare string: cut off or bypass the battery box, the USB plug's controller and their series resistor. The driver limits the current itself; a resistor left in only costs voltage.
 
 ## Bring-up (suggested order, none of it done yet)
-1. Without a cell, on USB: 3.3 V present, log on TP1 or USB. `i2c` scan: all four addresses answer (the NFC tag 0x55 only while GPIO13 is high)? The TUSB320LI must answer on 0x47 (`k_addr` in `i2c_bus.cpp`).
+1. Without a cell, on USB: 3.3 V present, log on TP1 or USB. `i2c` scan: all addresses answer (the gauge only with a cell, the NFC tag 0x55 only while GPIO13 is high)? CC lines: log line `CC … mV: source offers … mA` about a second after plugging in; try a 500 mA port, a 1.5 A and a 3 A charger, a Power Delivery charger, both plug orientations.
 2. Charger: log line `BQ25895 part 0x7`; read back REG04/REG06/REG07 after start (expected 0x1B, 0x42 for 4.096 V with the reset value of the low bits, watchdog bits 0).
 3. Cell in: gauge answers, `Configured for 3500 mAh`; charge current with a multimeter ≤ 1.75 A; input limit follows the charger used.
 4. Strip output without a strip: switch on → log `nothing connected`, VLED on TP7 stays low. Then a resistor (22 Ω): check VLED = 5.02 V − V(DAC) − 0.82 × V(ISENSE) and the current reading against a multimeter (TP4: 1.25 V/A).
 5. Real strip: set the brightness with "+" held at full (see above), then tune `k_gain_mohm` and `k_step_max_mv` in `light_driver.cpp` (oscillation → smaller, sluggish fades → larger).
-6. NFC (`nfc.cpp`, `CONFIG_LK_NFC_TAG`): at each start the firmware writes the Matter pairing payload (the QR code's `MT:` text as an NDEF URI record) into the tag if it differs, then removes the tag's supply; the payload is never logged. Check: log line of the write, the I2C bus still works with GPIO13 off (if not: keep it high, 195 µA), a phone reads the tag through the enclosure (trim C28), and whether the Home app offers pairing from it. Never run.
+6. NFC (`nfc.cpp`, `CONFIG_LK_NFC_TAG`): at each start the firmware writes the Matter pairing payload (the QR code's `MT:` text as an NDEF URI record) into the tag if it differs, then removes the tag's supply; the payload is never logged. The tag's supply is switched on with the I2C bus locked for 3 ms (NXP errata: the tag pulls SDA/SCL low while starting; with a scope on the bus, check that the pulse ends within that time). Check: log line of the write, the I2C bus still works with GPIO13 off (if not: keep it high, 195 µA), a phone reads the tag through the enclosure (trim C28), and whether the Home app offers pairing from it. Never run.
 7. Anti-parallel strip: check commutation on the scope (both halves, different forward voltages), then standby current, light sleep wake-up by every button and by INT_N.
 
 ## Files
 - `main/app_main.cpp`: Matter node, light endpoint (Dimmable or Colour Temperature), attribute and identify callbacks
 - `main/light_driver.cpp`: strip task (converter, DAC, current regulation, H-bridge, polarity test, fades), brightness cap, identify effects
 - `main/battery.cpp`: measurement task, charging rules, Power Source cluster, brightness cap and deep-discharge protection
-- `main/charger.cpp`, `main/gauge.cpp`, `main/usbc.cpp`, `main/i2c_bus.cpp`: BQ25895, MAX17260, TUSB320, I2C bus
+- `main/charger.cpp`, `main/gauge.cpp`, `main/usbc.cpp`, `main/i2c_bus.cpp`: BQ25895, MAX17260, CC lines on the ADC, I2C bus
 - `main/button.cpp`: four buttons
 - `main/ota.cpp`, `main/diag.cpp`: as in version 1
 - `sdkconfig.defaults`: as version 1, plus product ID 0x8002 and the console on UART0 TX only

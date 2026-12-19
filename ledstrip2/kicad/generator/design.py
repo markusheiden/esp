@@ -1,6 +1,6 @@
 """Single source of truth for version 2: parts, symbols, footprints, nets.
 Schematic and PCB are both generated from this file. Pin numbers were taken from the manufacturers' datasheets
-(2026-12-17): BQ25895 SLUSC88C, TUSB320 SLLSEN9F, MAX17260 (TDFN-14), TPS63802 SLVSEU9D, TPS62840 SLVSEC6D (DLC),
+(2026-12-17): BQ25895 SLUSC88C, MAX17260 (TDFN-14), TPS63802 SLVSEU9D, TPS62840 SLVSEC6D (DLC),
 INA190 SBOS863D (DDF), MCP4725 DS22039D, DMP1005UFDF DS38752, DMN1019USN DS36999."""
 
 # ---------------------------------------------------------------- symbols
@@ -18,13 +18,6 @@ SYMBOLS = {
                            ("4", "STAT", "open_collector"), ("7", "~{INT}", "open_collector"),
                            ("5", "SCL", "input"), ("6", "SDA", "bidirectional")],
                     bottom=[("17", "PGND", "power_in"), ("18", "PGND", "passive"), ("25", "EP", "passive")]),
-    # USB-C configuration channel detector TI TUSB320 (X2QFN-12 RWB), UFP only
-    "TUSB320": dict(ref="U", w=20.32,
-                    left=[("1", "CC1", "bidirectional"), ("2", "CC2", "bidirectional"), ("4", "VBUS_DET", "input"),
-                          ("11", "~{EN}", "input"), ("3", "PORT", "input"), ("5", "ADDR", "input")],
-                    right=[("12", "VDD", "power_in"), ("8", "SCL", "input"), ("7", "SDA", "bidirectional"),
-                           ("6", "~{INT}", "open_collector"), ("9", "ID", "passive")],
-                    bottom=[("10", "GND", "power_in")]),
     # Fuel gauge ADI MAX17260SETD+ (TDFN-14), high-side current sensing: CSN = cell side, CSPH = system side
     "MAX17260": dict(ref="U", w=20.32,
                      left=[("6", "BATT", "power_in"), ("7", "CSN", "input"), ("10", "CSPH", "input"),
@@ -111,7 +104,6 @@ FP_SRC = {
     "SC-59": "kicad/Package_TO_SOT_SMD", "TSOT-23-8": "kicad/Package_TO_SOT_SMD",
     "Diodes_UDFN2020-6_Type-F": "kicad/Package_DFN_QFN",
     "Texas_RTW_WQFN-24-1EP_4x4mm_P0.5mm_EP2.7x2.7mm": "kicad/Package_DFN_QFN",
-    "Texas_X2QFN-12_1.6x1.6mm_P0.4mm": "kicad/Package_DFN_QFN",
     "TDFN-14-1EP_3x3mm_P0.4mm_EP1.78x2.35mm": "kicad/Package_DFN_QFN",
     "Texas_VSON-HR-8_1.5x2mm_P0.5mm": "kicad/Package_SON",
     "TestPoint_Pad_D1.0mm": "kicad/TestPoint", "TestPoint_Pad_2.0x2.0mm": "kicad/TestPoint",
@@ -127,35 +119,37 @@ P = []
 def part(ref, sym, value, fp, mpn, pins, block):
     P.append(dict(ref=ref, sym=sym, value=value, fp=fp, mpn=mpn, pins=pins, block=block))
 
-# ================================================================ USB-C, detector, charger
+# ================================================================ USB-C, CC lines, charger
 part("J1", "USB_C_16P", "USB-C", "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal", "GCT USB4105-GF-A",
      {"A4": "VBUS", "A9": "VBUS", "B4": "VBUS", "B9": "VBUS", "A5": "CC1", "B5": "CC2",
       "A6": "USB_DP", "B6": "USB_DP", "A7": "USB_DN", "B7": "USB_DN", "A8": None, "B8": None,
       "A1": "GND", "A12": "GND", "B1": "GND", "B12": "GND", "SH": "GND"}, "usb")
 part("U6", "USBLC6-2SC6", "USBLC6-2SC6", "SOT-23-6", "ST USBLC6-2SC6",
      {"1": "USB_DN", "6": "USB_DN", "3": "USB_DP", "4": "USB_DP", "5": "VBUS", "2": "GND"}, "usb")
-# TUSB320LI: UFP (PORT low), I2C address 0x47 (ADDR low: one 3.3 V connection less in a tight corner). Supplied from 3.3 V, never from VBUS only (its I2C and
-# output pins are not fail-safe when unpowered). Disabled (0.04 uA, Rd still presented) unless VBUS is present:
-# Q10 pulls ~EN low ~150 ms after VBUS rises.
-# TUSB320LIRWBR (-40..85 degC, datasheet SLLSEP2D) instead of TUSB320IRWBR (not available before February 2027):
-# same pins, same enable polarity, same registers 0x00-0x0A; addresses 0x47/0x67 instead of 0x60/0x61; shutdown
-# 0.04 uA. Not the TUSB320RWBR (0..70 degC: the rest of the board is rated to -20 degC or colder) and not the
-# HI/HA variants (inverted enable). Enable timing: the pin table says "held low at least for 50 ms after VDD"
-# (TUSB320: "held high"), but section 7.3.1 defines an ~EN high-to-low transition with VDD present as a reset and
-# tI2C_EN gives I2C access 100 ms after it. That is this circuit: 3.3 V is up first, Q10 pulls ~EN low ~150 ms
-# after VBUS and keeps it low while VBUS is present. The firmware uses the default limit until the chip answers.
-part("U7", "TUSB320", "TUSB320", "Texas_X2QFN-12_1.6x1.6mm_P0.4mm", "TI TUSB320LIRWBR",
-     {"1": "CC1", "2": "CC2", "3": "GND", "4": "VBUS_DET", "5": "GND", "6": "INT_N", "7": "I2C_SDA",
-      "8": "I2C_SCL", "9": None, "10": "GND", "11": "CC_EN_N", "12": "+3V3"}, "usb")
-part("R1", "R", "910k", R0603, "", {"1": "VBUS", "2": "VBUS_DET"}, "usb")
-part("C13", "C", "100n", C0603, "", {"1": "+3V3", "2": "GND"}, "usb")
-part("Q10", "NMOS", "BSS138", "SOT-23", "onsemi BSS138", {"1": "VBUS_GATE", "3": "CC_EN_N", "2": "GND"}, "usb")
-part("R2", "R", "1M", R0603, "", {"1": "VBUS", "2": "VBUS_GATE"}, "usb")
-part("R3", "R", "1M", R0603, "", {"1": "VBUS_GATE", "2": "GND"}, "usb")
-part("C14", "C", "470n", C0603, "", {"1": "VBUS_GATE", "2": "GND"}, "usb")
+# USB-C configuration channel without a detector chip (owner decision 2026-12-19, before: TUSB320LI). R1/R2 are
+# the sink's pull-downs Rd (5.1 k, USB Type-C): they make the source switch VBUS on, also with an empty cell.
+# The source's pull-up Rp tells its current; across Rd that gives 0.25-0.61 V (default USB), 0.70-1.16 V (1.5 A)
+# or 1.31-2.04 V (3 A) on the CC line of the plug's orientation (bands from a secondary source and TI detector
+# thresholds; the USB Type-C specification itself was not read). The ESP measures both lines with its ADC
+# (GPIO2/GPIO3) behind R3/R31: 47 k limits the current into the pin to ~40 uA if a faulty cable puts 5 V on CC
+# and keeps a plugged-in source from feeding an unpowered ESP. C13/C14 at the module give the ADC a low source
+# impedance (0.5 ms with 47 k; Power Delivery messages on CC last a few ms, the firmware takes the median of
+# several samples). Nothing here draws current without a source attached.
+# U7 protects CC1/CC2 against ESD like U6 the data lines. Its pin 5 stays open, deliberately not on VBUS: before
+# the source switches VBUS on, the diode from CC to pin 5 would pull CC down to ~0.6 V into the discharged VBUS
+# rail and the source could take that for a cable's Ra instead of Rd. Open, the internal clamp between pin 5 and
+# GND still limits both lines (breakdown 6.1 V typ. + one diode); ST's datasheet does not mention this use.
+part("U7", "USBLC6-2SC6", "USBLC6-2SC6", "SOT-23-6", "ST USBLC6-2SC6",
+     {"1": "CC1", "6": "CC1", "3": "CC2", "4": "CC2", "5": None, "2": "GND"}, "usb")
+part("R1", "R", "5k1 1%", R0603, "", {"1": "CC1", "2": "GND"}, "usb")
+part("R2", "R", "5k1 1%", R0603, "", {"1": "CC2", "2": "GND"}, "usb")
+part("R3", "R", "47k", R0603, "", {"1": "CC1", "2": "CC1_SENSE"}, "usb")
+part("R31", "R", "47k", R0603, "", {"1": "CC2", "2": "CC2_SENSE"}, "usb")
+part("C13", "C", "10n", C0603, "", {"1": "CC1_SENSE", "2": "GND"}, "usb")
+part("C14", "C", "10n", C0603, "", {"1": "CC2_SENSE", "2": "GND"}, "usb")
 # Charger BQ25895: NVDC power path, VSYS feeds the board, the cell is charged with what is left.
 # D+/D-/DSEL open: source detection ends in "unknown adapter" = 500 mA until the firmware sets the limit from the
-# TUSB320. ILIM 120R caps the input current in hardware: 355 A*Ohm / 120 Ohm = 2.96 A. ~CE low = charging allowed
+# CC lines. ILIM 120R caps the input current in hardware: 355 A*Ohm / 120 Ohm = 2.96 A. ~CE low = charging allowed
 # (the firmware uses the register). OTG low: no boost to VBUS. ~QON open (internal pull-up).
 part("U2", "BQ25895", "BQ25895RTW", "Texas_RTW_WQFN-24-1EP_4x4mm_P0.5mm_EP2.7x2.7mm", "TI BQ25895RTWR",
      {"1": "VBUS", "2": None, "3": None, "4": "CHG_STAT", "5": "I2C_SCL", "6": "I2C_SDA", "7": "INT_N",
@@ -175,7 +169,8 @@ part("C19", "C", "10u", C0805, "", {"1": "VSYS", "2": "GND"}, "usb")
 part("C20", "C", "10u", C0805, "", {"1": "VBAT_CHG", "2": "GND"}, "usb")
 part("R4", "R", "120R 1%", R0603, "", {"1": "CHG_ILIM", "2": "GND"}, "usb")
 # TS window per datasheet section 8.2.2.4 for a 10k NTC: RT1 5.23k from REGN, RT2 30.1k to GND, NTC parallel to RT2.
-# REGN is only on with VBUS, so the divider draws nothing on battery. TH1 touches the cell (bottom side).
+# REGN is only on with VBUS, so the divider draws nothing on battery. TH1 should sit at the cell (bottom side); on the
+# board routed 2026-12-19 it is on the top side 8 mm from U2 and reads the board (open.md).
 part("R5", "R", "5k23 1%", R0603, "", {"1": "CHG_REGN", "2": "CHG_TS"}, "usb")
 part("R20", "R", "30k1 1%", R0603, "", {"1": "CHG_TS", "2": "GND"}, "usb")
 part("TH1", "R", "10k NTC B3380", R0603, "Murata NCU18XH103F6SRB", {"1": "CHG_TS", "2": "GND"}, "usb")
@@ -208,7 +203,8 @@ part("R6", "R", "470R", R0603, "", {"1": "VBAT", "2": "DW_VCC"}, "bat")
 part("C3", "C", "100n", C0603, "", {"1": "DW_VCC", "2": "BAT_N"}, "bat")
 part("R7", "R", "2k", R0603, "", {"1": "DW_CS", "2": "GND"}, "bat")
 # Fuel gauge, high-side sensing on RS1 between the cell (VBAT) and the charger's BAT pin (VBAT_CHG):
-# CSN on the cell side, CSPH on the system side, CSPL to GND (datasheet figure 6). TH2 touches the cell.
+# CSN on the cell side, CSPH on the system side, CSPL to GND (datasheet figure 6). TH2 belongs at the cell
+# like TH1 (routed board: top side beside TH1).
 part("RS1", "R", "10m 1%", "R_1206_3216Metric", "Vishay WSLP1206R0100FEA", {"1": "VBAT", "2": "VBAT_CHG"}, "bat")
 part("U8", "MAX17260", "MAX17260SETD+", "TDFN-14-1EP_3x3mm_P0.4mm_EP1.78x2.35mm", "ADI MAX17260SETD+T",
      {"1": "GAUGE_TH", "2": None, "3": None, "4": None, "5": None, "6": "VBAT", "7": "VBAT", "8": "GND",
@@ -280,9 +276,9 @@ part("C7", "C", "4u7", C0603, "", {"1": "VSYS", "2": "GND"}, "mcu")
 part("C8", "C", "10u", C0805, "", {"1": "+3V3", "2": "GND"}, "mcu")
 part("R27", "R", "267k 1%", R0603, "", {"1": "REG_VSET", "2": "GND"}, "mcu")
 # GPIO map: wake-capable low-power pins GPIO8..14 carry the buttons, the interrupt line and LED_EN.
-# The strapping pins GPIO2/3/25 stay unconnected; GPIO13 supplies the NFC tag (see U11).
+# GPIO25 (strapping pin) stays unconnected; GPIO2/3 read the USB-C CC lines; GPIO13 supplies the NFC tag (see U11).
 esp_pins = {"3": "+3V3", "15": "+3V3", "8": "EN",
-            "22": "INT_N",       # GPIO8: charger, gauge and USB-C detector interrupt (open drain), strapping: high
+            "22": "INT_N",       # GPIO8: charger and gauge interrupt (open drain), strapping: high
             "23": "BOOT",        # GPIO9: button on/off, BOOT
             "20": "BTN_UP",      # GPIO10
             "21": "BTN_DOWN",    # GPIO11
@@ -290,6 +286,8 @@ esp_pins = {"3": "+3V3", "15": "+3V3", "8": "EN",
             "13": "LED_EN",      # GPIO14
             "12": "NFC_VCC",     # GPIO13: supply of the NFC tag, only while the firmware talks to it
             "10": "LED_ISENSE",  # GPIO1 ADC1_CH0
+            "5": "CC1_SENSE",    # GPIO2 ADC1_CH1
+            "6": "CC2_SENSE",    # GPIO3 ADC1_CH2
             "18": "VLED_SENSE",  # GPIO4 ADC1_CH3
             "19": "HB_A",        # GPIO5
             "9": "HB_B",         # GPIO0
@@ -299,7 +297,7 @@ esp_pins = {"3": "+3V3", "15": "+3V3", "8": "EN",
             "26": "USB_DN", "27": "USB_DP"}
 for g in ["1", "2", "11", "14"] + [str(i) for i in range(36, 54)]:
     esp_pins[g] = "GND"
-for nc in ["4", "7", "17", "28", "29", "32", "33", "34", "35", "5", "6", "25"]:
+for nc in ["4", "7", "17", "28", "29", "32", "33", "34", "35", "25"]:
     esp_pins[nc] = None
 part("U1", "ESP32-H2-MINI-1", "ESP32-H2-MINI-1-H4S", "ESP32-H2-MINI-1", "Espressif ESP32-H2-MINI-1-H4S", esp_pins, "mcu")
 part("C9", "C", "100n", C0603, "", {"1": "+3V3", "2": "GND"}, "mcu")
@@ -309,6 +307,8 @@ part("R12", "R", "10k", R0603, "", {"1": "+3V3", "2": "BOOT"}, "mcu")
 part("R13", "R", "10k", R0603, "", {"1": "+3V3", "2": "INT_N"}, "mcu")
 part("R16", "R", "4k7", R0603, "", {"1": "+3V3", "2": "I2C_SDA"}, "mcu")
 part("R17", "R", "4k7", R0603, "", {"1": "+3V3", "2": "I2C_SCL"}, "mcu")
+# Lead assignment per the data sheet's circuit diagram (Littelfuse rev. VL 07/24/26): leads 1 and 3 (outer) common,
+# lead 2 (centre) the contact; footprint pad 1 = centre lead, pad 2 = outer leads and bracket.
 # Buttons, side-actuated C&K PTS845 with a metal bracket pegged into the board (owner request 2026-12-18: sturdier
 # than the Panasonic EVQ-P7C of version 1; 4.5 x 3.4 x 3.3 mm, 1.6 N, 1 million cycles, -40..90 degC; the PTS840
 # with leads in plated holes was the step in between) along one long edge; the other three use the internal pull-ups
@@ -341,7 +341,7 @@ for ref, net in [("TP1", "UART_TX"), ("TP2", "VBAT"), ("TP3", "VSYS"), ("TP4", "
 PWR_FLAGS = ["VBUS", "GND", "DW_VCC", "BAT_N", "VBAT", "+3V3"]
 
 BLOCK_TITLES = {
-    "usb": "USB-C + ESD + CC detector (TUSB320) + charger with power path (BQ25895, 5 V / 3 A)",
+    "usb": "USB-C + ESD + CC lines to the ADC + charger with power path (BQ25895, 5 V / 3 A)",
     "bat": "18650 + fuse + reverse polarity + protection (S-8261) + fuel gauge (MAX17260)",
     "led": "LED driver: buck-boost TPS63802 + DAC setpoint + current sense + H-bridge",
     "mcu": "ESP32-H2 (Thread / Matter) + 3.3 V buck TPS62840 + buttons + test points",

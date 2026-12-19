@@ -7,7 +7,7 @@
  * termination current, then disables the watchdog, so the values survive an ESP hang and light
  * sleep. It is called at every start, at every interrupt and at every battery measurement.
  * D+/D- are not connected: the chip's own source detection is switched off and the input limit
- * comes from the USB-C detector. The ILIM resistor caps the input at 2.96 A in hardware.
+ * comes from the CC lines (usbc.cpp). The ILIM resistor caps the input at 2.96 A in hardware.
  */
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>

@@ -1,26 +1,57 @@
 /*
- * I2C bus (GPIO22 SDA, GPIO23 SCL, 400 kHz, pull-ups on the board) with the five devices:
- * BQ25895 charger 0x6A, MAX17260 fuel gauge 0x36, TUSB320LI USB-C detector 0x47, MCP4725A1 DAC 0x62,
+ * I2C bus (GPIO22 SDA, GPIO23 SCL, 400 kHz, pull-ups on the board) with the four devices:
+ * BQ25895 charger 0x6A, MAX17260 fuel gauge 0x36, MCP4725A1 DAC 0x62,
  * NT3H2111 NFC tag 0x55 (only powered while nfc.cpp uses it).
- * The driver serialises transfers, so the Matter thread and the strip task may both use the bus.
- * A device that does not answer (no cell: gauge unpowered; no USB: detector disabled) returns an
+ * A recursive lock serialises transfers, so the Matter thread and the strip task may both use the bus;
+ * i2c_bus_lock() keeps the others off it for longer (the NFC tag disturbs the lines while it starts).
+ * A device that does not answer (no cell: gauge unpowered) returns an
  * error; callers must cope with that.
  */
 #include <driver/i2c_master.h>
 #include <esp_log.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 #include <app_priv.h>
 
 static const char *TAG = "i2c";
 static i2c_master_bus_handle_t s_bus = nullptr;
 static i2c_master_dev_handle_t s_dev[I2C_DEV_COUNT] = {};
-static const uint8_t k_addr[I2C_DEV_COUNT] = {0x6A, 0x36, 0x47, 0x62, 0x55};
+static const uint8_t k_addr[I2C_DEV_COUNT] = {0x6A, 0x36, 0x62, 0x55};
 static constexpr int k_timeout_ms = 20;
+static SemaphoreHandle_t s_lock = nullptr;
+
+void i2c_bus_lock()
+{
+    if (s_lock) {
+        xSemaphoreTakeRecursive(s_lock, portMAX_DELAY);
+    }
+}
+
+void i2c_bus_unlock()
+{
+    if (s_lock) {
+        xSemaphoreGiveRecursive(s_lock);
+    }
+}
+
+namespace {
+struct BusLock {
+    BusLock() { i2c_bus_lock(); }
+    ~BusLock() { i2c_bus_unlock(); }
+};
+} // namespace
 
 esp_err_t i2c_bus_init()
 {
     if (s_bus) {
         return ESP_OK;
+    }
+    if (!s_lock) {
+        s_lock = xSemaphoreCreateRecursiveMutex();
+        if (!s_lock) {
+            return ESP_ERR_NO_MEM;
+        }
     }
     i2c_master_bus_config_t cfg = {};
     cfg.i2c_port = I2C_NUM_0;
@@ -52,22 +83,26 @@ esp_err_t i2c_bus_init()
 
 bool i2c_probe(i2c_dev_t dev)
 {
+    BusLock lock;
     return s_bus && i2c_master_probe(s_bus, k_addr[dev], k_timeout_ms) == ESP_OK;
 }
 
 esp_err_t i2c_write(i2c_dev_t dev, const uint8_t *data, size_t len)
 {
+    BusLock lock;
     return s_dev[dev] ? i2c_master_transmit(s_dev[dev], data, len, k_timeout_ms) : ESP_ERR_INVALID_STATE;
 }
 
 esp_err_t i2c_read_reg(i2c_dev_t dev, uint8_t reg, uint8_t *data, size_t len)
 {
+    BusLock lock;
     return s_dev[dev] ? i2c_master_transmit_receive(s_dev[dev], &reg, 1, data, len, k_timeout_ms)
                       : ESP_ERR_INVALID_STATE;
 }
 
 esp_err_t i2c_read_raw(i2c_dev_t dev, uint8_t *data, size_t len)
 {
+    BusLock lock;
     return s_dev[dev] ? i2c_master_receive(s_dev[dev], data, len, k_timeout_ms) : ESP_ERR_INVALID_STATE;
 }
 
@@ -84,6 +119,7 @@ esp_err_t i2c_read8(i2c_dev_t dev, uint8_t reg, uint8_t *val)
 
 esp_err_t i2c_update8(i2c_dev_t dev, uint8_t reg, uint8_t mask, uint8_t val)
 {
+    BusLock lock; /* read and write back as one step */
     uint8_t v = 0;
     esp_err_t err = i2c_read8(dev, reg, &v);
     if (err != ESP_OK) {

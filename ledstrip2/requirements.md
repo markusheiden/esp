@@ -38,7 +38,7 @@ Priorities (owner, 2026-12-17): efficiency and features before price. Review fin
 - **MOSFETs:** 10–20 mΩ per switch, specified at V_GS = 2.5 V (the gates only see the cell voltage). Lower values bring nothing: cell, the cell's own protection and the holder contacts (~100–150 mΩ together) dominate.
 - **Board: 4 layers** with a solid ground plane and a power plane: lower resistance and temperature, clean reference for USB and the switching converters. Wide power paths; no thicker copper needed.
 - **Low temperature:** switching charger and current-regulated LED driver instead of linear parts; charger and LED converter away from the cell.
-- **USB data must not be disturbed:** the charger's D+/D− pins stay unconnected; short differential pair over the unbroken ground plane, ESD protection as in v1, away from inductors and switch nodes.
+- **USB data must not be disturbed:** the charger's D+/D− pins stay unconnected; short differential pair over the unbroken ground plane, ESD protection as in v1, away from inductors and switch nodes. Owner requirement 2026-12-19 for the next routing run: D+ and D− run next to each other as a pair from the socket to the module (same layers, same vias, constant spacing). The board routed on 2026-12-19 does not meet this: D+ 103.6 mm on F.Cu/In2.Cu, D− 99.1 mm on F.Cu/B.Cu, spacing 0.16–4.35 mm.
 - **Cell safety under all conditions:**
   - The protected cell's own circuit is the last layer; the board has its own protection IC with MOSFETs.
   - Temperature sensors touching the cell (one for the charger, one for the gauge).
@@ -62,7 +62,7 @@ Priorities (owner, 2026-12-17): efficiency and features before price. Review fin
 |---|---|---|---|
 | MCU | ESP32-H2-MINI-1-H4S | Thread, 4 MB flash (no H2 module has more, DS) | as v1 |
 | Charger with power path | TI BQ25895 | battery switch 11 mΩ, input limit to 3.25 A, battery-only current 32 µA typ./60 µA max., I2C, ADC (all DS) | decided |
-| USB-C current detection | TI TUSB320 | detects 0.5/1.5/3 A advertisement, I2C; 100 µA enabled, 1.7 µA disabled (DS) | decided |
+| USB-C current detection | Rd 5.1 kΩ on CC1/CC2, read by the ESP's ADC (GPIO2/3) | owner decision 2026-12-19, replaces the TI TUSB320 (I2C; 100 µA enabled, 1.7 µA disabled): 0.25–0.61 V default, 0.70–1.16 V 1.5 A, 1.31–2.04 V 3 A; no current without a source; ESD array on the CC lines | decided |
 | Fuel gauge | ADI MAX17260 | ~5 µA, coulomb counter on a 5–10 mΩ shunt | decided (see evaluation) |
 | Board protection | ABLIC S-8261 + dual N-MOSFET, 2 × 15–20 mΩ | 0.15 V overcurrent threshold → trips at ~4–5 A | as v1, MOSFET to select |
 | LED converter | TI TPS63802 (≤ 2 A) or TPS63020 (larger) | buck-boost; feedback 500 mV; 11 µA on, 45 nA off (DS, TPS63802) | choice after current measurement |
@@ -80,15 +80,15 @@ Rough parts cost ~€20–28 per board (v1 ~€5), 4-layer board extra.
 BQ25895 (DS): after power-on reset and after a watchdog timeout (default 40 s without I2C traffic) it runs on defaults, 2.048 A charge current and 4.208 V; the watchdog resets all registers except the input current limit.
 
 - The charger's D+/D− pins stay unconnected. Its source detection then ends in "unknown adapter" = 500 mA input limit (DS), which bounds the charge current to ~0.75 A until the ESP has configured it. Verify on the first board.
-- At every boot and every USB plug-in the firmware writes charge current (≤ 1.75 A), charge voltage (4.0–4.1 V or 4.2 V) and input limit (from the TUSB320), then disables the watchdog, so the values survive an ESP hang and light sleep. It re-reads and corrects them at every battery measurement.
+- At every boot and every USB plug-in the firmware writes charge current (≤ 1.75 A), charge voltage (4.0–4.1 V or 4.2 V) and input limit (from the CC lines; until 2026-12-19: TUSB320), then disables the watchdog, so the values survive an ESP hang and light sleep. It re-reads and corrects them at every battery measurement.
 - A resistor on the ILIM pin (DS: I = 355 A·Ω / R) caps the input current at 3 A in hardware.
 - The charger's input-voltage regulation backs off on weak supplies and cables.
 
 ## Design rules
 
-- **Standby:** TUSB320 supplied from 3.3 V but disabled through its enable pin unless VBUS is present (a small MOSFET driven by VBUS; 1.7 µA instead of 100 µA, DS). It must not be powered from VBUS only: its I2C/output pins are not fail-safe when unpowered (DS). Current-sense amplifier and LED converter are enabled only while the strip is lit. No always-on dividers below ~1 MΩ.
+- **Standby:** (TUSB320, replaced on 2026-12-19 by resistors that draw nothing without a source:) TUSB320 supplied from 3.3 V but disabled through its enable pin unless VBUS is present (a small MOSFET driven by VBUS; 1.7 µA instead of 100 µA, DS). It must not be powered from VBUS only: its I2C/output pins are not fail-safe when unpowered (DS). Current-sense amplifier and LED converter are enabled only while the strip is lit. No always-on dividers below ~1 MΩ.
 - **Wake-up pins:** v1 powers down the peripheral domain in light sleep; then only the low-power pins GPIO7–14 can wake the chip (ESP-IDF 6.0.2: 8 low-power IOs on the H2). All 4 buttons, the shared interrupt line of charger/gauge/TUSB320 and the NFC field-detect line go on GPIO7–14 (6 of 8).
-- **Pins (19 GPIOs):** USB 2, UART0 TX 1, wake-up pins 6, I2C 2, ADC 2 (strip current and voltage; 3 ADC channels spare), H-bridge 2–4, converter enable 1 = 16–18. Strapping pins (GPIO2/3/8/9/25) must not be pulled to the wrong level at boot by buttons or the bridge.
+- **Pins (19 GPIOs):** USB 2, UART0 TX 1, wake-up pins 6, I2C 2, ADC 2 (strip current and voltage; 3 ADC channels spare), H-bridge 2–4, converter enable 1 = 16–18. Strapping pins (GPIO8/9/25; module datasheet v1.6, corrected 2026-12-19: GPIO2/3 are none) must not be pulled to the wrong level at boot by buttons or the bridge.
 - **LED current loop:** shunt amplifier into the converter's feedback pin (TI application note SLVA419), never a sense resistor directly at the 500 mV feedback pin (that would lose ~1 W at 2 A).
 - **H-bridge:** integrated bridge drivers have 200 mΩ and more per switch and are unsuitable. Each half of an anti-parallel strip is lit at most half the time, so "both on" needs twice the peak current: size the converter for the peak.
 - **Gauge full detection** must be configured for the reduced charge voltage, otherwise it never reports 100 %.

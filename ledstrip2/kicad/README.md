@@ -6,6 +6,12 @@
 > purpose; `generator/fab.sh` writes it once the review is done (the script was run once as a test: Gerber for 4
 > layers, drill files and positions come out).
 
+> **2026-12-19: the schematic is ahead of the board.** By owner decision the TUSB320 is replaced by pull-downs
+> on the CC lines read by the ESP's ADC (U7 is now a second USBLC6-2SC6; R1–R3, R31, C13, C14 changed, Q10
+> dropped). Schematic, `generator/`, `BOM.csv` and `order_list.csv` show the new circuit; `ledstrip2.kicad_pcb`
+> is still the board routed with the TUSB320 and fails schematic parity for these parts until the next routing
+> run. Statements below about the routed board (U7 at 0.4 mm pitch, checks) describe that older state.
+
 Requirements and design decisions: `../requirements.md` (section *Revision A as designed*). Handover notes:
 `../CLAUDE.md`. Firmware: `../firmware/`.
 
@@ -14,8 +20,8 @@ Requirements and design decisions: `../requirements.md` (section *Revision A as 
 | Block | Parts |
 | --- | --- |
 | MCU | ESP32-H2-MINI-1-H4S (U1), antenna overhangs the top edge |
-| USB-C in | GCT USB4105 (J1), USBLC6-2SC6 (U6), TUSB320 CC detector (U7, powered only with VBUS via Q10) |
-| Charger / power path | BQ25895 (U2, I2C 0x6A), L1, input limit set by firmware from the CC detector, 2.96 A hardware limit |
+| USB-C in | GCT USB4105 (J1), USBLC6-2SC6 on the data lines (U6) and on the CC lines (U7, pin 5 open), Rd 5.1 kΩ on CC1/CC2 (R1, R2), each CC line through 47 kΩ/10 nF (R3/C13, R31/C14) to an ADC pin (GPIO2, GPIO3) |
+| Charger / power path | BQ25895 (U2, I2C 0x6A), L1, input limit set by firmware from the CC voltage, 2.96 A hardware limit |
 | Charge LEDs | on the button edge, centred between the "+" and "−" buttons (owner request 2026-12-18): red D2 (towards "+") = charging, green D3 (towards "−") = USB present and charging finished (Q11 inverts the charger's STAT pin); both fed from the charger's REGN, so dark and without drain on battery; alternating at 1 Hz = charger fault |
 | Fuel gauge | MAX17260 (U8, I2C 0x36), 10 mΩ high-side sense RS1 |
 | Cell | protected 18650 in MPD BH-18650-PC (BT1, bottom side), fuse F1 4 A, reverse-polarity FET Q3, S-8261 + 2 × DMN1019USN (trip ≈ 6 A) |
@@ -27,14 +33,13 @@ Requirements and design decisions: `../requirements.md` (section *Revision A as 
 
 Pin assignment: `../firmware/README.md`. 106 parts on the board (97 to buy, 9 test points and coil pads), `BOM.csv` from
 `generator/gen_bom.py`. Parts come from **DigiKey**: `order_list.csv` has an order code for every line, read on
-digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per board, about €197 for 3 boards with spares; the two NFC passives C28/R30 have unchecked order codes). Open there:
+digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per board, about €197 for 3 boards with spares; about €44 per board since the TUSB320 was dropped on 2026-12-19, order total not recalculated; the two NFC passives C28/R30 have unchecked order codes). Open there:
 
 - L1 is the CODACA CSEB0420H-2R2M (21 mΩ, 6.3 A saturation) on the Coilcraft XAL4020 land pattern: the XAL is
   no longer carried by DigiKey. Its terminals (0.88 × 3.5 mm, 1.6 mm gap, from the datasheet) land on the pads
   (0.98 × 3.4 mm, 2.37 mm apart); the body may be 4.5 mm, 0.1 mm over the courtyard on each side.
-- U7 is the TUSB320LIRWBR (−40–85 °C, datasheet SLLSEP2D) instead of the TUSB320IRWBR (not before 2027-02-10):
-  same pins, enable polarity and registers; I2C address 0x47 instead of 0x61 (set in the firmware). The
-  TUSB320RWBR (0–70 °C) would have been the only part on the board not rated for frost.
+- The order codes of the parts added on 2026-12-19 (5.1 kΩ, 47 kΩ, 10 nF) were not read on digikey.de; the second
+  USBLC6-2SC6 is the part already on the list.
 - Temperature (ratings read from datasheets or DigiKey on 2026-12-18): all ICs, connectors, inductors, LEDs and
   the cell holder are rated to −40 °C or colder; the reset button (TL3342) to −20…+70 °C. The
   cell sets the real limit: discharge down to −10 °C (Samsung 35E) or −20 °C (Panasonic NCR18650B), charging
@@ -44,7 +49,8 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
 - U1 (ESP32-H2-MINI-1-H4S): only 71 in stock.
 - L3 (Murata DFE201612E, 2.0 × 1.6 mm) sits on a generic 0805 land pattern (pads 0.875 × 1.2 mm): solderable, but
   the library's `L_Murata_DFE201610P` pattern is the better fit at the next regeneration.
-- F1 runs at up to 3.5 A, above the usual 75 % derating of a 4 A fuse.
+- F1 carries at most 1.75 A (charge current; the strip limit of 0.5 A needs less than 1 A from the cell), 44 % of
+  its 4 A rating.
 
 ## Board
 
@@ -77,8 +83,9 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
   else by Freerouting 2.6.0 in one pass: 1966 track segments, 192 vias.
 - **Checks (kicad-cli 10.0.8, 2026-12-18):** ERC 0. DRC 0 errors, 0 unconnected, schematic parity 0. Three
   `silk_edge_clearance` warnings (outlines of U1 and J1 at the edge, intended). Two rules are switched off in the
-  project file: `npth_inside_courtyard` and `pth_inside_courtyard` (the side buttons' plated holes lie under the
-  courtyard of the cell holder on the other side; their leads are 0.5 mm long and do not come through). `generator/verify.py` (run on the generated board before routing; it cannot read the routed file): nets of
+  project file: `npth_inside_courtyard` and `pth_inside_courtyard` (the side buttons' unplated peg holes lie under the
+  courtyard of the cell holder on the other side; the pegs are 0.45 mm long according to the data sheet revision of 07/24/26,
+  so shorter than the 1.6 mm board). `generator/verify.py` (run on the generated board before routing; it cannot read the routed file): nets of
   schematic and board equal `design.py`. The module pads, GPIO
   numbers and the firmware's pin defaults were compared one by one: they agree.
 - **The rules live in `ledstrip2.kicad_pro`** (clearance, net classes, the switched-off check). The generator does
@@ -120,17 +127,22 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
    assembly drawing (F.Fab). D2 (red) is the upper LED (towards "+"), D3 (green) the lower one.
 4. The charger's PMID capacitors (C2, C15) are connected with 0.2 mm tracks of 10–12 mm: no DC current, but a
    long loop for the switching current. Part of the review in item 2.
-5. Footprints: BSS138 and the SC-59 FET pinouts are assumed standard; check every footprint against its
-   datasheet as done for version 1.
-6. TUSB320LI: I2C address 0x47 expected (ADDR pin on GND; scan at bring-up). Its enable sequence (3.3 V first, enable about 150 ms after VBUS) is the reset path the datasheet describes (SLLSEP2D section 7.3.1, tI2C_EN 100 ms); the first read after plugging in may fail, then the firmware keeps the default input limit until the next measurement.
+5. Footprints: BSS138 (onsemi case 318: 1 gate, 2 source, 3 drain; recommended pads 0.56 × 0.95 mm, 2.90 mm
+   over all, 0.95 mm pitch; board 0.8 × 0.9 mm, 2.9 mm over all) and DMN1019USN (SC-59, Diodes DS36999; pads
+   0.05 mm shorter than suggested) were checked against their datasheets on 2026-12-19: pin order and land
+   pattern fit. Check every other footprint against its datasheet as done for version 1.
+6. CC lines on the ADC (2026-12-19, not routed yet): the voltage bands (0.25–0.61 V default, 0.70–1.16 V 1.5 A, 1.31–2.04 V 3 A) come from a secondary source and TI's detector thresholds, not from the USB Type-C specification itself. U7's pin 5 is left open, which ST's datasheet does not describe (the clamp between pin 5 and GND is internal). Check at bring-up with a default, a 1.5 A and a 3 A source, a Power Delivery charger and an empty cell.
 7. Sense resistors are not Kelvin-routed as separate nets.
    The side buttons' footprint (`generator/own.pretty/SW_SPST_CK_PTS845_P`) is drawn from the PTS845 data
-   sheet (Littelfuse CM.12/12/24, page 2) and not checked against a part. Open points: (a) the data sheet
-   shows no circuit for the three leads; the footprint takes the centre lead as the contact and the two outer
-   leads as common, outer leads and bracket on GND. That is the circuit Alps prints for its SKRTLAE010
-   (same size and land pattern; catalogue sheet read 2026-12-19), not a statement by C&K: **check a part with
-   a meter before soldering four of them**, a wrong guess leaves all four buttons dead. The body outline and
-   the stem position relative to the peg holes are taken from that Alps drawing as well; (b) the outer lead pads are 0.15 mm narrower and the
+   sheet (Littelfuse CM.12/12/24, page 2) and not checked against a part. (a) Lead assignment: **confirmed
+   2026-12-19** by the circuit diagram in the current data sheet (Littelfuse revision VL 07/24/26, page 1; the
+   2024 revision had none): leads 1 and 3 (outer) are joined and form one side of the contact, lead 2 (centre)
+   is the other. The footprint has the centre lead as pad 1 (signal) and the outer leads and the bracket as
+   pad 2 (GND); on the routed board all four switches have the centre pad on their GPIO net and the rest on GND.
+   The new revision's pad layout equals the 2024 one except the peg hole distance (4.25 instead of 4.3 mm; the
+   footprint has 4.3 mm, 0.025 mm per side) and dimensions the pegs as 0.45 mm long. The body outline and
+   the stem position relative to the peg holes are taken from the Alps SKRTLAE010 drawing (same size and land
+   pattern) and were not compared with the new C&K side view; (b) the outer lead pads are 0.15 mm narrower and the
    bracket pads 0.1 mm shorter than drawn, for 0.25 mm between copper and the unplated peg holes (AISLER's
    minimum); (c) the bracket pads end 0.45 mm from the board edge (board rule "copper to edge" 0.45 mm;
    AISLER asks for 0.3 mm), the stem ends 0.1 mm outside the edge: the enclosure's plunger has to reach in;

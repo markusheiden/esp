@@ -1,5 +1,7 @@
 #pragma once
 
+#include <esp_adc/adc_cali.h>
+#include <esp_adc/adc_oneshot.h>
 #include <esp_err.h>
 #include <esp_matter.h>
 #include <stddef.h>
@@ -14,8 +16,10 @@
 #endif
 
 /* ---------- I2C bus (i2c_bus.cpp) ---------- */
-typedef enum { I2C_DEV_CHARGER = 0, I2C_DEV_GAUGE, I2C_DEV_USBC, I2C_DEV_DAC, I2C_DEV_NFC, I2C_DEV_COUNT } i2c_dev_t;
+typedef enum { I2C_DEV_CHARGER = 0, I2C_DEV_GAUGE, I2C_DEV_DAC, I2C_DEV_NFC, I2C_DEV_COUNT } i2c_dev_t;
 esp_err_t i2c_bus_init();
+void i2c_bus_lock();   /* keeps every other task off the bus until i2c_bus_unlock(); may be nested */
+void i2c_bus_unlock();
 bool i2c_probe(i2c_dev_t dev);
 esp_err_t i2c_write(i2c_dev_t dev, const uint8_t *data, size_t len);
 esp_err_t i2c_read_reg(i2c_dev_t dev, uint8_t reg, uint8_t *data, size_t len);
@@ -48,9 +52,9 @@ bool charger_usb_present();
 void charger_set_full_charge(bool full);
 bool charger_full_charge();
 
-/* ---------- USB-C detector TUSB320 (usbc.cpp) ---------- */
-uint32_t usbc_source_ma();
-void usbc_log_id();
+/* ---------- USB-C source current from the CC lines (usbc.cpp) ---------- */
+void usbc_init();          /* after light_driver_init(): uses its ADC unit */
+uint32_t usbc_source_ma(); /* blocks for 60 ms */
 
 /* ---------- Fuel gauge MAX17260 (gauge.cpp) ---------- */
 typedef struct {
@@ -66,6 +70,9 @@ uint32_t gauge_time_at_rate_s(uint32_t discharge_ma);
 
 /* ---------- LED strip (light_driver.cpp) ---------- */
 esp_err_t light_driver_init();
+adc_oneshot_unit_handle_t light_driver_adc(); /* the chip's one ADC unit, for usbc.cpp */
+adc_cali_handle_t light_driver_adc_cali(adc_channel_t ch, adc_atten_t atten);
+int light_driver_adc_mv(adc_channel_t ch, adc_cali_handle_t cali); /* one conversion in mV, safe from any task */
 /* Sets the target state; the hardware only follows if the battery allows it. */
 esp_err_t light_driver_set_power(bool on);
 esp_err_t light_driver_set_level(uint8_t matter_level); /* 1..254 */
@@ -108,7 +115,7 @@ esp_err_t button_init(uint16_t endpoint_id);
 
 /* ---------- Battery / Power Source ---------- */
 esp_err_t battery_add_cluster(esp_matter::endpoint_t *endpoint);
-/* Sets up charger, gauge and USB-C detector and checks the cell once (blocks the strip if it is empty).
+/* Sets up charger, gauge and the CC measurement and checks the cell once (blocks the strip if it is empty).
  * Call before the light state is restored (light_driver_apply_from_matter). */
 esp_err_t battery_init();
 /* Starts the measurement task. Call after esp_matter::start() and battery_init(). */

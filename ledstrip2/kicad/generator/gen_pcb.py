@@ -61,9 +61,9 @@ FIXED = {
     # bottom edge (owner request 2026-12-18): strip connector left, USB-C socket right. Side by side they need
     # 19.8 of the 23 mm, so the socket cannot stay centred. 2.4 mm between the courtyards for the two plugs.
     "J1": (J1X, YB - 3.675, 0), "J3": (105.0, YB - 5.1, 0),
-    # USB ESD protection above the socket's data pins, right of the USB-C detector
+    # USB ESD protection above the socket's data pins
     "U6": (120.6, YB - 11.55, 90),
-    # USB-C detector (0.4 mm pitch) alone right of the plus pin, 2 mm free around it for its pin escapes;
+    # ESD protection of the CC lines right of the plus pin (place of the former detector chip);
     # the gauge's regulator capacitor directly above its pin 11
     "U7": (116.4, BT_PLUS[1] - 1.2, 0), "C22": (103.3, BT_PLUS[1] - 9.7, 180),
     # charge LEDs on the button edge, centred between the "+" and "-" buttons (red = charging, green = finished),
@@ -82,14 +82,14 @@ BTN_STRIP = 103.7  # x < this is reserved for the buttons between the first and 
 # zones: (x0, y0, x1, y1), parts in packing order with rotation[, gap between courtyards]. First fit, row by
 # row, on a 0.1 mm grid. The gap leaves routing channels: the autorouter needs them around fine-pitch parts.
 ZONES = [
-    ((100.4, 112.3, 109.4, 122.2), [("R17", 0), ("TP6", 0), ("TP1", 0), ("TP5", 0)]),
+    ((100.4, 112.3, 109.4, 122.2), [("R17", 0), ("TP6", 0), ("TP1", 0), ("TP5", 0), ("C13", 0)]),
     ((113.6, 112.3, 122.6, 122.2), [("Q1", 0), ("Q2", 0), ("U3", 0), ("R6", 0), ("C3", 0), ("R7", 0)]),
-    ((100.4, 122.4, 122.6, 127.2), [("U9", 0), ("C24", 0), ("R14", 0), ("R15", 0), ("C11", 0), ("TP7", 0)]),
+    ((100.4, 122.4, 122.6, 127.2), [("U9", 0), ("C24", 0), ("R14", 0), ("R15", 0), ("C11", 0), ("TP7", 0), ("C14", 0)]),
     ((BTN_STRIP, 137.8, 122.6, YM + 5.4), [("Q4", 0), ("Q5", 0), ("R25", 0), ("R26", 0), ("Q8", 0), ("Q9", 0),
                                          ("Q6", 0), ("Q7", 0), ("R18", 0), ("R19", 0), ("RS2", 0), ("U10", 0), ("Q11", 0),
                                          ("C25", 0), ("R24", 0), ("C26", 0), ("TP4", 0)], 0.5),
     # beside the reset button
-    ((BTN_STRIP, YM + 1.6, 116.0, YM + 12.4), [("R2", 0), ("R3", 0), ("C14", 0), ("R28", 0)], 0.4),
+    ((BTN_STRIP, YM + 1.6, 116.0, YM + 12.4), [("R28", 0)], 0.4),
     # NFC tag below its coil pads (pins 1 and 8 face them), right of the reset button
     ((116.4, YM + 5.0, 122.6, YM + 13.4), [("U11", 0), ("R30", 90), ("C28", 90), ("C27", 90)], 0.4),
     # around the charger
@@ -101,7 +101,7 @@ ZONES = [
     # (Q3 turned so that its drain pins face the fuse and the source pins the supply via above it)
     ((107.8, 175.7, 113.3, 184.5), [("Q3", 180), ("F1", 90)], 0.3),
     # right of the VBUS track that runs down on B.Cu at x = 113.9
-    ((115.0, 174.0, 122.6, 182.2), [("R1", 90), ("C13", 90), ("TH2", 0), ("TH1", 0), ("Q10", 0)], 0.5),
+    ((115.0, 174.0, 122.6, 182.2), [("R1", 90), ("R2", 90), ("R3", 90), ("R31", 90), ("TH2", 0), ("TH1", 0)], 0.5),
     ((106.9, 184.5, 109.6, 187.2), [("TP2", 0)], 0.0),
 ]
 PACK_GAP = 0.25   # between courtyards of packed parts (room for tracks and reference texts)

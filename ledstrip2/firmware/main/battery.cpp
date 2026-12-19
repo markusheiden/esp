@@ -2,8 +2,9 @@
  * Battery monitoring, charging rules and the Matter Power Source cluster (Battery + Rechargeable).
  *
  * Sources: fuel gauge MAX17260 (cell voltage, current, state of charge, time to empty/full, cell
- * temperature), charger BQ25895 (USB present, charge phase, faults), USB-C detector TUSB320 (how
- * much current the source offers). All three share the open-drain interrupt line INT_N.
+ * temperature), charger BQ25895 (USB present, charge phase, faults), USB-C CC lines (how
+ * much current the source offers; read with the ADC, polled every second while USB is present). Gauge and
+ * charger share the open-drain interrupt line INT_N.
  *
  * A task measures every LK_BATTERY_INTERVAL_S, on INT_N (plug, unplug, charge phase, fault) and 2 s
  * after a load change; the I2C transfers block, so they stay out of the Matter thread. The result
@@ -49,6 +50,7 @@ static bool s_sync_off = false;                     /* inhibited at startup: rep
 static esp_pm_lock_handle_t s_usb_pm_lock = nullptr; /* no light sleep while USB power is present */
 static bool s_usb_awake = false;
 static bool s_last_usb = false;
+static uint32_t s_src_seen_ma = 0;                  /* what the CC lines told at the last measurement */
 static constexpr uint32_t k_load_debounce_ms = 2000;
 
 /* Power Source enums (Matter specification) */
@@ -192,9 +194,10 @@ static void measure(reading_t *r, uint32_t load_permille)
     /* USB source and charger settings first: they must be right even if the rest fails */
     charger_status_t cs = {};
     bool usb = charger_usb_present();
-    uint32_t src_ma = usbc_source_ma(); /* always: reading it also releases the detector's interrupt */
+    uint32_t src_ma = usbc_source_ma();
+    s_src_seen_ma = src_ma;
     if (usb && src_ma == 0) {
-        src_ma = CONFIG_LK_INPUT_LIMIT_DEFAULT_MA; /* detector not ready yet or a legacy cable */
+        src_ma = CONFIG_LK_INPUT_LIMIT_DEFAULT_MA; /* not confirmed yet (first reading after plugging in) */
     }
     if (!usb && s_last_usb && charger_full_charge()) {
         charger_set_full_charge(false); /* "charge to 100 %" ends with the unplug */
@@ -310,11 +313,19 @@ static void IRAM_ATTR int_isr(void *)
 
 static void battery_task(void *)
 {
+    int polls = 0;
     for (;;) {
         uint32_t why = 0;
-        xTaskNotifyWait(0, UINT32_MAX, &why, pdMS_TO_TICKS(CONFIG_LK_BATTERY_INTERVAL_S * 1000));
+        /* With USB power the chip is awake anyway: look at the CC lines every second, because a source may
+         * change what it offers (no interrupt for that). Without USB: sleep through the whole interval. */
+        const TickType_t wait = pdMS_TO_TICKS(s_last_usb ? 1000 : CONFIG_LK_BATTERY_INTERVAL_S * 1000);
+        if (xTaskNotifyWait(0, UINT32_MAX, &why, wait) == pdFALSE && s_last_usb &&
+            ++polls < CONFIG_LK_BATTERY_INTERVAL_S && usbc_source_ma() == s_src_seen_ma) {
+            continue;
+        }
+        polls = 0;
         if (why & 2) {
-            /* plug-in: the USB-C detector is enabled about 150 ms after VBUS and needs its debounce time */
+            /* plug-in: let the CC line settle (the source debounces 100..200 ms before it switches VBUS on) */
             vTaskDelay(pdMS_TO_TICKS(400));
         }
         reading_t r;
@@ -363,7 +374,7 @@ esp_err_t battery_init()
     ESP_ERROR_CHECK(i2c_bus_init());
     /* The charger comes first: from here on its limits are the cell's, not the chip defaults */
     charger_init();
-    usbc_log_id();
+    usbc_init();
     gauge_init();
 #if CONFIG_PM_ENABLE
     esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "usb_power", &s_usb_pm_lock);

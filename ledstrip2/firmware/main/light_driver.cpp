@@ -16,7 +16,7 @@
  * is set by eye with the +/- buttons (button.cpp), kept in NVS and never exceeds LK_STRIP_LIMIT_MA.
  *
  * H-bridge: HB_A high = current OUT_A -> OUT_B, HB_B high = the other way, both low = off.
- * At every switch-on from off the polarity test first looks for a short at the lowest voltage (1.7 V, below
+ * At every switch-on from off the polarity test first looks for a short at the lowest voltage (1.8 V, below
  * the forward voltage of the LEDs), then raises the voltage in small steps and drives both directions:
  *   one direction conducts  -> ordinary strip, the bridge uses that direction (polarity protection)
  *   both conduct            -> anti-parallel strip: the directions alternate at LK_STRIP_PWM_HZ,
@@ -40,6 +40,7 @@
 #include <esp_rom_sys.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include <freertos/task.h>
 #include <atomic>
 #include <inttypes.h>
@@ -67,7 +68,8 @@ static constexpr uint32_t k_b_max = 65535;       /* brightness scale: share of I
 static constexpr int k_tick_ms = 20;             /* regulation period */
 static constexpr int k_vref_mv = 5020;           /* VLED with DAC = 0 V and no current */
 static constexpr int k_dac_max_mv = 3300;        /* DAC reference = 3V3 */
-static constexpr int k_vset_min_mv = k_vref_mv - k_dac_max_mv; /* 1.72 V: lowest setting */
+static constexpr int k_vset_min_mv = 1800;       /* lowest setting: TPS63802 output range 1.8..5.2 V (the DAC
+                                                  * would reach 1.72 V) */
 static constexpr int k_droop_mohm = 1025;        /* analogue current feedback: VLED drops 1.025 V per A */
 static constexpr int k_gain_mohm = 750;          /* integrator: mV per mA of error and tick */
 static constexpr int k_step_max_mv = 100;        /* slew limit per tick */
@@ -135,6 +137,7 @@ static esp_pm_lock_handle_t s_pm_lock = nullptr;
 /* ---------------------------------------------------------------- hardware (strip task only) */
 
 static adc_oneshot_unit_handle_t s_adc = nullptr;
+static SemaphoreHandle_t s_adc_lock = nullptr;
 static adc_channel_t s_ch_i, s_ch_v;
 static adc_cali_handle_t s_cali_i = nullptr, s_cali_v = nullptr;
 static adc_atten_t s_atten_i = ADC_ATTEN_DB_0;
@@ -146,7 +149,7 @@ static int s_v_knee_mv = 0;         /* setting at which the polarity test saw th
 static uint16_t s_dac_code = 0xFFFF;
 
 static adc_cali_handle_t make_cali(adc_channel_t ch, adc_atten_t atten)
-{
+{ /* also used by usbc.cpp through light_driver_adc_cali() */
     adc_cali_handle_t h = nullptr;
 #if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
     adc_cali_curve_fitting_config_t cc = {};
@@ -164,14 +167,38 @@ static adc_cali_handle_t make_cali(adc_channel_t ch, adc_atten_t atten)
     return h;
 }
 
+/* The one ADC unit of the chip, shared with usbc.cpp (valid after light_driver_init()) */
+adc_oneshot_unit_handle_t light_driver_adc()
+{
+    return s_adc;
+}
+
+adc_cali_handle_t light_driver_adc_cali(adc_channel_t ch, adc_atten_t atten)
+{
+    return make_cali(ch, atten);
+}
+
+/* One conversion. The driver refuses a read while another task converts (it only tries its lock), and the
+ * strip task and the battery task (CC lines) both measure: the lock here makes them wait instead. */
 static int adc_mv(adc_channel_t ch, adc_cali_handle_t cali)
 {
     int raw = 0, mv = 0;
+    if (s_adc_lock) {
+        xSemaphoreTake(s_adc_lock, portMAX_DELAY);
+    }
     adc_oneshot_read(s_adc, ch, &raw);
+    if (s_adc_lock) {
+        xSemaphoreGive(s_adc_lock);
+    }
     if (cali && adc_cali_raw_to_voltage(cali, raw, &mv) == ESP_OK) {
         return mv;
     }
     return raw * 3300 / 4095; /* rough approximation without calibration */
+}
+
+int light_driver_adc_mv(adc_channel_t ch, adc_cali_handle_t cali)
+{
+    return adc_mv(ch, cali);
 }
 
 /* Average of LED_ISENSE over exactly one H-bridge period, in uV (blocks for one period, 2 ms at 500 Hz) */
@@ -208,18 +235,20 @@ static int vled_mv()
 }
 
 /* MCP4725 fast write: 0 0 PD1 PD0 D11..D8, D7..D0 */
-static void dac_write(uint16_t code)
+static esp_err_t dac_write(uint16_t code)
 {
     if (code > 4095) {
         code = 4095;
     }
     if (code == s_dac_code) {
-        return;
+        return ESP_OK;
     }
     const uint8_t b[2] = {(uint8_t)(code >> 8), (uint8_t)(code & 0xFF)};
-    if (i2c_write(I2C_DEV_DAC, b, sizeof(b)) == ESP_OK) {
+    esp_err_t err = i2c_write(I2C_DEV_DAC, b, sizeof(b));
+    if (err == ESP_OK) {
         s_dac_code = code;
     }
+    return err;
 }
 
 static void dac_power_down()
@@ -230,7 +259,7 @@ static void dac_power_down()
 }
 
 /* Sets the converter's no-load output voltage */
-static void set_vset(int mv)
+static esp_err_t set_vset(int mv)
 {
     if (mv < k_vset_min_mv) {
         mv = k_vset_min_mv;
@@ -238,7 +267,7 @@ static void set_vset(int mv)
         mv = k_vref_mv;
     }
     s_vset_mv = mv;
-    dac_write((uint16_t)((k_vref_mv - mv) * 4095 / k_dac_max_mv));
+    return dac_write((uint16_t)((k_vref_mv - mv) * 4095 / k_dac_max_mv));
 }
 
 static void bridge_set(uint32_t on_a, uint32_t hp_a, uint32_t on_b, uint32_t hp_b)
@@ -366,7 +395,19 @@ static bool power_up()
     esp_pm_lock_acquire(s_pm_lock);
 #endif
     bridge_off();
-    set_vset(k_vset_min_mv); /* DAC out of power-down, lowest voltage */
+    /* DAC out of power-down, lowest voltage. Without the DAC the converter would start at 4.7..5.0 V
+     * (feedback divider alone), so it stays off if the write fails. */
+    esp_err_t err = set_vset(k_vset_min_mv);
+    if (err != ESP_OK) {
+        vTaskDelay(pdMS_TO_TICKS(5));
+        err = set_vset(k_vset_min_mv);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "DAC does not answer (%s): strip stays off", esp_err_to_name(err));
+        s_kind = STRIP_UNKNOWN;
+        power_down();
+        return false;
+    }
     vTaskDelay(pdMS_TO_TICKS(2));
     gpio_set_level((gpio_num_t)CONFIG_LK_GPIO_LED_EN, 1);
     vTaskDelay(pdMS_TO_TICKS(10)); /* converter soft start, INA190 enable */
@@ -698,7 +739,8 @@ esp_err_t light_driver_init()
     t.duty_resolution = k_res;
     t.timer_num = k_timer;
     t.freq_hz = CONFIG_LK_STRIP_PWM_HZ;
-    t.clk_cfg = LEDC_AUTO_CLK;
+    /* With CPU frequency scaling the bridge timing must not hang on the PLL: crystal clock then */
+    t.clk_cfg = CONFIG_LK_CPU_MIN_FREQ_MHZ ? LEDC_USE_XTAL_CLK : LEDC_AUTO_CLK;
     ESP_ERROR_CHECK(ledc_timer_config(&t));
     const struct { ledc_channel_t ch; int gpio; } chans[] = {{k_ch_a, CONFIG_LK_GPIO_HB_A}, {k_ch_b, CONFIG_LK_GPIO_HB_B}};
     for (auto &x : chans) {
@@ -715,6 +757,7 @@ esp_err_t light_driver_init()
     adc_oneshot_unit_init_cfg_t ucfg = {};
     ucfg.unit_id = ADC_UNIT_1;
     ESP_ERROR_CHECK(adc_oneshot_new_unit(&ucfg, &s_adc));
+    s_adc_lock = xSemaphoreCreateMutex();
     adc_unit_t unit;
     ESP_ERROR_CHECK(adc_oneshot_io_to_channel(CONFIG_LK_GPIO_ISENSE, &unit, &s_ch_i));
     ESP_ERROR_CHECK(adc_oneshot_io_to_channel(CONFIG_LK_GPIO_VLED_SENSE, &unit, &s_ch_v));
