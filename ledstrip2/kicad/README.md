@@ -150,7 +150,7 @@ strip output leg, 14.8 mΩ with a 0.2 mm neck for Q6's bridge ground and 113 mΩ
 | Charger capacitors to their pins (pad edge to pad edge) | C1 0.8 mm, C2 1.2 mm, C15 2.9 mm, C16 0.6 mm, C17 0.9 mm |
 | LED converter capacitors | C4 1.2 mm, C5 1.2 mm; ground vias 1.0 mm beside C4, C5 and C12 |
 | Other supply capacitors | C7 1.3 mm (U5), C22 2.7 mm (U8), C24 3.3 mm (U9), C21 4.3 mm (U8), C25 4.5 mm (U10) |
-| USB data lines | D+ 96.6 mm (F.Cu 7.4, B.Cu 78.2, In2.Cu 11.0; 3 vias), D− 88.2 mm (F.Cu 10.8, B.Cu 77.5; 2 vias): 8.4 mm apart in length (about 55 ps). Side by side with 0.17–0.49 mm between them for 80 % of the length; the rest lies between the socket and the ESD diode U6 (y 183–192) and about 2 mm at the module. The socket's D+ and D− pads interleave and U6's D+ and D− pins are 1.9 mm apart with its ground and VBUS pins between them. Tried by script 2026-12-19: D+ on F.Cu straight to U6 pin 3 is blocked by the ground track of U6 pin 2 (no room for its own via) and the locked VBUS via; D− on In2.Cu beside D+ fails on the left (1 mm VBUS track and via, 0.22 mm gap for a 0.5 mm need) and on the right (D+ via, J1 peg hole, and D− would have to cross D+ to reach its via) |
+| USB data lines | D+ 97.1 mm (F.Cu 7.4, B.Cu 89.7), D− 93.7 mm (F.Cu 9.7, B.Cu 84.0), 3 vias each, 3.4 mm apart in length (about 22 ps). Socket end rerouted by script 2026-12-20: each line takes a via right at the socket and runs on B.Cu, the pair continues on B.Cu to the module; U6 hangs on both lines as a short F.Cu stub. Side by side (0.17–0.49 mm) for 85 % of the length; not paired: the socket pads (they interleave), about 3 mm where the locked 1 mm VBUS track runs between the two vias near the socket, U6's stubs and about 2 mm at the module |
 | Sense taps | Fuel gauge: both sense pins on own tracks to the pads of RS1. Strip amplifier U10: its input shares 0.85 mm of 1.0 mm track with the bridge current before RS2 (about 0.4 mΩ of 50 mΩ, under 1 %) |
 | Holder holes | nearest copper not on ground 1.9 mm (plus end) and 2.0 mm (minus end, the new VSYS via) from the centre; hole radius 1.6 mm |
 | Smallest copper spacing / track width | 0.15 mm (rule) / 0.2 mm |
@@ -199,7 +199,7 @@ strip output leg, 14.8 mΩ with a 0.2 mm neck for Q6's bridge ground and 113 mΩ
    and where it can sit in the enclosure (wires to TP8/TP9 as short as possible, twisted); (d) whether Apple
    Home offers pairing from an NFC tag; (e) FD and VOUT of the tag are not connected. The tag makes the pairing
    code readable by anyone who can touch the device, like a printed QR code.
-9. Left below target (table above): the USB lines are paired for 80 % only (socket end); the strip output legs
+9. Left below target (table above): the strip output legs
    meet 30 mΩ only if AISLER's inner copper is 35 µm (29.1–31.1 mΩ with 18 µm); U5's pin exits are 0.2 mm.
    `../open.md`.
 

@@ -12,8 +12,8 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   owner; position along the board not confirmed) and both holder mounting holes (`LS_HOLES=both`): DRC 0 errors,
   0 unconnected, schematic parity 0. Then edited by script (not reproduced by the generator, `kicad/README.md`,
   *Board*): bridge ground widened, output legs 28.1–29.7 mΩ (target 30 met only with 35 µm inner copper),
-  U5 fed by a 5.3 mm 0.4 mm link, 42 redundant In2.Cu ground tracks removed; DRC still 0/0/0. Not reached: USB
-  lines paired for 80 % only (no room at U6), U5's pin exits 0.2 mm (`open.md`).
+  U5 fed by a 5.3 mm 0.4 mm link, 42 redundant In2.Cu ground tracks removed; DRC still 0/0/0. USB socket end rerouted on
+  B.Cu 2026-12-20 (vias at the socket; 3 vias per line, 85 % paired). Not reached: U5's pin exits 0.2 mm (`open.md`).
   **Not reviewed by a person and not ready to order**; no fab data. Open points: `kicad/README.md`,
   *Before ordering*.
 - Owner decisions 2026-12-17: parts from **DigiKey** (`kicad/order_list.csv`, codes read on digikey.de that day;
