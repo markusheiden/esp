@@ -22,6 +22,7 @@
 #endif
 #include <app/server/CommissioningWindowManager.h>
 #include <app/server/Server.h>
+#include <app/clusters/power-source-server/power-source-server.h>
 
 static const char *TAG = "app_main";
 
@@ -148,6 +149,11 @@ extern "C" void app_main()
 
     /* Battery as Power Source on the light endpoint */
     ABORT_APP_ON_FAILURE(battery_add_cluster(ep) == ESP_OK, ESP_LOGE(TAG, "Failed to add Power Source cluster"));
+    /* An endpoint with a Power Source cluster must also list the Power Source device type
+     * (Matter spec, device library); without it the endpoint was only a Dimmable Light. */
+    ABORT_APP_ON_FAILURE(endpoint::add_device_type(ep, endpoint::power_source::get_device_type_id(),
+                                                   endpoint::power_source::get_device_type_version()) == ESP_OK,
+                         ESP_LOGE(TAG, "Failed to add Power Source device type"));
 
     /* Dimming causes many writes: persist to NVS deferred */
     attribute::set_deferred_persistence(
@@ -167,6 +173,19 @@ extern "C" void app_main()
 
     err = esp_matter::start(app_event_cb);
     ABORT_APP_ON_FAILURE(err == ESP_OK, ESP_LOGE(TAG, "Matter start failed: %d", err));
+
+    {
+        /* PowerSource.EndpointList: the battery powers the whole node (root and light endpoint).
+         * esp-matter keeps this list in the PowerSourceServer, not as a stored attribute; the
+         * server copies the span. Must run after esp_matter::start (server init). */
+        lock::ScopedChipStackLock lock(portMAX_DELAY);
+        chip::EndpointId powered[] = {0, s_light_endpoint};
+        CHIP_ERROR e = chip::app::Clusters::PowerSourceServer::Instance().SetEndpointList(
+            s_light_endpoint, chip::Span<chip::EndpointId>(powered));
+        if (e != CHIP_NO_ERROR) {
+            ESP_LOGW(TAG, "Setting PowerSource.EndpointList failed: %" CHIP_ERROR_FORMAT, e.Format());
+        }
+    }
 
     battery_init(); /* before restoring the light: an empty battery blocks the chain */
     {
