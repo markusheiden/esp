@@ -17,7 +17,7 @@ Priorities (owner, 2026-12-17): efficiency and features before price. Review fin
   - The LED strip can stay on while charging: USB feeds the board first, the remaining current charges the cell. Budget: ~15 W in, ~8 W for charging at 1.75 A, ~6 W for the strip before the charge current drops. If the strip needs more than the port delivers, the cell supplements.
 - **Operation without a cell:** the board works reliably on USB-C alone.
 - **Cell protection on long USB connection:** charge only to 4.0–4.1 V (≈ 80–90 %) by default; full charge on request (button combination or a Matter switch). Costs ~10–15 % runtime per charge. A requested full charge ends with the unplug or after 24 h (2026-12-29), so that a board that stays on USB does not keep the cell at 100 %.
-- **Reserve (owner, 2026-12-29):** on battery the strip switches off at 10 % charge, so that standby has weeks before the cell is empty; the 3.3 V cut-off stays as a safety net.
+- **Reserve (owner, 2026-12-29):** on battery the strip switches off at 10 % charge, so that standby has weeks before the cell is empty; the 3.3 V cut-off stays as a safety net. The same limits apply on USB while the source is too weak for the strip and the cell is being drained (2026-12-29).
 - **Cell monitoring:** fuel gauge with coulomb counting (voltage, current in both directions, temperature, state of charge, cycles).
 - **LED strip monitoring:** current and voltage of the strip.
 - **Brightness by current control**, not by PWM at a fixed voltage: regulated LED current down to ~10 %, below that PWM at the lowest current (parallel LEDs share very low currents unevenly).

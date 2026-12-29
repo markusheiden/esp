@@ -78,6 +78,10 @@ while lit, and the DAC's EEPROM set to power-down once (the factory value drew a
 The simulation also showed two older errors, both fixed: switched on at low brightness, the strip got 0.3 instead of
 12 mA (almost dark), and rounding left the current up to 2 mA off.
 
+Since firmware 0.3.1 (2026-12-29; builds, decisions checked with a cell model, never run): the brightness cap follows
+the gauge's charge instead of the sagging voltage, the limits also apply on a USB source that is too weak for the
+strip, and the charger's interrupt pulse is recognised after light sleep.
+
 ## Needs a part or a built board
 
 1. **Side buttons (PTS845):** the lead assignment is confirmed by the data sheet's circuit diagram (revision
@@ -107,6 +111,8 @@ The simulation also showed two older errors, both fixed: switched on at low brig
     test: the chip cuts off at 1.9–3.5 A within about 1 µs and tries again every 1 ms, so the firmware sees a few mA.
     It decides by how the current grows with the voltage; try a wire across J3 before and during operation.
 11. **USB-C directly at a computer and at a USB-C charger**, with the cell inserted: the charge LED must light.
+12. **Plug-in during light sleep:** the log must show USB within about a second, not only after 60 s. That the
+    wake-up logic catches the charger's 256 µs pulse at all is assumed, not confirmed.
 
 ## Not checked
 

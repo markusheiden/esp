@@ -190,8 +190,9 @@ menu "Fairy light driver (version 2)"
         range 0 50
         default 10
         help
-            Leaves a reserve for standby: 10 % of 3500 mAh last about 7 weeks at 0.3 mA. Does not
-            apply while USB is connected. 0 = only the voltage limit below.
+            Leaves a reserve for standby: 10 % of 3500 mAh last about 7 weeks at 0.3 mA. On USB it
+            only applies if the source is too weak for the strip and the cell is drained.
+            0 = only the voltage limit below.
     config LK_RESERVE_RELEASE_PCT
         int "Allow the strip again on battery from this charge (%)"
         range 1 100
@@ -204,11 +205,24 @@ menu "Fairy light driver (version 2)"
     config LK_VBAT_RESUME_MV
         int "Allow the strip again above (mV)"
         default 3500
+    config LK_WARN_PCT
+        int "Battery warning and brightness cap at this charge (%)"
+        range 0 90
+        default 15
+        help
+            Above LK_RESERVE_PCT. The gauge's charge and not the voltage, which sags under load.
+    config LK_WARN_RELEASE_PCT
+        int "Release the brightness cap from this charge (%)"
+        range 1 100
+        default 25
+        help
+            Above LK_WARN_PCT and not below LK_RESERVE_RELEASE_PCT. Also ends the limits on a USB source
+            that is too weak for the strip.
     config LK_VBAT_WARN_MV
-        int "Battery warning and brightness cap below (mV)"
+        int "Without a readable gauge: battery warning and brightness cap below (mV)"
         default 3550
     config LK_VBAT_WARN_RELEASE_MV
-        int "Release the brightness cap above (mV)"
+        int "Without a readable gauge: release the brightness cap above (mV)"
         default 3700
     config LK_LOWBAT_MAX_PCT
         int "Maximum brightness with a weak battery (%)"

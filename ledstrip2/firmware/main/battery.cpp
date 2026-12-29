@@ -16,12 +16,17 @@
  * for LK_FULL_CHARGE_MAX_H: a board that stays on USB returns to the daily voltage by itself.
  * The percentage is scaled so that a cell charged to the default voltage reads 100 %.
  *
- * Weak battery (< LK_VBAT_WARN_MV): brightness capped at LK_LOWBAT_MAX_PCT.
+ * Weak battery (LK_WARN_PCT on the gauge): brightness capped at LK_LOWBAT_MAX_PCT. The percentage counts,
+ * because the voltage sags under load (a 1 A strip would be capped with a third of the charge left); only
+ * without a gauge LK_VBAT_WARN_MV decides.
  * Empty battery (< LK_VBAT_CUTOFF_MV): strip fades out over LK_LOWBAT_OFF_FADE_MS.
  * Reserve: at LK_RESERVE_PCT (gauge) the strip already switches off, so that the standby current has weeks
  * before the cell is empty; allowed again from LK_RESERVE_RELEASE_PCT. Without a gauge only the voltage counts
  * (it sags too much under load for a percentage).
- * With USB power the converter is fed from the power path, so all limits apply on battery only.
+ * With USB power the converter is fed from the power path and the limits do not apply, unless the strip takes
+ * more than the source delivers: the charger then adds current from the cell, and a cell that is already weak
+ * would be emptied down to the protection circuit. If the gauge shows that, the limits apply on USB as well,
+ * until LK_WARN_RELEASE_PCT or the unplug.
  * While USB power is present the chip stays out of light sleep (PM lock): energy does not matter
  * then, and the USB-Serial-JTAG (log, esptool) only works while awake.
  *
@@ -55,9 +60,16 @@ static bool s_sync_off = false;                     /* inhibited at startup: rep
 static esp_pm_lock_handle_t s_usb_pm_lock = nullptr; /* no light sleep while USB power is present */
 static bool s_usb_awake = false;
 static bool s_last_usb = false;
+static int64_t s_usb_since_us = 0;                  /* plug-in as seen by the measurement */
+static bool s_usb_weak = false;                     /* the source is too weak for the strip, see usb_weak_wanted() */
+static bool s_capped = false;                       /* brightness cap active */
 static std::atomic<int64_t> s_full_since_us{0};     /* start of the requested full charge */
 static uint32_t s_src_seen_ma = 0;                  /* what the CC lines told at the last measurement */
 static constexpr uint32_t k_load_debounce_ms = 2000;
+/* the brightness cap comes before the switch-off, and a weak USB source is released last */
+static_assert(CONFIG_LK_WARN_RELEASE_PCT > CONFIG_LK_WARN_PCT && CONFIG_LK_WARN_RELEASE_PCT >= CONFIG_LK_RESERVE_RELEASE_PCT);
+static constexpr int k_usb_drain_ma = 50;           /* cell current that counts as discharging on USB */
+static constexpr int64_t k_usb_settle_us = 5000000; /* after plug-in: source detection, input limit, charge start */
 
 /* Power Source enums (Matter specification) */
 enum : uint8_t { kStatusActive = 1 };
@@ -70,6 +82,7 @@ typedef struct {
     bool have_cell;
     bool have_gauge;
     bool usb;
+    bool limits; /* the cell has to be protected: on battery, or on USB with a source that is too weak */
     int vbat_mv, ibat_ma;
     uint8_t pct;
     uint8_t state;
@@ -194,7 +207,29 @@ static uint32_t expected_load_ma(int vbat_mv, uint32_t load_permille)
            CONFIG_LK_BASE_CURRENT_MA;
 }
 
-/* Pure decision, hysteresis in "blocked". On battery only. */
+/* Pure decision: brightness cap for a weak cell, hysteresis in "capped" */
+static bool weak_wanted(bool capped, bool have_gauge, int vbat_mv, uint8_t pct)
+{
+    if (have_gauge ? pct <= CONFIG_LK_WARN_PCT : vbat_mv < CONFIG_LK_VBAT_WARN_MV) {
+        return true;
+    }
+    if (have_gauge ? pct >= CONFIG_LK_WARN_RELEASE_PCT : vbat_mv > CONFIG_LK_VBAT_WARN_RELEASE_MV) {
+        return false;
+    }
+    return capped;
+}
+
+/* Pure decision: USB is present, but the cell is weak and being discharged. Holds until the cell has
+ * recovered: with the limits active the cell charges again, and without the memory they would come and go. */
+static bool usb_weak_wanted(bool weak, bool settled, int cell_ma, uint8_t pct)
+{
+    if (pct >= CONFIG_LK_WARN_RELEASE_PCT) {
+        return false;
+    }
+    return weak || (settled && cell_ma < -k_usb_drain_ma);
+}
+
+/* Pure decision: strip off for an empty cell, hysteresis in "blocked" */
 static bool empty_wanted(bool blocked, bool have_gauge, int vbat_mv, uint8_t pct)
 {
     if (vbat_mv < CONFIG_LK_VBAT_CUTOFF_MV || (have_gauge && CONFIG_LK_RESERVE_PCT > 0 && pct <= CONFIG_LK_RESERVE_PCT)) {
@@ -209,19 +244,17 @@ static bool empty_wanted(bool blocked, bool have_gauge, int vbat_mv, uint8_t pct
 /* Applies the limits to the strip. Matter thread (or before Matter starts). */
 static void apply_limits(const reading_t &r)
 {
-    if (!r.have_cell || r.usb) {
+    if (!r.limits) {
         /* fed from USB through the power path (or no cell to protect) */
+        s_capped = false;
         light_driver_set_cap(100);
         if (r.usb) {
             light_driver_set_inhibit(false);
         }
         return;
     }
-    if (r.vbat_mv < CONFIG_LK_VBAT_WARN_MV) {
-        light_driver_set_cap(CONFIG_LK_LOWBAT_MAX_PCT);
-    } else if (r.vbat_mv > CONFIG_LK_VBAT_WARN_RELEASE_MV) {
-        light_driver_set_cap(100);
-    }
+    s_capped = weak_wanted(s_capped, r.have_gauge, r.vbat_mv, r.pct);
+    light_driver_set_cap(s_capped ? CONFIG_LK_LOWBAT_MAX_PCT : 100);
     light_driver_set_inhibit(empty_wanted(light_driver_is_inhibited(), r.have_gauge, r.vbat_mv, r.pct));
 }
 
@@ -266,6 +299,18 @@ static void measure(reading_t *r, uint32_t load_permille)
         pct = mv_to_percent(r->vbat_mv);
     }
     r->pct = (uint8_t)(pct > 100 ? 100 : pct < 0 ? 0 : pct);
+
+    const int64_t now = esp_timer_get_time();
+    if (usb && !s_last_usb) {
+        s_usb_since_us = now;
+    }
+    const bool weak = usb && have_gauge &&
+                      usb_weak_wanted(s_usb_weak, now - s_usb_since_us > k_usb_settle_us, r->ibat_ma, r->pct);
+    if (weak != s_usb_weak) {
+        ESP_LOGW(TAG, "USB source %s", weak ? "too weak for the strip, the cell is drained: limits apply" : "limits released");
+        s_usb_weak = weak;
+    }
+    r->limits = r->have_cell && (!usb || weak);
 
     if (!usb) {
         r->state = kStateNotCharging;
@@ -323,10 +368,10 @@ static void publish_work(intptr_t)
     s_sync_off = false;
 
     uint8_t level = kChargeOk;
-    if (r.have_cell && !r.usb) {
+    if (r.limits) {
         if (light_driver_is_inhibited()) {
             level = kChargeCritical;
-        } else if (r.vbat_mv < CONFIG_LK_VBAT_WARN_MV) {
+        } else if (s_capped) {
             level = kChargeWarning;
         }
     }
@@ -354,6 +399,20 @@ static void IRAM_ATTR int_isr(void *)
     }
     portYIELD_FROM_ISR(woken);
 }
+
+#if CONFIG_PM_LIGHT_SLEEP_CALLBACKS
+/* The charger's interrupt is a single 256 us low pulse (BQ25895 datasheet). It wakes the chip, but is over
+ * before the GPIO interrupt works again, so int_isr() never runs: ask the wake-up logic, which remembers the
+ * pin. Called from the idle task with interrupts off, must not block. ESP-IDF also calls it when it skipped
+ * the sleep (slept_us = 0); the pin of the previous wake-up would then count again. */
+static esp_err_t light_sleep_exit_cb(int64_t slept_us, void *)
+{
+    if (slept_us > 0 && s_task && (esp_sleep_get_ext1_wakeup_status() & (1ULL << CONFIG_LK_GPIO_INT_N))) {
+        xTaskNotifyFromISR(s_task, 2, eSetBits, nullptr); /* runs when the idle task resumes the scheduler */
+    }
+    return ESP_OK;
+}
+#endif
 
 static void battery_task(void *)
 {
@@ -459,6 +518,11 @@ esp_err_t battery_start(uint16_t endpoint_id)
     gpio_wakeup_enable((gpio_num_t)CONFIG_LK_GPIO_INT_N, GPIO_INTR_LOW_LEVEL);
 #if CONFIG_PM_POWER_DOWN_PERIPHERAL_IN_LIGHT_SLEEP && SOC_PM_SUPPORT_EXT1_WAKEUP
     esp_sleep_enable_ext1_wakeup_io(1ULL << CONFIG_LK_GPIO_INT_N, ESP_EXT1_WAKEUP_ANY_LOW);
+#if CONFIG_PM_LIGHT_SLEEP_CALLBACKS
+    esp_pm_sleep_cbs_register_config_t cbs = {};
+    cbs.exit_cb = light_sleep_exit_cb;
+    ESP_ERROR_CHECK(esp_pm_light_sleep_register_cbs(&cbs));
+#endif
 #else
     esp_sleep_enable_gpio_wakeup();
 #endif
