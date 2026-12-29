@@ -360,10 +360,13 @@ def emit(out_path):
         "I2C: GPIO22 SDA, GPIO23 SCL. BQ25895 0x6A, MAX17260 0x36, MCP4725A1 0x62, NT3H2111 0x55",
         "VLED = 4.99 V - V(DAC) - 0.383 x V(ISENSE) (4.5 V at 1 A); open load: 5.0 V; converter and sense amplifier on with LED_EN",
         "Charger: ILIM 120R = 2.96 A input limit in hardware; charge current/voltage set by the firmware (max. 1.75 A)",
-        "TH1 (charger) and TH2 (gauge) sit on the bottom side under the cell holder (routed board: top side near U2); GPIO2/3 = CC1/CC2 (ADC: 0.25-0.61 V default, 0.70-1.16 V 1.5 A, 1.31-2.04 V 3 A); GPIO25 (strapping) is open; GPIO13 = NFC_VCC, high only while the tag is written",
+        "TH1 (charger) and TH2 (gauge) sit on the bottom side under the cell holder; GPIO25 (strapping) is open",
+        "GPIO2/3 = CC1/CC2 (ADC: 0.25-0.61 V default, 0.70-1.16 V 1.5 A, 1.31-2.04 V 3 A); GPIO13 = NFC_VCC, high only for writing",
+        "No audible noise: U4 MODE = LED_EN (forced PWM while on), bridge PWM above 20 kHz",
+        "U6 pin 5 (VBUS) stays open: connected, the pull-up on D+ would feed the USB socket while the cell supplies the board",
     ]
     for i, n in enumerate(notes):
-        body.append(f'(text "{n}" (exclude_from_sim no) (at 400 {F(362 + i * 4)} 0) {eff(1.5, justify="left bottom")} (uuid "{U()}"))')
+        body.append(f'(text "{n}" (exclude_from_sim no) (at 400 {F(358 + i * 4)} 0) {eff(1.5, justify="left bottom")} (uuid "{U()}"))')
 
     out = (f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "{ROOT}") (paper "User" 594 470)'
            f'(title_block (title "Matter driver for LED fairy lights, version 2") (date "2026-12-17") (rev "A")'
