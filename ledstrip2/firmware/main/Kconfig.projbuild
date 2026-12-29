@@ -166,6 +166,13 @@ menu "Fairy light driver (version 2)"
         int "Charge voltage for a full charge on request (mV)"
         range 3840 4208
         default 4208
+    config LK_FULL_CHARGE_MAX_H
+        int "A requested full charge ends after (h)"
+        range 4 720
+        default 24
+        help
+            Usually it ends with the unplug. A board that stays on USB returns to the daily
+            charge voltage after this time, so that the cell is not topped up to 100 % for months.
     config LK_REDUCED_FULL_SOC_PCT
         int "State of charge the cell reaches at the daily charge voltage (%)"
         range 50 100
@@ -178,6 +185,19 @@ menu "Fairy light driver (version 2)"
         range 100 900
         default 500
 
+    config LK_RESERVE_PCT
+        int "Switch the strip off at this charge on battery (%)"
+        range 0 50
+        default 10
+        help
+            Leaves a reserve for standby: 10 % of 3500 mAh last about 7 weeks at 0.3 mA. Does not
+            apply while USB is connected. 0 = only the voltage limit below.
+    config LK_RESERVE_RELEASE_PCT
+        int "Allow the strip again on battery from this charge (%)"
+        range 1 100
+        default 20
+        help
+            Above LK_RESERVE_PCT: the cell recovers a little once the load is gone.
     config LK_VBAT_CUTOFF_MV
         int "Switch the strip off below (mV)"
         default 3300

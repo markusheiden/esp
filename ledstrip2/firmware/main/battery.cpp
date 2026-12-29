@@ -12,12 +12,16 @@
  *
  * Charging rules: at every start, every interrupt and every measurement the charger gets charge
  * current, charge voltage and the input limit again (charger_apply). Default charge voltage
- * LK_CHARGE_MV (cell life); holding the mode button charges to LK_CHARGE_FULL_MV until unplugged.
+ * LK_CHARGE_MV (cell life); holding the mode button charges to LK_CHARGE_FULL_MV until unplugged, at most
+ * for LK_FULL_CHARGE_MAX_H: a board that stays on USB returns to the daily voltage by itself.
  * The percentage is scaled so that a cell charged to the default voltage reads 100 %.
  *
  * Weak battery (< LK_VBAT_WARN_MV): brightness capped at LK_LOWBAT_MAX_PCT.
  * Empty battery (< LK_VBAT_CUTOFF_MV): strip fades out over LK_LOWBAT_OFF_FADE_MS.
- * With USB power the converter is fed from the power path, so both limits apply on battery only.
+ * Reserve: at LK_RESERVE_PCT (gauge) the strip already switches off, so that the standby current has weeks
+ * before the cell is empty; allowed again from LK_RESERVE_RELEASE_PCT. Without a gauge only the voltage counts
+ * (it sags too much under load for a percentage).
+ * With USB power the converter is fed from the power path, so all limits apply on battery only.
  * While USB power is present the chip stays out of light sleep (PM lock): energy does not matter
  * then, and the USB-Serial-JTAG (log, esptool) only works while awake.
  *
@@ -31,6 +35,7 @@
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <atomic>
 #include <inttypes.h>
 #include <string.h>
 
@@ -50,6 +55,7 @@ static bool s_sync_off = false;                     /* inhibited at startup: rep
 static esp_pm_lock_handle_t s_usb_pm_lock = nullptr; /* no light sleep while USB power is present */
 static bool s_usb_awake = false;
 static bool s_last_usb = false;
+static std::atomic<int64_t> s_full_since_us{0};     /* start of the requested full charge */
 static uint32_t s_src_seen_ma = 0;                  /* what the CC lines told at the last measurement */
 static constexpr uint32_t k_load_debounce_ms = 2000;
 
@@ -62,6 +68,7 @@ enum : uint8_t { kStateUnknown = 0, kStateCharging = 1, kStateFull = 2, kStateNo
 /* One measurement, handed from the task to the Matter thread */
 typedef struct {
     bool have_cell;
+    bool have_gauge;
     bool usb;
     int vbat_mv, ibat_ma;
     uint8_t pct;
@@ -187,6 +194,18 @@ static uint32_t expected_load_ma(int vbat_mv, uint32_t load_permille)
            CONFIG_LK_BASE_CURRENT_MA;
 }
 
+/* Pure decision, hysteresis in "blocked". On battery only. */
+static bool empty_wanted(bool blocked, bool have_gauge, int vbat_mv, uint8_t pct)
+{
+    if (vbat_mv < CONFIG_LK_VBAT_CUTOFF_MV || (have_gauge && CONFIG_LK_RESERVE_PCT > 0 && pct <= CONFIG_LK_RESERVE_PCT)) {
+        return true;
+    }
+    if (vbat_mv > CONFIG_LK_VBAT_RESUME_MV && (!have_gauge || pct >= CONFIG_LK_RESERVE_RELEASE_PCT)) {
+        return false;
+    }
+    return blocked;
+}
+
 /* Applies the limits to the strip. Matter thread (or before Matter starts). */
 static void apply_limits(const reading_t &r)
 {
@@ -203,11 +222,7 @@ static void apply_limits(const reading_t &r)
     } else if (r.vbat_mv > CONFIG_LK_VBAT_WARN_RELEASE_MV) {
         light_driver_set_cap(100);
     }
-    if (r.vbat_mv < CONFIG_LK_VBAT_CUTOFF_MV) {
-        light_driver_set_inhibit(true);
-    } else if (r.vbat_mv > CONFIG_LK_VBAT_RESUME_MV) {
-        light_driver_set_inhibit(false);
-    }
+    light_driver_set_inhibit(empty_wanted(light_driver_is_inhibited(), r.have_gauge, r.vbat_mv, r.pct));
 }
 
 /* Blocking measurement: battery task, or app_main before Matter starts */
@@ -224,6 +239,10 @@ static void measure(reading_t *r, uint32_t load_permille)
     }
     if (!usb && s_last_usb && charger_full_charge()) {
         charger_set_full_charge(false); /* "charge to 100 %" ends with the unplug */
+    } else if (charger_full_charge() &&
+               esp_timer_get_time() - s_full_since_us.load() > CONFIG_LK_FULL_CHARGE_MAX_H * 3600LL * 1000000LL) {
+        ESP_LOGI(TAG, "Full charge ends after %d h on USB", CONFIG_LK_FULL_CHARGE_MAX_H);
+        charger_set_full_charge(false);
     }
     charger_apply(usb ? src_ma : CONFIG_LK_INPUT_LIMIT_DEFAULT_MA);
 
@@ -233,6 +252,7 @@ static void measure(reading_t *r, uint32_t load_permille)
     usb = cs.usb;
     r->usb = usb;
     r->have_cell = have_gauge || (cs.vbat_mv > 2500 && !usb);
+    r->have_gauge = have_gauge;
     r->vbat_mv = have_gauge ? g.mv : cs.vbat_mv;
     r->ibat_ma = have_gauge ? g.ma : 0;
 
@@ -268,6 +288,9 @@ static void measure(reading_t *r, uint32_t load_permille)
             r->has_runtime = s > 0;
             r->runtime_s = s;
         }
+        /* the gauge counts down to an empty cell, the strip switches off at the reserve */
+        r->runtime_s = r->pct > CONFIG_LK_RESERVE_PCT
+                           ? (uint32_t)((uint64_t)r->runtime_s * (r->pct - CONFIG_LK_RESERVE_PCT) / r->pct) : 0;
     }
     if (usb && have_gauge && r->state == kStateCharging && g.ttf_s > 0) {
         r->has_ttf = true;
@@ -301,7 +324,7 @@ static void publish_work(intptr_t)
 
     uint8_t level = kChargeOk;
     if (r.have_cell && !r.usb) {
-        if (r.vbat_mv < CONFIG_LK_VBAT_CUTOFF_MV) {
+        if (light_driver_is_inhibited()) {
             level = kChargeCritical;
         } else if (r.vbat_mv < CONFIG_LK_VBAT_WARN_MV) {
             level = kChargeWarning;
@@ -383,6 +406,7 @@ void battery_notify_load_change()
 bool battery_toggle_full_charge()
 {
     bool full = !charger_full_charge();
+    s_full_since_us = esp_timer_get_time();
     charger_set_full_charge(full);
     if (s_task) {
         xTaskNotify(s_task, 1, eSetBits);

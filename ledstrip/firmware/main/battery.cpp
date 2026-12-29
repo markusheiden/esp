@@ -18,6 +18,15 @@
  * Both limits apply with USB too: USB only reaches the chain through the charger (max. ~590 mA,
  * only ~10 % of that below ~3 V), so a nearly empty cell would still have to carry the boost load.
  * battery_init() checks the battery once before the light state is restored at startup.
+ * Reserve: on battery the chain already switches off at LK_RESERVE_PCT (corrected percentage), so that the
+ * standby current has weeks before the cell is empty, and is allowed again from LK_RESERVE_RELEASE_PCT or
+ * while USB charges the cell. LK_VBAT_CUTOFF_MV stays as the safety net underneath.
+ *
+ * Charge hold (needs a rework: D5 removed, wire from its DONE_STAT pad to THERM at TH1): the MCP73833 always
+ * charges to 4.2 V and recharges at 4.05 V, which ages a cell that stays on USB for months. With the wire the
+ * firmware can pause it: THERM below 0.25 V suspends the charge. After LK_USB_HOLD_AFTER_H on USB the cell is
+ * kept between LK_USB_HOLD_START_MV and LK_USB_HOLD_STOP_MV; before that, and after every plug-in, it is
+ * charged fully. The rework is recognized by itself (therm_wired); without it nothing changes.
  * While USB power is present the chip stays out of light sleep (PM lock): energy does not matter then,
  * and the USB-Serial-JTAG (log, esptool) only works while awake. CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION
  * alone is not enough: it watches the host's USB frames, which stop when macOS suspends the idle port.
@@ -56,8 +65,8 @@ using namespace chip::app::Clusters;
 static const char *TAG = "battery";
 
 static adc_oneshot_unit_handle_t s_adc = nullptr;
-static adc_channel_t s_ch_vbat, s_ch_vbus;
-static adc_cali_handle_t s_cali_vbat = nullptr, s_cali_vbus = nullptr;
+static adc_channel_t s_ch_vbat, s_ch_vbus, s_ch_done;
+static adc_cali_handle_t s_cali_vbat = nullptr, s_cali_vbus = nullptr, s_cali_done = nullptr;
 static uint16_t s_endpoint = 0;
 static esp_timer_handle_t s_timer = nullptr;
 static esp_timer_handle_t s_load_timer = nullptr;   /* debounced recomputation after a load change */
@@ -67,6 +76,15 @@ static bool s_usb_awake = false;
 static esp_timer_handle_t s_usb_timer = nullptr;    /* USB check while the chain is lit */
 static bool s_usb_timer_on = false;
 static bool s_last_usb = false;
+
+/* Charge hold (see header) */
+static bool s_therm_wired = false;  /* DONE_STAT is connected to the charger's THERM pin */
+static bool s_charge_hold = false;  /* charging paused */
+static int64_t s_usb_since_us = 0;  /* start of the present USB connection, 0 = no USB */
+static int64_t s_charge_since_us = 0; /* plugged in or last pause ended */
+static constexpr int64_t k_min_charge_us = 45 * 60 * 1000000LL; /* ~12 % at 590 mA */
+static constexpr int k_therm_min_mv = 180;
+static constexpr int k_recharge_mv = 4000; /* a full cell is recharged at 4.05 V (typ.) */
 
 /* Sag correction (see header) */
 static int32_t s_r_mohm = CONFIG_LK_BAT_R_DEFAULT_MOHM;
@@ -255,9 +273,13 @@ static void learn_r(int vload_mv, bool usb)
     }
 }
 
-/* Remaining runtime in s, coarsely rounded so that not every measurement triggers a report */
+/* Remaining runtime in s, coarsely rounded so that not every measurement triggers a report.
+ * Lit: until the reserve is reached and the chain switches off. Off: until the cell is empty. */
 static uint32_t estimate_runtime_s(uint8_t pct, int vbat_mv)
 {
+    if (light_driver_load_permille() > 0) {
+        pct = pct > CONFIG_LK_RESERVE_PCT ? pct - CONFIG_LK_RESERVE_PCT : 0;
+    }
     uint64_t rem_uah = (uint64_t)CONFIG_LK_BATTERY_CAPACITY_MAH * 1000u * pct / 100u;
     uint32_t i_ua = estimate_current_ua(vbat_mv);
     uint64_t s = rem_uah * 3600u / (i_ua ? i_ua : 1);
@@ -287,10 +309,64 @@ static void update_attr(uint32_t attr_id, esp_matter_attr_val_t v)
     }
 }
 
+/* Is DONE_STAT wired to THERM? The charger feeds 50 uA into THERM, which gives 0.22..0.8 V across the NTC and
+ * the internal pull-down (~45 kOhm). Without the wire the pull-down holds the pin near 0 V (D5 blocks).
+ * Only while USB is present, and not while the pin is driven. */
+static bool therm_wired()
+{
+    gpio_num_t pin = (gpio_num_t)CONFIG_LK_GPIO_DONE_STAT;
+    gpio_pullup_dis(pin);
+    gpio_pulldown_en(pin);
+    esp_rom_delay_us(200);
+    int mv = read_mv(s_ch_done, s_cali_done);
+    gpio_pulldown_dis(pin);
+    return mv > k_therm_min_mv;
+}
+
+static void set_charge_hold(bool hold)
+{
+    if (hold == s_charge_hold) {
+        return;
+    }
+    gpio_num_t pin = (gpio_num_t)CONFIG_LK_GPIO_DONE_STAT;
+    if (hold) {
+        gpio_set_level(pin, 0);
+        gpio_set_direction(pin, GPIO_MODE_OUTPUT_OD);
+    } else {
+        gpio_set_direction(pin, GPIO_MODE_INPUT);
+    }
+    s_charge_hold = hold;
+    ESP_LOGI(TAG, "Charging %s", hold ? "paused (long time on USB)" : "released");
+}
+
+/* Pure decision, hysteresis in "hold". vrest is only exact while paused; vbat is what the charger raises.
+ * The charge current lifts vbat by 0.05..0.25 V, depending on cell and holder: the minimum charging time keeps
+ * the pauses hours apart when that alone already reaches the stop voltage. */
+static bool hold_wanted(bool hold, int64_t on_usb_us, int64_t charging_us, int vbat, int vrest)
+{
+    if (CONFIG_LK_USB_HOLD_AFTER_H == 0 || on_usb_us < CONFIG_LK_USB_HOLD_AFTER_H * 3600LL * 1000000LL) {
+        return false;
+    }
+    return hold ? vrest > CONFIG_LK_USB_HOLD_START_MV
+                : vbat >= CONFIG_LK_USB_HOLD_STOP_MV && charging_us >= k_min_charge_us;
+}
+
+/* Pure decision, hysteresis in "blocked". fed = the charger supplies the cell: then only the voltage limits count */
+static bool empty_wanted(bool blocked, bool fed, int vbat, uint8_t pct)
+{
+    if (vbat < CONFIG_LK_VBAT_CUTOFF_MV || (!fed && CONFIG_LK_RESERVE_PCT > 0 && pct <= CONFIG_LK_RESERVE_PCT)) {
+        return true;
+    }
+    if (vbat > CONFIG_LK_VBAT_RESUME_MV && (fed || pct >= CONFIG_LK_RESERVE_RELEASE_PCT)) {
+        return false;
+    }
+    return blocked;
+}
+
 /* MCP73833 status (STAT1/STAT2, open drain, low = active):
  *   L/Hi-Z charging (preconditioning, fast charge, constant voltage)   Hi-Z/L charge complete
  *   Hi-Z/Hi-Z standby, shutdown, temperature fault (NTC outside ~2..46 degC) or timer fault   L/L test mode */
-static uint8_t charger_state(bool usb)
+static uint8_t charger_state(bool usb, int vbat)
 {
     static bool s_pullups = false;
     if (!usb) {
@@ -301,13 +377,22 @@ static uint8_t charger_state(bool usb)
         }
         return kStateNotCharging;
     }
-    if (!s_pullups) {
-        gpio_pullup_en((gpio_num_t)CONFIG_LK_GPIO_CHG_STAT);
-        gpio_pullup_en((gpio_num_t)CONFIG_LK_GPIO_DONE_STAT);
-        s_pullups = true;
-        esp_rom_delay_us(200); /* settle: internal pull-up ~45 kOhm against the diode/trace capacitance */
+    gpio_pullup_en((gpio_num_t)CONFIG_LK_GPIO_CHG_STAT);
+    if (s_therm_wired) {
+        gpio_pullup_dis((gpio_num_t)CONFIG_LK_GPIO_DONE_STAT); /* would shift the temperature window */
+    } else {
+        gpio_pullup_en((gpio_num_t)CONFIG_LK_GPIO_DONE_STAT);  /* therm_wired() switched it off */
     }
+    s_pullups = true;
+    esp_rom_delay_us(200); /* settle: internal pull-up ~45 kOhm against the diode/trace capacitance */
     bool charging = gpio_get_level((gpio_num_t)CONFIG_LK_GPIO_CHG_STAT) == 0;
+    if (s_therm_wired) { /* STAT2 is not connected: full = not charging above the recharge threshold */
+        if (charging && s_charge_hold) {
+            ESP_LOGW(TAG, "Charger does not react to the pause: check the wire from D5 to TH1");
+        }
+        return charging ? kStateCharging
+                        : (!s_charge_hold && vbat > k_recharge_mv ? kStateFull : kStateNotCharging);
+    }
     bool full = gpio_get_level((gpio_num_t)CONFIG_LK_GPIO_DONE_STAT) == 0;
     if (charging && !full) {
         return kStateCharging;
@@ -359,18 +444,19 @@ static void measure_and_publish(intptr_t after_load_change)
     if (after_load_change) {
         learn_r(vbat, usb);
     }
+    bool fed = usb && !s_charge_hold; /* the charger supplies the cell or the chain */
 
     /* Sag correction (see header): vrest = Vbat as it would read with the chain off */
     uint32_t load = light_driver_load_permille();
     int vrest = vbat;
-    if (load > 0 && !usb) {
+    if (load > 0 && !fed) {
         vrest = vbat + (int)(s_r_mohm * load_current_ma(vbat) / 1000);
     }
     uint8_t pct;
     if (load == 0) {
         pct = mv_to_percent(vbat);
         s_rest_pct = pct;
-    } else if (!usb) {
+    } else if (!fed) {
         pct = mv_to_percent(vrest);
     } else {
         pct = s_rest_pct >= 0 ? (uint8_t)s_rest_pct : mv_to_percent(vbat);
@@ -384,16 +470,16 @@ static void measure_and_publish(intptr_t after_load_change)
         light_driver_set_cap(100);
     }
 
-    /* Deep-discharge protection with hysteresis (the S-8261 only disconnects at 2.50 V).
+    /* Reserve and deep-discharge protection with hysteresis (the S-8261 only disconnects at 2.50 V).
      * The chain fades out slowly (light_driver_set_inhibit) instead of switching off hard. */
-    if (vbat < CONFIG_LK_VBAT_CUTOFF_MV) {
-        if (!light_driver_is_inhibited()) {
-            light_driver_set_inhibit(true);
+    bool blocked = light_driver_is_inhibited();
+    bool empty = empty_wanted(blocked, fed, vbat, pct);
+    if (empty != blocked) {
+        light_driver_set_inhibit(empty);
+        if (empty) {
             esp_matter_attr_val_t off = esp_matter_bool(false);
             attribute::update(s_endpoint, OnOff::Id, OnOff::Attributes::OnOff::Id, &off);
         }
-    } else if (vbat > CONFIG_LK_VBAT_RESUME_MV) {
-        light_driver_set_inhibit(false);
     }
     /* Blocked at startup (battery_init): the restored OnOff may still say "on" */
     if (s_sync_off && light_driver_is_inhibited()) {
@@ -403,21 +489,43 @@ static void measure_and_publish(intptr_t after_load_change)
     s_sync_off = false;
 
     uint8_t level = kChargeOk;
-    if (vbat < CONFIG_LK_VBAT_CUTOFF_MV) {
+    if (empty) {
         level = kChargeCritical;
     } else if (vrest < CONFIG_LK_VBAT_WARN_MV) {
         level = kChargeWarning;
     }
-    uint8_t state = charger_state(usb);
+
+    /* Charge hold: decide for the next interval, then read the charger */
+    if (!usb) {
+        s_usb_since_us = 0;
+        s_therm_wired = false;
+        set_charge_hold(false);
+    } else {
+        int64_t now = esp_timer_get_time();
+        if (s_usb_since_us == 0) {
+            s_usb_since_us = now;
+            s_charge_since_us = now;
+        }
+        if (!s_therm_wired && therm_wired()) {
+            s_therm_wired = true;
+            ESP_LOGI(TAG, "Charge hold available (DONE_STAT wired to THERM)");
+        }
+        if (s_charge_hold) {
+            s_charge_since_us = now;
+        }
+        set_charge_hold(s_therm_wired &&
+                        hold_wanted(s_charge_hold, now - s_usb_since_us, now - s_charge_since_us, vbat, vrest));
+    }
+    uint8_t state = charger_state(usb, vbat);
 
     nullable<uint32_t> runtime;
     if (!usb) {
         runtime = nullable<uint32_t>(estimate_runtime_s(pct, vbat));
     }
 
-    ESP_LOGI(TAG, "Vbat=%d mV (rest %d mV, %u%%) Vbus=%d mV usb=%d charge_state=%u level=%u load=%" PRIu32
-             " permille R=%" PRId32 " mOhm remaining=%" PRIu32 " min", vbat, vrest, pct, vbus, usb, state, level,
-             load, s_r_mohm, runtime.is_null() ? 0 : runtime.value() / 60);
+    ESP_LOGI(TAG, "Vbat=%d mV (rest %d mV, %u%%) Vbus=%d mV usb=%d charge_state=%u%s level=%u load=%" PRIu32
+             " permille R=%" PRId32 " mOhm remaining=%" PRIu32 " min", vbat, vrest, pct, vbus, usb, state,
+             s_charge_hold ? " (paused)" : "", level, load, s_r_mohm, runtime.is_null() ? 0 : runtime.value() / 60);
 
     /* While lit: check USB often (usb_check_cb), so the percentage switches mode within seconds.
      * On USB: so the pads are off soon after unplugging and the next USB-C port accepts the board. */
@@ -513,6 +621,16 @@ esp_err_t battery_init()
     ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc, s_ch_vbus, &ccfg));
     s_cali_vbat = make_cali(s_ch_vbat);
     s_cali_vbus = make_cali(s_ch_vbus);
+    /* DONE_STAT is a digital input that therm_wired() also measures. The ADC setup leaves the pin analog. */
+    adc_unit_t u3;
+    ESP_ERROR_CHECK(adc_oneshot_io_to_channel(CONFIG_LK_GPIO_DONE_STAT, &u3, &s_ch_done));
+    if (u3 != ADC_UNIT_1) {
+        ESP_LOGE(TAG, "DONE_STAT must be on ADC1");
+        return ESP_ERR_INVALID_ARG;
+    }
+    ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc, s_ch_done, &ccfg));
+    s_cali_done = make_cali(s_ch_done);
+    gpio_set_direction((gpio_num_t)CONFIG_LK_GPIO_DONE_STAT, GPIO_MODE_INPUT);
     ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "usb_power", &s_usb_pm_lock));
     bool usb = read_mv(s_ch_vbus, s_cali_vbus) * 2 > 3000;
     usb_pads(usb);
@@ -523,8 +641,9 @@ esp_err_t battery_init()
     load_r();
     int vbat = read_mv(s_ch_vbat, s_cali_vbat) * 2;
     s_rest_pct = mv_to_percent(vbat);
-    if (vbat < CONFIG_LK_VBAT_CUTOFF_MV) {
-        ESP_LOGW(TAG, "Vbat=%d mV at startup: chain blocked until %d mV", vbat, CONFIG_LK_VBAT_RESUME_MV);
+    if (empty_wanted(false, usb, vbat, (uint8_t)s_rest_pct)) {
+        ESP_LOGW(TAG, "Vbat=%d mV (%d%%) at startup: chain blocked until %d mV and %d%% or USB", vbat, s_rest_pct,
+                 CONFIG_LK_VBAT_RESUME_MV, CONFIG_LK_RESERVE_RELEASE_PCT);
         light_driver_set_inhibit(true);
         s_sync_off = true;
     } else if (vbat < CONFIG_LK_VBAT_WARN_MV) {
