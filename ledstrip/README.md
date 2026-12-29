@@ -16,7 +16,7 @@ A small battery-powered board that makes ordinary 4.5 V fairy lights (the kind t
 - **Button on the board:** short press for on/off, 10 s for a factory reset.
 - **Firmware updates over Matter** with automatic rollback.
 
-Estimated runtime with a 3500 mAh cell: about 11 hours at full brightness, or more than a year in standby. Both figures are calculated, not measured.
+Runtime with a 3500 mAh cell: more than a year in standby (calculated). With the lights on it depends on the strip and the brightness; the firmware learns the strip's current from the discharge and reports the remaining time ([details](docs/behaviour.md#battery-measurement)).
 
 ## Status
 

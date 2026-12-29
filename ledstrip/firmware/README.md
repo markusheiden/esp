@@ -64,6 +64,8 @@ Changeable via `idf.py menuconfig` → *Fairy light driver*.
 - `main/app_main.cpp`: Matter node, Dimmable Light endpoint, attribute and identify callbacks
 - `main/light_driver.cpp`: boost and PWM with switch-on sequence, hardware fades, PM lock, brightness cap, identify effects
 - `main/battery.cpp`: ADC, Power Source cluster, remaining runtime, brightness cap and deep-discharge protection
+- `main/battery_model.h`: current model, learning of the chain current from the discharge
+- `sim/learn_sim.cpp`: tests the learning on a computer with simulated cells and strips (usage in the file)
 - `main/ota.cpp`: confirmation or rollback after an OTA update
 - `main/button.cpp`: button (on/off, factory reset)
 - `main/diag.cpp`: reset reasons, Thread detaches and previous uptime in RTC memory, printed at startup

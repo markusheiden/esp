@@ -24,8 +24,8 @@ void light_driver_set_inhibit(bool inhibit);
 bool light_driver_is_inhibited();
 /* From the battery module: maximum brightness in % (100 = no cap), faded smoothly. */
 void light_driver_set_cap(uint8_t max_pct);
-/* Average share of time the chain draws current (PWM duty), in per mille; 0 = off. */
-uint32_t light_driver_load_permille();
+/* Average share of time the chain draws current (PWM duty), in millionths; 0 = off. */
+uint32_t light_driver_load_ppm();
 /* Identify: chain blinks until stopped, or plays a TriggerEffect (Identify::EffectIdentifierEnum). */
 void light_driver_identify_start();
 void light_driver_identify_stop();
@@ -48,7 +48,8 @@ esp_err_t battery_add_cluster(esp_matter::endpoint_t *endpoint);
 esp_err_t battery_init();
 /* Starts the periodic measurement timer. Call after esp_matter::start() and battery_init(). */
 esp_err_t battery_start(uint16_t endpoint_id);
-/* From the light driver: the load changed -> recompute the remaining runtime soon (debounced). */
+/* From the light driver, after every change of the duty (not for Identify, too short to matter): closes the charge account of the previous duty (learning
+ * the chain current) and recomputes the remaining runtime soon (debounced). Runs in the Matter thread. */
 void battery_notify_load_change();
 /* From the light driver, just before the boost switches on from fully off: the unloaded Vbat
  * for learning the battery path resistance. Runs in the Matter thread. */

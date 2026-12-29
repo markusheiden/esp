@@ -10,7 +10,8 @@
  *
  * Remaining runtime (BatTimeRemaining): estimated from charge level x capacity and a
  * current model (standby or MCU current + chain current * PWM share, scaled through the boost).
- * The board does not measure current; measure the values once and enter them in menuconfig.
+ * The board does not measure current. It learns the chain current from the discharge (battery_model.h), starting
+ * with LK_CHAIN_CURRENT_MA, and keeps it in NVS.
  * On USB: null (the device does not discharge the battery then).
  *
  * Weak battery (< LK_VBAT_WARN_MV): brightness capped at LK_LOWBAT_MAX_PCT.
@@ -59,6 +60,7 @@
 #include <esp_matter.h>
 #include <platform/PlatformManager.h>
 #include <app_priv.h>
+#include "battery_model.h"
 
 using namespace esp_matter;
 using namespace chip::app::Clusters;
@@ -95,11 +97,15 @@ static int64_t s_learn_at_us = 0;
 static int s_rest_pct = -1;         /* last percentage with the chain off */
 static constexpr int32_t k_r_min_mohm = 10, k_r_max_mohm = 5000;
 static constexpr int k_learn_min_drop_mv = 15, k_learn_max_drop_mv = 600;
-static constexpr uint32_t k_learn_min_load_permille = 100;
+static constexpr uint32_t k_learn_min_load_ppm = 100000;
 static constexpr int64_t k_learn_window_us = 15 * 1000000LL;
-static const char *k_nvs_ns = "battery", *k_nvs_r = "r_mohm";
+static const char *k_nvs_ns = "battery", *k_nvs_r = "r_mohm", *k_nvs_chain = "chain_ma", *k_nvs_weight = "chain_w";
 
-static constexpr uint32_t k_vled_mv = 4500;
+/* Chain current at 100 % duty (battery_model.h) */
+static double s_chain_ma = CONFIG_LK_CHAIN_CURRENT_MA;
+static double s_chain_weight = 0;   /* 0 = not learned yet */
+static battery_model::ChainLearner s_learner;
+
 static constexpr uint32_t k_load_debounce_ms = 2000;
 
 /* Power Source enums (Matter specification) */
@@ -177,37 +183,16 @@ static int read_mv(adc_channel_t ch, adc_cali_handle_t cali)
     return acc / n;
 }
 
-/* Li-ion open-circuit voltage curve (rough). Returns percent 0..100 */
+/* Unloaded Vbat -> percent 0..100 */
 static uint8_t mv_to_percent(int mv)
 {
-    static const struct { int mv; int pct; } t[] = {
-        {4200, 100}, {4100, 90}, {4000, 78}, {3900, 65}, {3800, 50},
-        {3700, 35}, {3600, 20}, {3500, 10}, {3400, 5}, {3300, 0},
-    };
-    if (mv >= t[0].mv) return 100;
-    for (size_t i = 1; i < sizeof(t) / sizeof(t[0]); i++) {
-        if (mv >= t[i].mv) {
-            int span = t[i - 1].mv - t[i].mv;
-            return (uint8_t)(t[i].pct + (t[i - 1].pct - t[i].pct) * (mv - t[i].mv) / span);
-        }
-    }
-    return 0;
+    return (uint8_t)(battery_model::soc_permille(mv) / 10 + 1e-6);
 }
 
 /* Average battery current in uA according to the current model */
 static uint32_t estimate_current_ua(int vbat_mv)
 {
-    uint32_t load = light_driver_load_permille();
-    if (load == 0) {
-        return CONFIG_LK_STANDBY_UA;
-    }
-    if (vbat_mv < 2500) {
-        vbat_mv = 2500;
-    }
-    /* Chain current at 4.5 V -> battery input current: P_out / (Vbat * eta) */
-    uint64_t chain_ua = (uint64_t)CONFIG_LK_CHAIN_CURRENT_MA * 1000u * load / 1000u;
-    uint64_t bat_ua = chain_ua * k_vled_mv * 100u / ((uint64_t)vbat_mv * CONFIG_LK_BOOST_EFFICIENCY_PCT);
-    return CONFIG_LK_MCU_ON_UA + (uint32_t)bat_ua;
+    return (uint32_t)(battery_model::battery_ma(light_driver_load_ppm(), vbat_mv, s_chain_ma) * 1000);
 }
 
 /* Modelled battery current of the chain (incl. the MCU being awake) above standby, mA */
@@ -217,28 +202,42 @@ static int32_t load_current_ma(int vbat_mv)
     return ua > CONFIG_LK_STANDBY_UA ? (int32_t)((ua - CONFIG_LK_STANDBY_UA) / 1000u) : 0;
 }
 
-static void store_r()
+/* The resistance is only valid together with the chain current it was learned with: always store both */
+static void store_learned()
 {
     nvs_handle_t h;
     if (nvs_open(k_nvs_ns, NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_i32(h, k_nvs_r, s_r_mohm);
+        if (s_r_learned) {
+            nvs_set_i32(h, k_nvs_r, s_r_mohm);
+        }
+        if (s_chain_weight > 0) {
+            nvs_set_i32(h, k_nvs_chain, (int32_t)(s_chain_ma + 0.5));
+            nvs_set_i32(h, k_nvs_weight, (int32_t)s_chain_weight);
+        }
         nvs_commit(h);
         nvs_close(h);
     }
 }
 
-static void load_r()
+static void load_learned()
 {
+    using Learner = battery_model::ChainLearner;
     nvs_handle_t h;
-    int32_t r = 0;
+    int32_t r = 0, chain = 0, weight = 0;
     if (nvs_open(k_nvs_ns, NVS_READONLY, &h) == ESP_OK) {
         if (nvs_get_i32(h, k_nvs_r, &r) == ESP_OK && r >= k_r_min_mohm && r <= k_r_max_mohm) {
             s_r_mohm = r;
             s_r_learned = true;
         }
+        if (nvs_get_i32(h, k_nvs_chain, &chain) == ESP_OK && nvs_get_i32(h, k_nvs_weight, &weight) == ESP_OK &&
+            chain >= Learner::k_chain_min_ma && chain <= Learner::k_chain_max_ma && weight > 0) {
+            s_chain_ma = chain;
+            s_chain_weight = weight < Learner::k_weight_max ? weight : Learner::k_weight_max;
+        }
         nvs_close(h);
     }
-    ESP_LOGI(TAG, "Battery path resistance %" PRId32 " mOhm (%s)", s_r_mohm, s_r_learned ? "learned" : "default");
+    ESP_LOGI(TAG, "Battery path resistance %" PRId32 " mOhm (%s), chain current %d mA (%s)", s_r_mohm,
+             s_r_learned ? "learned" : "default", (int)s_chain_ma, s_chain_weight > 0 ? "learned" : "default");
 }
 
 /* Called with the loaded Vbat 2 s after a load change; learns R if a switch-on on battery preceded it */
@@ -249,8 +248,8 @@ static void learn_r(int vload_mv, bool usb)
         return;
     }
     s_learn_rest_mv = 0;
-    uint32_t load = light_driver_load_permille();
-    if (usb || esp_timer_get_time() - s_learn_at_us > k_learn_window_us || load < k_learn_min_load_permille) {
+    uint32_t load = light_driver_load_ppm();
+    if (usb || esp_timer_get_time() - s_learn_at_us > k_learn_window_us || load < k_learn_min_load_ppm) {
         return;
     }
     int drop = rest - vload_mv;
@@ -270,15 +269,50 @@ static void learn_r(int vload_mv, bool usb)
     ESP_LOGI(TAG, "Sag: %d -> %d mV at %" PRId32 " mA = %" PRId32 " mOhm, now %" PRId32 " mOhm",
              rest, vload_mv, i_ma, r, s_r_mohm);
     if (s_r_mohm * 20 < old * 19 || s_r_mohm * 20 > old * 21) { /* store only changes > 5 % (flash wear) */
-        store_r();
+        store_learned();
     }
+}
+
+static double now_s()
+{
+    return esp_timer_get_time() / 1e6;
+}
+
+/* Learns the chain current from the discharge, see battery_model.h. Every measurement passes here. */
+static void learn_chain(int vbat_mv, bool usb)
+{
+    uint32_t load = light_driver_load_ppm();
+    if (usb) {
+        s_learner.stop(); /* the charger supplies part of the current: nothing to learn */
+        return;
+    }
+    if (!s_learner.running()) {
+        s_learner.start(now_s(), load, vbat_mv, s_chain_ma, s_chain_weight);
+        return;
+    }
+    s_learner.account(now_s(), load);
+    if (!s_learner.sample(now_s(), vbat_mv, s_chain_ma, s_r_mohm)) {
+        return;
+    }
+    double old = s_chain_ma;
+    int32_t old_r = s_r_mohm;
+    s_chain_ma = s_learner.chain_ma();
+    s_chain_weight = s_learner.weight();
+    if (s_r_learned) {
+        double r = battery_model::rescale_r(s_r_mohm, s_learner.mean_lit_ppm(), vbat_mv, old, s_chain_ma);
+        s_r_mohm = r < k_r_min_mohm ? k_r_min_mohm : r > k_r_max_mohm ? k_r_max_mohm : (int32_t)(r + 0.5);
+    }
+    ESP_LOGI(TAG, "Chain current learned: %d mA at 100 %% duty over %d %% of the capacity, now %d -> %d mA, R %" PRId32
+             " -> %" PRId32 " mOhm", (int)s_learner.result_ma(), (int)(s_learner.result_permille() / 10), (int)old,
+             (int)s_chain_ma, old_r, s_r_mohm);
+    store_learned();
 }
 
 /* Remaining runtime in s, coarsely rounded so that not every measurement triggers a report.
  * Lit: until the reserve is reached and the chain switches off. Off: until the cell is empty. */
 static uint32_t estimate_runtime_s(uint8_t pct, int vbat_mv)
 {
-    if (light_driver_load_permille() > 0) {
+    if (light_driver_load_ppm() > 0) {
         pct = pct > CONFIG_LK_RESERVE_PCT ? pct - CONFIG_LK_RESERVE_PCT : 0;
     }
     uint64_t rem_uah = (uint64_t)CONFIG_LK_BATTERY_CAPACITY_MAH * 1000u * pct / 100u;
@@ -470,13 +504,14 @@ static void measure_and_publish(intptr_t after_load_change)
     if (after_load_change) {
         learn_r(vbat, usb);
     }
+    learn_chain(vbat, usb);
     bool fed = usb && !s_charge_hold; /* the charger supplies the cell or the chain */
 
     /* Sag correction (see header): vrest = Vbat as it would read with the chain off */
-    uint32_t load = light_driver_load_permille();
+    uint32_t load = light_driver_load_ppm();
     int vrest = vbat;
     if (load > 0 && !fed) {
-        vrest = vbat + (int)(s_r_mohm * load_current_ma(vbat) / 1000);
+        vrest = (int)battery_model::rest_mv(load, vbat, s_chain_ma, s_r_mohm);
     }
     uint8_t pct;
     if (load == 0) {
@@ -550,8 +585,9 @@ static void measure_and_publish(intptr_t after_load_change)
     }
 
     ESP_LOGI(TAG, "Vbat=%d mV (rest %d mV, %u%%) Vbus=%d mV usb=%d charge_state=%u%s level=%u load=%" PRIu32
-             " permille R=%" PRId32 " mOhm remaining=%" PRIu32 " min", vbat, vrest, pct, vbus, usb, state,
-             s_charge_hold ? " (paused)" : "", level, load, s_r_mohm, runtime.is_null() ? 0 : runtime.value() / 60);
+             " permille R=%" PRId32 " mOhm chain=%d mA%s remaining=%" PRIu32 " min", vbat, vrest, pct, vbus, usb, state,
+             s_charge_hold ? " (paused)" : "", level, load / 1000, s_r_mohm, (int)s_chain_ma,
+             s_chain_weight > 0 ? "" : " (default)", runtime.is_null() ? 0 : runtime.value() / 60);
 
     /* While lit: check USB often (usb_check_cb), so the percentage switches mode within seconds.
      * On USB: so the pads are off soon after unplugging and the next USB-C port accepts the board. */
@@ -614,6 +650,7 @@ void battery_notify_switch_on()
 
 void battery_notify_load_change()
 {
+    s_learner.account(now_s(), light_driver_load_ppm());
     /* Matter transitions produce many steps: recompute only 2 s after the last one.
      * By then the voltage has also settled under the new load. */
     if (s_load_timer) {
@@ -668,7 +705,7 @@ esp_err_t battery_init()
 
     /* Check the battery before the light state is restored: the chain is still off, so this is the
      * unloaded voltage. A nearly empty cell must not be loaded with the restored "on" (USB or not). */
-    load_r();
+    load_learned();
     int vbat = read_mv(s_ch_vbat, s_cali_vbat) * 2;
     s_rest_pct = mv_to_percent(vbat);
     if (empty_wanted(false, usb, vbat, (uint8_t)s_rest_pct)) {

@@ -410,13 +410,13 @@ void light_driver_set_cap(uint8_t max_pct)
     battery_notify_load_change();
 }
 
-uint32_t light_driver_load_permille()
+uint32_t light_driver_load_ppm()
 {
     if (s_id_active) {
-        return level_to_duty(254) * 500u / k_duty_max; /* blinking: bright about half the time */
+        return (uint32_t)(level_to_duty(254) * 500000ULL / k_duty_max); /* blinking: bright about half the time */
     }
     if (!s_want_on || s_inhibit.load() || !s_hw_on || s_off_pending) {
         return 0;
     }
-    return level_to_duty(s_level) * 1000u / k_duty_max;
+    return (uint32_t)(level_to_duty(s_level) * 1000000ULL / k_duty_max);
 }

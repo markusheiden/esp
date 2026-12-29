@@ -152,21 +152,22 @@ menu "Fairy light driver"
             Cell, holder, Q3 and trace. Under load Vbat sags by this resistance x the battery
             current; the percentage adds it back. The firmware learns the real value at every
             switch-on on battery (Vbat just before vs. 2 s after) and keeps it in NVS. It is in
-            units of the current model (LK_CHAIN_CURRENT_MA), so a wrong chain current cancels out.
+            units of the current model (chain current), so a wrong chain current cancels out.
     config LK_BATTERY_CAPACITY_MAH
         int "Battery capacity (mAh)"
         default 3500
         help
             Rated capacity of the 18650 cell in the holder. Reported as BatCapacity and used for the remaining runtime.
 
-    comment "Remaining runtime (estimate, the board does not measure current)"
+    comment "Remaining runtime (estimate, the board does not measure current but learns it)"
     config LK_CHAIN_CURRENT_MA
         int "Chain current at 100 % PWM duty on 4.5 V (mA)"
         default 200
         help
             Measure once with a multimeter (chain on 3 AA cells or 4.5 V) and enter
             it here (directly on 4.5 V, i.e. 100 % duty). The firmware applies the actual PWM duty
-            share, including LK_MAX_DUTY_PCT.
+            share, including LK_MAX_DUTY_PCT. Only the starting value: the firmware learns the
+            real current from the discharge on battery and keeps it in NVS.
     config LK_BOOST_EFFICIENCY_PCT
         int "Boost converter efficiency (%)"
         range 50 100
