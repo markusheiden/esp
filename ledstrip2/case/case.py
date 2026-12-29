@@ -8,7 +8,7 @@ checks and preview.png. --glb takes a `kicad-cli pcb export glb` of ledstrip2.ki
 
 Coordinates (mm): x = board x - 111.5 (board centred, buttons on -x), y = 199.0 - board y (y = 0 at the
 USB-C edge, antenna end at y = 99.0), z = 0 at the board's bottom face, component side +z, battery side -z.
-All positions are read from kicad/ledstrip2.kicad_pcb as of 2026-12-29 (board not reviewed yet: re-check
+All positions are read from kicad/ledstrip2.kicad_pcb as of 2026-12-29, commit 173284e (board not reviewed yet: re-check
 after any board change).
 
 Parts
@@ -241,7 +241,7 @@ def envelope():
     e += box(1.28, 10.32, -0.55, 7.40, -3.4, 0)                             # J1 (bottom side)
     e += box(-11.14, -1.86, -0.04, 8.35, -J3_H, 0)                          # J3 incl. pads (bottom side)
     for x0, x1, y0, y1 in ((-3.75, -0.86, 16.25, 18.84),                   # Q3 (UDFN, no model)
-                           (-7.14, -4.25, 58.66, 61.25), (-3.75, -0.86, 58.66, 61.25),  # Q4, Q5
+                           (0.25, 2.45, 57.25, 59.45),                    # U12 DRV8837 WSON-8 (no model)
                            (-9.55, -5.19, 17.35, 20.94)):                   # U8 (TDFN, no model)
         e += box(x0, x1, y0, y1, t, t + 0.8)
     plug = box(J1_X - 6.0, J1_X + 6.0, -30, -1.55, J1_Z - 3.25, J1_Z + 3.25)    # USB-C overmould
