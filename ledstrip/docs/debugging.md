@@ -1,0 +1,18 @@
+# Debugging and power measurement
+
+[← LED strip version 1](../README.md)
+
+## Debugging over USB
+- **Opening the serial port can reset the ESP** (reset reason `rst:0x15 USB_UART_HPSYS`). The USB-Serial-JTAG resets the chip when RTS is high and DTR low; tools that toggle the lines (idf.py monitor, a script that sets `dtr=False` before `rts`) pass through that state. A plain pyserial open that leaves DTR/RTS alone (`serial.Serial(port, 115200)`) does **not** reset (checked 2026-12-25 on boards 2 and 3): use it to look at a running board without losing its state. A logger that reconnects automatically with a resetting open resets the board every time the USB connection drops. On board 2 that happened when the chain switched on: the restored "on" state, a short USB dropout and the reconnect turned into a reset loop. Open the port once and keep it open.
+- After `esptool` in manual download mode (hold BOOT, press RESET) the hard reset often ends in download mode again: press RESET alone.
+- **Check that the firmware runs** after any work in download mode: `esptool --chip esp32h2 -p <port> --before no-reset --after no-reset read-mac` only answers while the ROM bootloader runs, i.e. the firmware does not. With the cell fitted, unplugging USB does not reset the board, so a board left in download mode stays there and shows "Not Responding" in Apple Home (board 2, 2026-12-25, for 3 hours). Also, on battery the USB console only answers while the chip is awake: after plugging in, the firmware notices USB within 60 s and turns light sleep off.
+- **Is the board on the network?** `dns-sd -B _matter._tcp local.` lists one record per fabric (`<compressed fabric id>-<node id>`), registered via SRP at the border router; `dns-sd -L <instance> _matter._tcp local.` resolves it. Ledstrip boards carry the TXT values `SII=2500 SAI=2200 SAT=5000`. No record means the board is not on Thread or its firmware is not running. `dns-sd -G v6 <host>.local.` gives the address; `ping6` to it answers in about 300 ms on battery (500 ms poll).
+- **Commissioning timeout in Apple Home:** the commissioning window (Bluetooth) closes 15 minutes after a start. Press RESET and add the board again.
+- **Reset history:** at startup the log prints the reset reasons of the last 8 boots (newest first), the uptime of the previous run and its number of Thread detaches (`diag` tag). They live in RTC memory, which survives resets (also the one from opening the port) but not a power loss. A `BROWNOUT` or `PANIC` there means the board restarted on its own before the port was opened.
+- **Matter from the Mac:** with a pairing code from Home (accessory settings → Turn On Pairing Mode), `chip-tool pairing code <node-id> <code>` adds the Mac as a second controller over the Apple border router; `chip-tool onoff on <node-id> 1` etc. then measure response times without USB.
+- Panic output goes to UART0 (GPIO23/24), the primary console, not to USB. A reset with `Saved PC` in `esp_cpu_wait_for_intr` was not a crash.
+
+## Checking power consumption
+1. After commissioning, set `CONFIG_LOG_DEFAULT_LEVEL_WARN=y` (menuconfig → Log). Debug output otherwise partly prevents light sleep.
+2. Measure the current at the battery with the chain switched off. With a 1 s poll interval, the average should be well below 1 mA. A higher value usually indicates logs or a connected USB cable. The 500 ms slow poll costs more than the earlier 1 s; measure and update `LK_STANDBY_UA`.
+3. If response time does not matter, you can increase `CONFIG_ICD_SLOW_POLL_INTERVAL_MS` (1000 to 3000). That saves power, but the chain reacts correspondingly slower.

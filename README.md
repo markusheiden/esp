@@ -1,8 +1,15 @@
 # esp
 
-ESP32 projects.
+ESP32 hardware and firmware projects.
 
-- [ledstrip](ledstrip/) – battery-powered ESP32 LED string: firmware and KiCad hardware.
+## LED strip
+
+A battery-powered [Matter](https://csa-iot.org/all-solutions/matter/) driver for ordinary LED fairy lights. It replaces the battery box, so the lights can be switched and dimmed from Apple Home over Thread. Board, firmware and case are all in this repository.
+
+| | Status | |
+|---|---|---|
+| **[Version 1](ledstrip/)** | ✅ Built and running | 4.5 V fairy lights, 18650 cell, USB-C charging |
+| **[Version 2](ledstrip2/)** | 🚧 **Work in progress**, never built | Current-regulated output, faster charging, fuel gauge, four buttons, NFC |
 
 ## License
 

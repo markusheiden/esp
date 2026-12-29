@@ -115,7 +115,7 @@ menu "Fairy light driver"
         range 0 720
         default 24
         help
-            Needs the rework in README.md ("Permanent USB"); without it this has no effect. The
+            Needs the rework in ledstrip/docs/permanent-usb.md; without it this has no effect. The
             charger always charges to 4.2 V, which ages a cell that stays plugged in for months.
             After this time on USB the cell is kept between the two voltages below.
     config LK_USB_HOLD_STOP_MV
@@ -178,7 +178,7 @@ menu "Fairy light driver"
         int "Average standby current (uA, chain off)"
         default 300
         help
-            Enter the value measured at the battery (see README, power saving check).
+            Enter the value measured at the battery (see ledstrip/docs/debugging.md).
 
     config LK_OTA_VALIDATE_TIMEOUT_S
         int "OTA: new firmware must prove itself within (s)"

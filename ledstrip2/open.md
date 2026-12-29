@@ -2,7 +2,7 @@
 
 As of 2026-12-29, from the review of the routed board (23 × 99.0 mm since 2026-12-20, J1 and J3 on the bottom side), the firmware and the datasheets. The board is a
 first prototype: nothing is built and the firmware has never run on hardware. The order-related list in
-`kicad/README.md`, *Before ordering*, stays valid; this file holds what the review added. Figures marked "estimate"
+`docs/before-ordering.md` stays valid; this file holds what the review added. Figures marked "estimate"
 are not measured or simulated. Fixed items are removed from this file; the four documentation errors
 found in the review were corrected on 2026-12-19.
 
@@ -11,7 +11,7 @@ found in the review were corrected on 2026-12-19.
 The board was routed again with the new circuit (no TUSB320, 1 A output, thermistors under the holder, both
 holder holes): DRC 0 errors, 0 unconnected, schematic parity 0. 2 of 21 router runs with both holes were
 complete, so routing stays fragile; whatever is changed below is best done by hand in KiCad.
-Measured values: `kicad/README.md`, *Supply paths* and *Distances*.
+Measured values: `docs/board-design.md`, *Supply paths* and *Distances*.
 
 Done in this run (removed from the list): charger capacitors at the PMID pin (C2 1.2 mm, C15 2.9 mm), thermistors
 on the bottom side, wide VSYS feed to the LED converter (25 mΩ, at least 0.4 mm; was 62 mΩ), wide VLED to the
@@ -34,7 +34,7 @@ before; now 14 mΩ), strip output legs widened (see 2), feed of U5 shortened (se
 
 ### Notes on the changes of 2026-12-29
 
-Fixed on the board by script (removed from the list, details in `kicad/README.md`, *Board*):
+Fixed on the board by script (removed from the list, details in `docs/board-design.md`, *Layout*):
 
 - **Audible noise** (owner requirement 2026-12-28), was issue 11. The bridge and the LED converter no longer
   switch between 20 Hz and 20 kHz: DRV8837 (U12) instead of the discrete bridge, driven at 23.4 kHz; U4's MODE pin

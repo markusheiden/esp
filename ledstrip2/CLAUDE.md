@@ -10,8 +10,8 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   **Routed again on 2026-12-19** with the CC lines on the ESP's ADC instead of the TUSB320 (see Decisions), the
   1 A output, the thermistors on the bottom side under the holder (7 mm beside the cell axis, confirmed by the
   owner; position along the board not confirmed) and both holder mounting holes (`LS_HOLES=both`): DRC 0 errors,
-  0 unconnected, schematic parity 0. Then edited by script (not reproduced by the generator, `kicad/README.md`,
-  *Board*): bridge ground widened, output legs 28.1–29.7 mΩ (target 30 met only with 35 µm inner copper),
+  0 unconnected, schematic parity 0. Then edited by script (not reproduced by the generator, `docs/board-design.md`,
+  *Layout*): bridge ground widened, output legs 28.1–29.7 mΩ (target 30 met only with 35 µm inner copper),
   U5 fed by a 5.3 mm 0.4 mm link, 42 redundant In2.Cu ground tracks removed; DRC still 0/0/0. USB socket end rerouted on
   B.Cu 2026-12-20, then (owner request, same day) J1 and J3 flipped to the bottom side and the board made 1.5 mm
   longer, by script: socket signals hand-laid (D+/D− through U6, 3 vias per line, 83 % paired), OUT_A 28.7 mΩ,
@@ -19,8 +19,7 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   R21, R29, Q11) moved to the freed top side at the socket end and their nets rerouted by Freerouting alone; `gen_pcb.py` not updated (still
   97.5 mm, connectors on top). **2026-12-29, by script:** H-bridge DRV8837 (U12) instead of Q4–Q9, U4 MODE on LED_EN,
   U6 pin 5 open, C21/C22/C24/C25 at their pins; DRC 0/0/0, OUT_A 33 mΩ, OUT_B 27 mΩ. Not reached: U5's pin exits 0.2 mm (`open.md`).
-  **Not reviewed by a person and not ready to order**; no fab data. Open points: `kicad/README.md`,
-  *Before ordering*.
+  **Not reviewed by a person and not ready to order**; no fab data. Open points: `docs/before-ordering.md`.
 - Owner decisions 2026-12-17: parts from **DigiKey** (`kicad/order_list.csv`, codes read on digikey.de that day;
   delivery by early January 2027 is acceptable; L1 → CODACA CSEB0420H-2R2M, U7 → TUSB320LIRWBR (−40–85 °C, I2C 0x47; dropped 2026-12-19), U5 due
   2027-01-04), boards from **AISLER** 4-layer; board as short as possible;
@@ -32,7 +31,7 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   0.2 mm clearance was asked for and tried, but is not routable with U7/U8 (0.4 mm pitch): stays 0.15 mm.
 - `firmware/`: written from the datasheets, builds as Dimmable Light (0x1a2f00 bytes) and as Colour Temperature
   Light (0x1a4560 bytes; 12 % of the OTA partition free; version 0.3.1, 2026-12-29). Open points of the review: `open.md`. **Never run on hardware.** Bring-up order:
-  `firmware/README.md`.
+  `docs/bring-up.md`.
 - The owner will not measure a strip (2026-12-17): the device has to work with the usual two-wire strings sold in
   Germany. Envelope and sources: `requirements.md`, *Strip envelope*. Consequence in firmware: the
   full-brightness current is a runtime value set by eye with the buttons (NVS key `strip/imax`, default 100 mA,
