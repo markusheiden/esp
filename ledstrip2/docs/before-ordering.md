@@ -14,20 +14,23 @@ File names are relative to [`../kicad/`](../kicad/).
 2. **Review placement and routing by eye**, above all the switching loops of U2, U4 and U5 (input/output
    capacitors, inductors). No connection is left for hand-routing, but the board is at the limit of what the
    autorouter completes: the placement in `gen_pcb.py` routes, small changes to it have repeatedly left one to
-   ten connections open (mostly at the 0.4 mm pitch USB-C detector U7, which therefore stands alone with 2 mm
-   free around it).
+   ten connections open (until 2026-12-19 mostly at the USB-C detector TUSB320 with its 0.4 mm pitch; U7 is a
+   two-diode SOT-23 since then).
 3. Silkscreen: 46 of 99 references are hidden (counted on the board 2026-12-29): BT1, C2, C4, C5, C7, C8, C13,
    C16, C17, C18, C21, C22, C24, C28, D2, D3, J1, J3, Q1, Q3, Q11, R2, R3, R5, R8, R9, R11, R12, R13, R15, R17,
    R21, R27, R29, R30, TH1, TH2, TP1, TP3, TP5, TP6, TP8, TP9, U2, U4, U11 (the list in earlier versions of this file did not match the board); use the assembly drawing
    (F.Fab). D2 (red) is the left LED at the socket end, D3 (green) the right one (seen from the top, socket end
    down).
-4. The charger's PMID capacitors (C2, C15) are connected with 0.2 mm tracks of 10–12 mm: no DC current, but a
-   long loop for the switching current. Part of the review in item 2.
+4. The charger's PMID capacitors (C2, C15) sit beside the charger since 2026-12-19: about 3 mm of track
+   (0.25–0.3 mm wide) from the pin to C2 and 0.9 mm wide on to C15; before, 10–12 mm at 0.2 mm. Look at this loop
+   in the review of item 2.
 5. Footprints: BSS138 (onsemi case 318: 1 gate, 2 source, 3 drain; recommended pads 0.56 × 0.95 mm, 2.90 mm
    over all, 0.95 mm pitch; board 0.8 × 0.9 mm, 2.9 mm over all) and DMN1019USN (SC-59, Diodes DS36999; pads
    0.05 mm shorter than suggested) were checked against their datasheets on 2026-12-19: pin order and land
    pattern fit. U12 uses KiCad's pattern for TI's DSG package. Check every other footprint against its datasheet
-   as done for version 1.
+   as done for version 1. **MAX17260 (U8): compare the pin table again** (TDFN package); the datasheet could not be
+   loaded for the review of 2026-12-29. KiCad's symbol of the sister chip MAX17261 agrees on 13 of 15 pads; left are
+   pin 10 (must be CSPH) and pin 3 (must be allowed to stay open).
 6. CC lines on the ADC (2026-12-19): the voltage bands (0.25–0.61 V default, 0.70–1.16 V 1.5 A, 1.31–2.04 V 3 A) come from a secondary source and TI's detector thresholds, not from the USB Type-C specification itself. U7 is an ESDA5V3L (two TVS diodes to ground, as in ST's datasheet DocID7058 rev. 5: stand-off 3 V with 2 µA max., 220 pF per line). Check at bring-up with a default, a 1.5 A and a 3 A source, a Power Delivery charger and an empty cell.
 7. Sense resistors are not Kelvin-routed as separate nets.
    The side buttons' footprint (`generator/own.pretty/SW_SPST_CK_PTS845_P`) is drawn from the PTS845 data

@@ -1,5 +1,7 @@
 /* Runs probe() and strip_task() from ../main/light_driver.cpp on a computer against a simple model: converter with
  * 0.479 Ohm droop, bridge chip (0.28 Ohm, cut-off at 2.7 A), 1 ms filter, ADC noise, strips as diode + resistor.
+ * The current's ADC range clips at its end; g_adc_err = -1..1 adds that share of the datasheet's total error of the
+ * range to every reading above 5 mV, i.e. as if the zero measurement could not see it (worst case).
  * It shows whether the logic ends in the right state, not how the real board behaves. Usage: see gen.py. */
 #include <atomic>
 #include <cmath>
@@ -24,7 +26,7 @@
 typedef int ledc_mode_t, ledc_timer_t, ledc_channel_t, ledc_timer_bit_t, gpio_num_t, esp_err_t, adc_channel_t, adc_atten_t; typedef void *adc_cali_handle_t, *adc_oneshot_unit_handle_t, *SemaphoreHandle_t, *esp_timer_handle_t;
 typedef void *TaskHandle_t; typedef uint32_t TickType_t;
 #define nullptr_i 0
-enum {LEDC_LOW_SPEED_MODE, LEDC_TIMER_0=0, LEDC_CHANNEL_0=0, LEDC_CHANNEL_1=1, LEDC_TIMER_10_BIT=10, LEDC_TIMER_12_BIT=12, ADC_ATTEN_DB_0=0, ESP_OK=0, I2C_DEV_DAC=2};
+enum {LEDC_LOW_SPEED_MODE, LEDC_TIMER_0=0, LEDC_CHANNEL_0=0, LEDC_CHANNEL_1=1, LEDC_TIMER_10_BIT=10, LEDC_TIMER_12_BIT=12, ADC_ATTEN_DB_0=0, ADC_ATTEN_DB_2_5=1, ADC_ATTEN_DB_6=2, ADC_ATTEN_DB_12=3, ESP_OK=0, I2C_DEV_DAC=2};
 typedef enum { STRIP_UNKNOWN = 0, STRIP_DIR_A = 1, STRIP_DIR_B = 2, STRIP_ANTIPARALLEL = 3, STRIP_OPEN = 4, STRIP_SHORT = 5 } strip_kind_t;
 #define pdMS_TO_TICKS(x) (x)
 #define portMAX_DELAY 0xffffffff
@@ -60,8 +62,12 @@ static int i2c_write(int,const uint8_t*b,size_t n){ if(n==2&&(b[0]&0x30)==0){ m_
 static int i2c_read_raw(int,uint8_t*,size_t){return -1;}
 static adc_channel_t dummy;
 static int adc_mv(adc_channel_t ch,adc_cali_handle_t);
+static double g_adc_err=0; static const double k_adc_err[]={7,8,12,23}, k_adc_top[]={1000,1300,1900,3300}; /* ESP32-H2 datasheet */
+static void isense_set_atten(adc_atten_t);
 #include "body.inc"
-static int adc_mv(adc_channel_t ch,adc_cali_handle_t){ double n=(rand()%200-100)/100.0; double v= ch==1? m_is*1250+3 : m_vled*1000*470/1470; return (int)lround(v+n*1.2); }
+static void isense_set_atten(adc_atten_t a){ if(a!=s_atten_i&&!g_quiet) LOG("range of the current measurement %d -> %d",s_atten_i,a); s_atten_i=a; }
+static int adc_mv(adc_channel_t ch,adc_cali_handle_t){ double n=(rand()%200-100)/100.0; double v= m_vled*1000*470/1470;
+  if(ch==1){ v=m_is*1250+3; if(v>5) v+=g_adc_err*k_adc_err[s_atten_i]; v=std::min(std::max(v,0.0),k_adc_top[s_atten_i]); } return (int)lround(v+n*1.2); }
 static void cmd(uint8_t level,uint32_t ms){ uint32_t l=level; s_cmd_target=l?(uint32_t)std::max<uint64_t>(1,(uint64_t)l*l*k_b_max/(254u*254u)):0; s_cmd_fade_ms=ms; s_cmd_gen++; xTaskNotifyGive(nullptr); }
 static void run(const char*name,Strip st,int imax,std::vector<std::pair<double,std::function<void()>>> ev,double end){
   g_strip=st; s_imax_ma=imax; T=0; g_ev=ev; g_evi=0; g_end=end; g_notify=0; g_fault=false; m_en=false; da=db=0; m_is=0; g_peak=0; g_trips=0; s_cmd_target=0; s_cmd_mix=500; s_kind=0; s_v_at_min_mv=0; s_dac_code=0xFFFF; g_period=k_period;
@@ -99,5 +105,16 @@ int main(){ s_ch_i=1; s_ch_v=2;
   run("anti-parallel, shorted while lit",{w,w},100,{on(254),at(2000,[=]{g_strip={no,no,0.0};})},6000);
   run("other strip plugged in while lit",{w,no},100,{on(254),at(2000,[=]{g_strip={no,w};})},6000);
   run("off again",{w,no},100,{on(254),at(2000,[]{cmd(0,500);})},4000);
+  for(double e:{-1.0,1.0}){ g_adc_err=e; printf("-- ADC error %+.0f %% of the datasheet limit\n",e*100);
+    run("ordinary A, level 90 (12.6 %)",{w,no},100,{on(90)},4000);
+    run("ordinary A, level 40",{w,no},100,{on(40)},4000);
+    run("small string, Imax 20, full",{small,no},20,{on(254)},4000);
+    run("USB string, 1 A",{usbR,no},1000,{on(254)},6000);
+    run("short 1 Ohm",{no,no,1.0},100,{on(254)},4000); }
+  g_adc_err=0;
+  { std::vector<std::pair<double,std::function<void()>>> ev{on(254)}; int ma=100; double t=2000; /* 5 % every 0.25 s, as with the buttons */
+    for(;ma<1000;t+=250){ ma=std::min(1000,ma+ma/20); int v=ma; ev.push_back({t,[v]{s_imax_ma=v;}}); }
+    for(t+=1000;ma>100;t+=250){ ma=std::max(100,ma-ma/20); int v=ma; ev.push_back({t,[v]{s_imax_ma=v;}}); }
+    run("Imax 100 -> 1000 -> 100 with the buttons",{big,no},100,ev,t+1000); }
   run("full -> level 20 -> full",{w,no},100,{on(254),at(2000,[]{cmd(20,200);}),at(4000,[]{cmd(254,200);})},6000);
 }

@@ -183,8 +183,8 @@ part("C19", "C", "10u", C0805, "", {"1": "VSYS", "2": "GND"}, "usb")
 part("C20", "C", "10u", C0805, "", {"1": "VBAT_CHG", "2": "GND"}, "usb")
 part("R4", "R", "120R 1%", R0603, "", {"1": "CHG_ILIM", "2": "GND"}, "usb")
 # TS window per datasheet section 8.2.2.4 for a 10k NTC: RT1 5.23k from REGN, RT2 30.1k to GND, NTC parallel to RT2.
-# REGN is only on with VBUS, so the divider draws nothing on battery. TH1 should sit at the cell (bottom side); on the
-# board routed 2026-12-19 it is on the top side 8 mm from U2 and reads the board (open.md).
+# REGN is only on with VBUS, so the divider draws nothing on battery. TH1 sits on the bottom side
+# under the cell holder, 7 mm beside the cell axis (since 2026-12-19; position along the board: open.md).
 part("R5", "R", "5k23 1%", R0603, "", {"1": "CHG_REGN", "2": "CHG_TS"}, "usb")
 part("R20", "R", "30k1 1%", R0603, "", {"1": "CHG_TS", "2": "GND"}, "usb")
 part("TH1", "R", "10k NTC B3380", R0603, "Murata NCU18XH103F6SRB", {"1": "CHG_TS", "2": "GND"}, "usb")
@@ -208,7 +208,8 @@ part("Q3", "DMP1005", "DMP1005UFDF", "Diodes_UDFN2020-6_Type-F", "Diodes DMP1005
      {"1": "BAT_F", "2": "BAT_F", "5": "BAT_F", "6": "BAT_F", "7": "BAT_F", "3": "BAT_N", "4": "VBAT", "8": "VBAT"}, "bat")
 # Board protection on the minus side as in v1 (BAT_N != GND): S-8261 with two single MOSFETs back to back.
 # 2 x ~11 mOhm: the 0.15 V discharge overcurrent threshold trips at about 6 A; the 4 A fuse and the charger limits
-# cover the range below.
+# cover the range below. The AAJ version has no 0 V charging (threshold at most 0.5 V):
+# a cell that shows about 0 V, e.g. because its own protection has tripped, is not charged (docs/behaviour.md, Charging).
 part("U3", "S-8261", "S-8261AAJMD", "SOT-23-6", "ABLIC S-8261AAJMD-G2JT2G",
      {"5": "DW_VCC", "2": "DW_CS", "4": None, "1": "DW_OD", "3": "DW_OC", "6": "BAT_N"}, "bat")
 part("Q1", "NMOS", "DMN1019USN", "SC-59", "Diodes DMN1019USN-7", {"1": "DW_OD", "2": "BAT_N", "3": "FET_D"}, "bat")
@@ -217,8 +218,8 @@ part("R6", "R", "470R", R0603, "", {"1": "VBAT", "2": "DW_VCC"}, "bat")
 part("C3", "C", "100n", C0603, "", {"1": "DW_VCC", "2": "BAT_N"}, "bat")
 part("R7", "R", "2k", R0603, "", {"1": "DW_CS", "2": "GND"}, "bat")
 # Fuel gauge, high-side sensing on RS1 between the cell (VBAT) and the charger's BAT pin (VBAT_CHG):
-# CSN on the cell side, CSPH on the system side, CSPL to GND (datasheet figure 6). TH2 belongs at the cell
-# like TH1 (routed board: top side beside TH1).
+# CSN on the cell side, CSPH on the system side, CSPL to GND (datasheet figure 6). TH2 sits under the
+# cell holder like TH1, on the other side of the cell axis.
 part("RS1", "R", "10m 1%", "R_1206_3216Metric", "Vishay WSLP1206R0100FEA", {"1": "VBAT", "2": "VBAT_CHG"}, "bat")
 part("U8", "MAX17260", "MAX17260SETD+", "TDFN-14-1EP_3x3mm_P0.4mm_EP1.78x2.35mm", "ADI MAX17260SETD+T",
      {"1": "GAUGE_TH", "2": None, "3": None, "4": None, "5": None, "6": "VBAT", "7": "VBAT", "8": "GND",

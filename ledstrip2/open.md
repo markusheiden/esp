@@ -82,6 +82,10 @@ Since firmware 0.3.1 (2026-12-29; builds, decisions checked with a cell model, n
 the gauge's charge instead of the sagging voltage, the limits also apply on a USB source that is too weak for the
 strip, and the charger's interrupt pulse is recognised after light sleep.
 
+Since firmware 0.3.2 (2026-12-29; builds, simulated, never run): the ADC range of the current measurement follows
+Imax. Before, it always covered 1 A, with an error of up to ±23 mV against 15 mV at the lowest regulated current of
+12 mA; in the simulation with that error a strip set to 12.6 mA got between 2 and 31 mA, now between 7 and 18 mA.
+
 ## Needs a part or a built board
 
 1. **Side buttons (PTS845):** the lead assignment is confirmed by the data sheet's circuit diagram (revision
@@ -97,7 +101,7 @@ strip, and the charger's interrupt pulse is recognised after light sleep.
 5. **NFC:** coil tuning (C28/R30), the length of the start-up pulse on the bus (3 ms lock assumed), bus loading of
    the unpowered tag (the datasheet is silent; an NXP forum reply says it draws nothing), and whether Apple Home
    pairs from the tag.
-6. **Thermistors under the holder** (issue 3): where the floor openings are, whether the holder sits flat over
+6. **Thermistors under the holder** (issue 7): where the floor openings are, whether the holder sits flat over
    the parts, and how far the reading lags the cell; then the charger's behaviour at the hot threshold.
 7. **CC readout:** thresholds with a default, a 1.5 A and a 3 A source, behaviour with a Power Delivery charger
    (message bursts on CC), and an empty cell.
@@ -105,17 +109,21 @@ strip, and the charger's interrupt pulse is recognised after light sleep.
    for the base board (the figure with the keep-out has no numbers in the text); it asks for the antenna outside
    the board (done), 15 mm free space in the enclosure in all directions, and a range test of the finished product.
 
-9. **Noise by ear**, at all brightness levels, on battery and on USB, with an ordinary and an anti-parallel strip.
-   What is left in the audible range are the small steps of the current regulation (every 20 ms).
-10. **Bridge chip U12:** the shortest pulse that lights a strip evenly (`LK_STRIP_MIN_PULSE_NS`, 600 ns), and the short
+9. **Current reading at 12 mA** against a multimeter: up to ±6 mA off by the ESP's datasheet. If that is visible, raise
+   `LK_STRIP_MIN_REG_PCT`, or increase RS2 or the gain of U10 in the next revision.
+10. **Noise by ear**, at all brightness levels, on battery and on USB, with an ordinary and an anti-parallel strip.
+    What is left in the audible range are the small steps of the current regulation (every 20 ms).
+11. **Bridge chip U12:** the shortest pulse that lights a strip evenly (`LK_STRIP_MIN_PULSE_NS`, 600 ns), and the short
     test: the chip cuts off at 1.9–3.5 A within about 1 µs and tries again every 1 ms, so the firmware sees a few mA.
     It decides by how the current grows with the voltage; try a wire across J3 before and during operation.
-11. **USB-C directly at a computer and at a USB-C charger**, with the cell inserted: the charge LED must light.
-12. **Plug-in during light sleep:** the log must show USB within about a second, not only after 60 s. That the
+12. **USB-C directly at a computer and at a USB-C charger**, with the cell inserted: the charge LED must light.
+13. **Plug-in during light sleep:** the log must show USB within about a second, not only after 60 s. That the
     wake-up logic catches the charger's 256 µs pulse at all is assumed, not confirmed.
 
 ## Not checked
 
+- **Fuel gauge MAX17260:** pin table and register settings (`firmware/main/gauge.cpp`) against the datasheet, which
+  could not be loaded for the review of 2026-12-29. The pin table before ordering: `docs/before-ordering.md`, item 5.
 - The USB-C voltage bands of the CC readout against the specification itself (tables 4-23 to 4-25). A secondary
   source gives the same bands, and TI's detector thresholds (0.15–0.25 V, 0.61–0.70 V, 1.16–1.31 V) lie in the
   gaps between them.

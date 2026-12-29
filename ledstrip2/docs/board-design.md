@@ -65,8 +65,8 @@ the USB ESD array no longer connects to VBUS, and four capacitors sit at their p
   ≥ 0.7 mm, silkscreen ≥ 0.15 mm lines and 0.8 mm text). Board rules (`ledstrip2.kicad_pro`): clearance
   0.15 mm, track ≥ 0.2 mm, net class Power 0.6 mm, vias 0.6/0.3 mm (supply vias 1.0/0.45 mm), copper to edge
   0.45 mm.
-- **Why not 0.2 mm clearance:** tried on this board. The fuel gauge (U8) and the USB-C detector (U7) have
-  0.4 mm pin pitch; a 0.2 mm track cannot leave a pin with 0.2 mm to its neighbours, so the router left 38
+- **Why not 0.2 mm clearance:** tried on this board. The fuel gauge (U8) has 0.4 mm pin pitch, as had the
+  USB-C detector (TUSB320, U7 until 2026-12-19); a 0.2 mm track cannot leave a pin with 0.2 mm to its neighbours, so the router left 38
   connections open. With 0.15 mm pin exits it routed, but then drew 199 track segments at 0.15 mm, which is the
   worse trade. The current sense amplifier's own pads (U10) are 0.15 mm apart in any case.
 - Tracks defined by hand and locked before routing (`power_routes` in `generator/route/dsn_ses.py`): on B.Cu

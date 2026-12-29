@@ -121,6 +121,15 @@ static inline int ireg_min_ma(int imax)
 /* "conducts", and the smallest average the loop regulates on */
 static inline int i_conduct_ma(int imax) { return imax * 3 / 100 > 8 ? imax * 3 / 100 : 8; }
 static inline int i_short_ma(int imax) { return imax * 3 / 2 + 50; }
+/* ADC range for LED_ISENSE: the most sensitive one that still covers the overcurrent level of this Imax. The error
+ * is +-7 mV in the lowest range and +-23 mV in the highest (ESP32-H2 datasheet), against 15 mV at 12 mA. A larger
+ * current reads as the end of the range, which is still "too much". */
+static inline adc_atten_t isense_atten(int imax)
+{
+    const int span_mv = i_short_ma(imax) * k_isense_uv_per_ma / 1000;
+    return span_mv < 850 ? ADC_ATTEN_DB_0 : span_mv < 1150 ? ADC_ATTEN_DB_2_5 : span_mv < 1650 ? ADC_ATTEN_DB_6
+                                                                                               : ADC_ATTEN_DB_12;
+}
 
 /* ---------------------------------------------------------------- target (Matter thread -> task) */
 
@@ -161,9 +170,11 @@ static esp_pm_lock_handle_t s_pm_lock = nullptr;
 static adc_oneshot_unit_handle_t s_adc = nullptr;
 static SemaphoreHandle_t s_adc_lock = nullptr;
 static adc_channel_t s_ch_i, s_ch_v;
-static adc_cali_handle_t s_cali_i = nullptr, s_cali_v = nullptr;
-static adc_atten_t s_atten_i = ADC_ATTEN_DB_0;
-static int s_zero_uv = 0;           /* LED_ISENSE with the bridge off */
+static constexpr adc_atten_t k_attens[] = {ADC_ATTEN_DB_0, ADC_ATTEN_DB_2_5, ADC_ATTEN_DB_6, ADC_ATTEN_DB_12};
+static constexpr int k_attens_n = sizeof(k_attens) / sizeof(k_attens[0]);
+static adc_cali_handle_t s_cali_i[k_attens_n] = {}, s_cali_v = nullptr; /* s_cali_i, s_zero_uv: index = range */
+static adc_atten_t s_atten_i = ADC_ATTEN_DB_12; /* range of LED_ISENSE, see isense_atten() */
+static int s_zero_uv[k_attens_n] = {}; /* LED_ISENSE with the bridge off */
 static int s_vset_mv = 0;           /* current converter setting (VLED without load) */
 static int s_vset_frac_uv = 0;      /* rest of the last trim_vset() below 1 mV */
 static int s_v_at_min_mv = 0;       /* setting that gives the lowest regulated current, 0 = unknown */
@@ -224,13 +235,27 @@ int light_driver_adc_mv(adc_channel_t ch, adc_cali_handle_t cali)
     return adc_mv(ch, cali);
 }
 
+/* Range of LED_ISENSE. The driver applies range and calibration with every conversion. */
+static void isense_set_atten(adc_atten_t atten)
+{
+    if (!s_cali_i[atten]) {
+        atten = ADC_ATTEN_DB_12; /* the rough conversion in adc_mv() is meant for this range */
+    }
+    adc_oneshot_chan_cfg_t cfg = {};
+    cfg.bitwidth = ADC_BITWIDTH_DEFAULT;
+    cfg.atten = atten;
+    if (adc_oneshot_config_channel(s_adc, s_ch_i, &cfg) == ESP_OK) {
+        s_atten_i = atten;
+    }
+}
+
 /* LED_ISENSE in uV. R24/C26 (1 ms) already average the 23 kHz switching down to less than 1 % ripple; several
  * samples only reduce the noise of the ADC. After a change of the setting wait k_settle_ms first. */
 static int isense_uv(int n = 8)
 {
     int acc = 0;
     for (int i = 0; i < n; i++) {
-        acc += adc_mv(s_ch_i, s_cali_i);
+        acc += adc_mv(s_ch_i, s_cali_i[s_atten_i]);
         esp_rom_delay_us(30);
     }
     return acc * 1000 / n;
@@ -238,7 +263,7 @@ static int isense_uv(int n = 8)
 
 static int strip_ua(int samples = 8)
 {
-    int uv = isense_uv(samples) - s_zero_uv;
+    int uv = isense_uv(samples) - s_zero_uv[s_atten_i];
     return uv <= 0 ? 0 : uv * 100 / (k_isense_uv_per_ma / 10);
 }
 
@@ -478,7 +503,11 @@ static bool power_up()
     vTaskDelay(pdMS_TO_TICKS(2));
     gpio_set_level((gpio_num_t)CONFIG_LK_GPIO_LED_EN, 1);
     vTaskDelay(pdMS_TO_TICKS(10)); /* converter soft start, INA190 and bridge supply */
-    s_zero_uv = isense_uv();
+    for (auto atten : k_attens) { /* all ranges: Imax can change while the strip is lit */
+        isense_set_atten(atten);
+        s_zero_uv[atten] = isense_uv();
+    }
+    isense_set_atten(isense_atten(imax_ma()));
     strip_kind_t kind = probe();
     s_kind = kind;
     if (kind == STRIP_OPEN || kind == STRIP_SHORT) {
@@ -580,6 +609,9 @@ static void strip_task(void *)
         const int i_floor = i_conduct_ma(imax), i_short = i_short_ma(imax);
         if (s_v_at_min_imax != imax) {
             s_v_at_min_mv = 0; /* Imax changed (buttons): the setting for the chopped current is void */
+        }
+        if (isense_atten(imax) != s_atten_i) {
+            isense_set_atten(isense_atten(imax));
         }
         const int i_set_ua = (int)(cur * imax * 1000 / k_b_max), i_set = i_set_ua / 1000;
         uint32_t duty = k_duty_full;
@@ -842,17 +874,14 @@ esp_err_t light_driver_init()
     adc_unit_t unit;
     ESP_ERROR_CHECK(adc_oneshot_io_to_channel(CONFIG_LK_GPIO_ISENSE, &unit, &s_ch_i));
     ESP_ERROR_CHECK(adc_oneshot_io_to_channel(CONFIG_LK_GPIO_VLED_SENSE, &unit, &s_ch_v));
-    /* LED_ISENSE is small (1.25 mV/mA): use the most sensitive range that still covers the overcurrent level */
-    int span_mv = i_short_ma(k_ilimit_ma) * k_isense_uv_per_ma / 1000;
-    s_atten_i = span_mv < 850 ? ADC_ATTEN_DB_0 : span_mv < 1150 ? ADC_ATTEN_DB_2_5 : span_mv < 1650 ? ADC_ATTEN_DB_6
-                                                                                                    : ADC_ATTEN_DB_12;
     adc_oneshot_chan_cfg_t ccfg = {};
     ccfg.bitwidth = ADC_BITWIDTH_DEFAULT;
-    ccfg.atten = s_atten_i;
-    ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc, s_ch_i, &ccfg));
     ccfg.atten = ADC_ATTEN_DB_12;
+    ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc, s_ch_i, &ccfg)); /* range follows Imax: isense_set_atten() */
     ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc, s_ch_v, &ccfg));
-    s_cali_i = make_cali(s_ch_i, s_atten_i);
+    for (auto atten : k_attens) {
+        s_cali_i[atten] = make_cali(s_ch_i, atten);
+    }
     s_cali_v = make_cali(s_ch_v, ADC_ATTEN_DB_12);
 
     nvs_handle_t h;
