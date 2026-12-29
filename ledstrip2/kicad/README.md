@@ -12,6 +12,9 @@
 > holes of the holder back, charger capacitors at the charger's pins, USB data lines side by side. What the
 > run did not reach is listed in `../open.md`.
 
+> **2026-12-20 (owner request): USB-C socket J1 and strip connector J3 on the bottom side, board 1.5 mm longer
+> (23 × 99.0 mm).** Done by script on the routed board, not by a new routing run; details in *Board*.
+
 Requirements and design decisions: `../requirements.md` (section *Revision A as designed*). Handover notes:
 `../CLAUDE.md`. Firmware: `../firmware/`.
 
@@ -22,12 +25,12 @@ Requirements and design decisions: `../requirements.md` (section *Revision A as 
 | MCU | ESP32-H2-MINI-1-H4S (U1), antenna overhangs the top edge |
 | USB-C in | GCT USB4105 (J1), USBLC6-2SC6 on the data lines (U6), two TVS diodes ESDA5V3L on the CC lines (U7), Rd 5.1 kΩ on CC1/CC2 (R1, R2), each CC line through 47 kΩ/10 nF (R3/C13, R31/C14) to an ADC pin (GPIO2, GPIO3) |
 | Charger / power path | BQ25895 (U2, I2C 0x6A), L1, input limit set by firmware from the CC voltage, 2.96 A hardware limit |
-| Charge LEDs | on the button edge, centred between the "+" and "−" buttons (owner request 2026-12-18): red D2 (towards "+") = charging, green D3 (towards "−") = USB present and charging finished (Q11 inverts the charger's STAT pin); both fed from the charger's REGN, so dark and without drain on battery; alternating at 1 Hz = charger fault |
+| Charge LEDs | top side at the socket end, 2 mm from the edge, symmetric to the board's centre line (owner request 2026-12-20; on the button edge before): red D2 (left, x 107.8, seen from the top with the socket end down) = charging, green D3 (right, x 115.2) = USB present and charging finished (Q11 inverts the charger's STAT pin); both fed from the charger's REGN, so dark and without drain on battery; alternating at 1 Hz = charger fault |
 | Fuel gauge | MAX17260 (U8, I2C 0x36), 10 mΩ high-side sense RS1 |
 | Cell | protected 18650 in MPD BH-18650-PC (BT1, bottom side), fuse F1 4 A, reverse-polarity FET Q3, S-8261 + 2 × DMN1019USN (trip ≈ 6 A) |
 | 3.3 V | TPS62840 (U5) |
 | LED supply | TPS63802 buck-boost (U4), set by MCP4725 DAC (U9, 0x62) and INA190 current sense (U10, RS2 50 mΩ): VLED = 5.02 V − V(DAC) − 0.82 · V(ISENSE) |
-| Output | H-bridge Q4/Q5 (P) + Q6/Q7 (N) with interlock, strip connector J3 at the bottom edge left of the USB-C socket (owner request 2026-12-18) |
+| Output | H-bridge Q4/Q5 (P) + Q6/Q7 (N) with interlock, strip connector J3 at the bottom edge left of the USB-C socket (owner request 2026-12-18), both on the bottom side since 2026-12-20 |
 | NFC | NT3H2111 tag (U11, I2C 0x55) holding the Matter pairing code, supplied from GPIO13 only while the firmware writes it; read by a phone from the field alone. Stick-on coil soldered to the pads TP8/TP9 (2 × 2 mm, right edge at mid-length), tuning parts C28/R30 |
 | Controls | on/off (SW1, also BOOT), + (SW3), − (SW4), mode (SW5) on the left edge, 12 mm apart and symmetric to the middle of that edge: C&K PTS845 with pegs, PTS845VM20PSMTR41M (owner request 2026-12-18: sturdier than version 1's Panasonic EVQ-P7C; 4.5 × 3.4 × 3.3 mm, a metal bracket soldered to two pads with two pegs in unplated 0.9 mm holes takes the push force, 2 mm round stem 1.7 mm above the board, 1 million cycles, −40…+90 °C; the stem ends 0.1 mm outside the board edge). Reset SW2 centred between the long edges |
 
@@ -54,13 +57,14 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
 
 ## Board
 
-- **23 × 97.5 mm**, the length of version 1. 4 layers: F.Cu signals + GND pour, In1.Cu solid GND plane, In2.Cu
-  VSYS pour + signals, B.Cu supply tracks, signals and GND pour. All parts on top except the cell holder. Only
-  the USB-C socket, the strip connector, the socket's ESD protection and the USB-C detector sit beyond the
+- **23 × 99.0 mm** (version 1: 97.5 mm; 1.5 mm added at the socket end on 2026-12-20). 4 layers: F.Cu signals + GND pour, In1.Cu solid GND plane, In2.Cu
+  VSYS pour + signals, B.Cu supply tracks, signals and GND pour. All parts on top except the cell holder, the
+  two thermistors, the USB-C socket J1 and the strip connector J3. Only
+  the USB-C socket, the strip connector, the socket's ESD protection and the CC protection U7 sit beyond the
   holder's plus pin; charger, fuse, reverse-polarity FET and fuel gauge are on the top side "behind" the holder.
 - **The USB-C socket is not centred any more:** it sits 5.8 mm right of the middle of the bottom edge, the strip
   connector J3 left of it (2.4 mm between the courtyards; both together need 19.8 of the 23 mm). The enclosure
-  needs two openings in that end face. The centred variant (J3 on the right long edge, LEDs beside the socket) exists
+  needs two openings in that end face, beside the holder (both connectors are on the holder's side). The centred variant (J3 on the right long edge, LEDs beside the socket) exists
   only as the routed board and schematic of commit 48e148c (there with the detector's ADDR pin on 3.3 V = 0x67,
   no NFC); the generator of that commit is already this layout.
 - **The holder's two 3.2 mm mounting holes are back** (owner 2026-12-19): `gen_pcb.py` places both by default
@@ -105,8 +109,35 @@ digikey.de on 2026-12-17 (NFC parts on 2026-12-18; about €46 of parts per boar
   replaced by a 0.4 mm F.Cu link of 5.3 mm with two vias between U5's piece of the In2.Cu VSYS pour and the
   main one; CC1_SENSE rerouted around it at 0.2 mm (its new via is off the pad of C13). Every added item was
   checked to keep its net after reload; no footprint moved.
-- **Checks (kicad-cli 10.0.8, 2026-12-19, with zones refilled):** ERC 0. DRC 0 errors, 0 unconnected, schematic parity 0. Three
-  `silk_edge_clearance` warnings (outlines of U1 and J1 at the edge, intended) and two `lib_footprint_mismatch` warnings (TH1, TH2: their courtyards are removed on the board because they lie inside the holder's). Two rules are switched off in the
+- **J1 and J3 on the bottom side, 2026-12-20 (owner request; by script on the routed board, not reproduced by the
+  generator):** both connectors flipped to the bottom and moved 1.5 mm towards the edge, the board edge and the
+  four pours 1.5 mm longer. Why: J3 (JST PH, side entry, about 5.5 mm high according to a distributor listing,
+  not read in JST's drawing) was the tallest part on top; on the bottom both connectors and their plugs lie
+  within the height of the cell holder (about 20 mm), so the top side is now limited by the side buttons
+  (3.3 mm) and the enclosure's end wall needs no extra height for the plugs. Without the 1.5 mm J3's pads would
+  reach 1.05 mm under the holder's end wall. Copper: VBUS from the 1 mm B.Cu track straight down to both VBUS
+  pad pairs on B.Cu (the former F.Cu stubs and one via gone), GND pads to the shield pins on B.Cu, OUT_B straight
+  into pin 2 on B.Cu, OUT_A (pin 1, now 2 mm further right because the connector is mirrored) on In2.Cu at
+  2.0 mm and five vias into the pad; D+ and D− each with one via inside the VBUS loop to F.Cu and from there into
+  U6's lower pins, so the lines now pass through the ESD array (in at pins 1/3, out at 6/4) instead of having it
+  as a stub; their former risers on B.Cu/In2.Cu removed; CC1 on In2.Cu, CC2 on F.Cu straight to U7, U6's
+  ground with its own via, U6's VBUS reference on In2.Cu at 0.4 mm. Footprints in the project library (and on
+  the board alike): the holder's courtyard ends 0.15 mm beyond its body at the plus end (was 0.75 mm), its
+  silkscreen 0.1 mm, its "+" is 1.5 mm high between the two connectors; J3's courtyard ends 0.25 mm behind its
+  signal pads (was 0.5 mm). The courtyards then clear by 0.1 mm; **J3's pads start 0.45 mm from the holder's end
+  wall**, so J1 and J3 must be soldered before the holder and cannot be reworked with the holder in place.
+  References of J1 and J3 hidden. `gen_pcb.py` still describes the 97.5 mm board with both connectors on top and
+  writes the old holder footprint; regenerating loses all of this. **The buttons are no longer symmetric to the
+  middle of the long edges:** they kept their positions, the middle moved 0.75 mm towards the socket end.
+- **Charge LEDs at the socket end, 2026-12-20 (owner request; by script, not reproduced by the generator):** D2,
+  D3, R21, R29 and Q11 moved from the button edge to the top side where J1 and J3 were: one row 2 mm from the
+  edge, R21 – D2 (red) | D3 (green) – R29 at x 104.5, 107.8 | 115.2, 118.5 (mirrored about x 111.5, anodes
+  towards their resistors), Q11 above the green LED. Their old tracks and the branches that led to them removed;
+  CHG_STAT, CHG_REGN, LED_CHRG, LED_FULL and LED_FULL_K reconnected by Freerouting with everything else locked
+  (only these nets taken over): CHG_REGN runs 22 mm along the left edge on F.Cu, CHG_STAT on In2.Cu. The
+  references of the five parts are hidden.
+- **Checks (kicad-cli 10.0.8, 2026-12-20, with zones refilled):** ERC 0. DRC 0 errors, 0 unconnected, schematic parity 0. Three
+  `silk_edge_clearance` warnings (outline of U1 at the top edge, intended) and two `lib_footprint_mismatch` warnings (TH1, TH2: their courtyards are removed on the board because they lie inside the holder's). Two rules are switched off in the
   project file: `npth_inside_courtyard` and `pth_inside_courtyard` (the side buttons' unplated peg holes lie under the
   courtyard of the cell holder on the other side; the pegs are 0.45 mm long according to the data sheet revision of 07/24/26,
   so shorter than the 1.6 mm board). `generator/verify.py` (run on the generated board before routing; it cannot read the routed file): nets of
@@ -124,7 +155,7 @@ boards from their community forum, to be confirmed; `--inner-um 18` recounts In1
 
 | Path | Resistance | Loss | Narrowest piece |
 | --- | --- | --- | --- |
-| VBUS, socket J1 → charger U2 | 15 mΩ | 135 mW at 3 A | 0.25 mm for 1.7 mm (pin exits) |
+| VBUS, socket J1 → charger U2 | 15 mΩ | 136 mW at 3 A | 0.25 mm for 1.7 mm (pin exits) |
 | Charger U2 → inductor L1 (switch node) | 4 mΩ | 36 mW at 3 A | 0.25 mm for 1.5 mm (pin exits) |
 | Inductor L1 → charger (VSYS) | 5 mΩ | 47 mW at 3 A | 0.8 mm |
 | Charger pin PMID → C2, C15 | 5 and 6 mΩ | ripple only | 0.25 mm for 2.8 mm (pin exit) |
@@ -136,7 +167,7 @@ boards from their community forum, to be confirmed; `--inner-um 18` recounts In1
 | Charger → 3.3 V regulator U5 (VSYS) | 41 mΩ (through two pieces of the In2.Cu pour, counted as zero; their narrowest necks are 0.4–0.6 mm wide) | 4 mV at 0.1 A | 0.2 mm for 2.3 mm (U5's pin exits: 0.25 mm pads at 0.5 mm pitch, 0.3 mm does not clear the ground pins) |
 | LED converter U4 ↔ inductor L2 | 5.5 mΩ each | 22 mW at 2 A | 0.25 mm for 2.8 mm (pin width) |
 | LED converter → H-bridge (VLED) | 11 mΩ (Q4), 6 mΩ (Q5) | ≤ 11 mW at 1 A | 0.4 mm |
-| Strip output, H-bridge → J3 | 28.1 (Q4), 28.2 (Q6), 29.7 (Q5), 28.4 mΩ (Q7); with 18 µm inner copper 29.1–31.1 mΩ | ≤ 30 mW at 1 A | 0.4 mm (stubs at the FET pads); target below 30 mΩ, met only with 35 µm inner copper |
+| Strip output, H-bridge → J3 | OUT_A 28.7 (Q4), 28.8 (Q6), OUT_B 27.0 (Q5), 25.6 mΩ (Q7); with 18 µm inner copper OUT_A 32.0/32.1, OUT_B 27.7/26.4 mΩ | ≤ 29 mW at 1 A | 0.4 mm (stubs at the FET pads); target below 30 mΩ, met by OUT_A only with 35 µm inner copper |
 | H-bridge → sense resistor RS2 | 14 mΩ (Q6), 9 mΩ (Q7) | 14 mW at 1 A | 0.6 mm |
 
 The currents are the worst case of each path (3 A = charger input limit and the charger's supplement mode; the
@@ -150,7 +181,7 @@ strip output leg, 14.8 mΩ with a 0.2 mm neck for Q6's bridge ground and 113 mΩ
 | Charger capacitors to their pins (pad edge to pad edge) | C1 0.8 mm, C2 1.2 mm, C15 2.9 mm, C16 0.6 mm, C17 0.9 mm |
 | LED converter capacitors | C4 1.2 mm, C5 1.2 mm; ground vias 1.0 mm beside C4, C5 and C12 |
 | Other supply capacitors | C7 1.3 mm (U5), C22 2.7 mm (U8), C24 3.3 mm (U9), C21 4.3 mm (U8), C25 4.5 mm (U10) |
-| USB data lines | D+ 97.1 mm (F.Cu 7.4, B.Cu 89.7), D− 93.7 mm (F.Cu 9.7, B.Cu 84.0), 3 vias each, 3.4 mm apart in length (about 22 ps). Socket end rerouted by script 2026-12-20: each line takes a via right at the socket and runs on B.Cu, the pair continues on B.Cu to the module; U6 hangs on both lines as a short F.Cu stub. Side by side (0.17–0.49 mm) for 85 % of the length; not paired: the socket pads (they interleave), about 3 mm where the locked 1 mm VBUS track runs between the two vias near the socket, U6's stubs and about 2 mm at the module |
+| USB data lines | D+ 94.0 mm (F.Cu 12.5, B.Cu 81.5), D− 91.1 mm (F.Cu 9.4, B.Cu 81.8), 3 vias each, 2.8 mm apart in length (about 18 ps). Socket end (2026-12-20, socket on the bottom side): one via per line inside the VBUS loop to F.Cu, into U6's lower pins, out of its upper pins to the B.Cu pair to the module. Side by side (0.17–0.48 mm) for 83 % of the length; not paired: the socket pads (they interleave) and the F.Cu pieces from the socket into U6 (about 4 mm, D+ passes below D−'s via), and about 2 mm at the module |
 | Sense taps | Fuel gauge: both sense pins on own tracks to the pads of RS1. Strip amplifier U10: its input shares 0.85 mm of 1.0 mm track with the bridge current before RS2 (about 0.4 mΩ of 50 mΩ, under 1 %) |
 | Holder holes | nearest copper not on ground 1.9 mm (plus end) and 2.0 mm (minus end, the new VSYS via) from the centre; hole radius 1.6 mm |
 | Smallest copper spacing / track width | 0.15 mm (rule) / 0.2 mm |
@@ -166,10 +197,12 @@ strip output leg, 14.8 mΩ with a 0.2 mm neck for Q6's bridge ground and 113 mΩ
    autorouter completes: the placement in `gen_pcb.py` routes, small changes to it have repeatedly left one to
    ten connections open (mostly at the 0.4 mm pitch USB-C detector U7, which therefore stands alone with 2 mm
    free around it).
-3. Silkscreen: 50 references found no room and are hidden (C1, C2, C7, C8, C13, C14, C16, C17, C18, C19, C21,
-   C25, C26, C27, C28, D2, D3, L3, Q1, Q5, Q6, Q7, Q8, Q11, R2, R3, R6, R8, R9, R11, R12, R13, R16, R18, R21, R23,
-   R24, R25, R27, R29, R30, RS2, TP1, TP2, TP3, TP4, TP5, TP6, U4, U11; BT1's is hidden on purpose); use the
-   assembly drawing (F.Fab). D2 (red) is the upper LED (towards "+"), D3 (green) the lower one.
+3. Silkscreen: 56 of 106 references are hidden (counted on the board 2026-12-20): BT1, C4, C5, C7, C8, C11,
+   C13, C15, C16, C17, C18, C21, C25, C26, C28, D2, D3, J1, J3, Q1, Q3, Q5, Q6, Q7, Q9, Q11, R2, R3, R5, R8, R9,
+   R11, R12, R13, R15, R17, R18, R19, R21, R27, R29, R30, RS2, TH1, TH2, TP1, TP3, TP4, TP5, TP6, TP8, TP9, U2,
+   U4, U10, U11 (the list in earlier versions of this file did not match the board); use the assembly drawing
+   (F.Fab). D2 (red) is the left LED at the socket end, D3 (green) the right one (seen from the top, socket end
+   down).
 4. The charger's PMID capacitors (C2, C15) are connected with 0.2 mm tracks of 10–12 mm: no DC current, but a
    long loop for the switching current. Part of the review in item 2.
 5. Footprints: BSS138 (onsemi case 318: 1 gate, 2 source, 3 drain; recommended pads 0.56 × 0.95 mm, 2.90 mm
