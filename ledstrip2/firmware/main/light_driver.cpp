@@ -1,6 +1,6 @@
 /*
  * LED strip output stage of version 2:
- *   TPS63802 buck-boost (LED_EN) -> VLED -> H-bridge (HB_A, HB_B) -> strip -> RS2 50 mOhm -> GND
+ *   TPS63802 buck-boost (LED_EN) -> VLED -> H-bridge DRV8837 (HB_A, HB_B) -> strip -> RS2 50 mOhm -> GND
  *   MCP4725 DAC into the converter's feedback node, INA190 (x25) on RS2 -> LED_ISENSE (1.25 V/A)
  *
  *   VLED = 4.99 V - V(DAC) - 0.383 x V(ISENSE)       (R8 180k, R9 23k7, R22 180k, R23 470k, VFB 0.5 V)
@@ -10,12 +10,18 @@
  * brightness. Brightness -> current: I = Imax x (level / 254)^2. Above LK_STRIP_MIN_REG_PCT of Imax
  * the current is steady; below, it stays at that value and the H-bridge chops it.
  *
+ * No audible noise: nothing switches the strip current between 20 Hz and 20 kHz. Chopping and the
+ * alternation of anti-parallel strips run at LK_STRIP_PWM_HZ (23.4 kHz), and LED_EN also holds the
+ * converter in forced PWM (its power save mode would burst at audible rates below about 20 mA).
+ *
  * Imax, the current at full brightness, is not known for a strip bought in a shop: the original battery
  * box or plug sets it with a resistor, between about 40 and 250 mA for battery strings and more for long
  * USB strings, whatever the number of LEDs. It starts at LK_STRIP_MAX_MA (low, safe for a short string),
  * is set by eye with the +/- buttons (button.cpp), kept in NVS and never exceeds LK_STRIP_LIMIT_MA.
  *
- * H-bridge: HB_A high = current OUT_A -> OUT_B, HB_B high = the other way, both low = off.
+ * H-bridge: HB_A high = current OUT_A -> OUT_B, HB_B high = the other way, both low = off. LED_EN supplies
+ * the bridge chip. It has its own dead time and cuts off above 1.9..3.5 A within about 1 us, trying again
+ * every 1 ms; a short can therefore show up as a few mA on average instead of a large current.
  * At every switch-on from off the polarity test first looks for a short at the lowest voltage (1.8 V, below
  * the forward voltage of the LEDs), then raises the voltage in small steps and drives both directions:
  *   one direction conducts  -> ordinary strip, the bridge uses that direction (polarity protection)
@@ -23,6 +29,8 @@
  *                              the share of direction A is the "mix" (mode button or colour temperature)
  *   none / too much current -> nothing connected / short circuit: the strip stays off
  * For an anti-parallel strip Imax is the current of one direction while it is on.
+ * If the current collapses while lit although the voltage is at its limit (strip unplugged or shorted), the
+ * test runs again.
  *
  * Threads: the public functions run in the Matter thread and only set the target (brightness, fade
  * time, mix). The strip task owns the hardware (DAC, ADC, LEDC, LED_EN) and does the fades. While the
@@ -60,19 +68,28 @@ static const char *TAG = "light";
 static constexpr ledc_mode_t k_mode = LEDC_LOW_SPEED_MODE;
 static constexpr ledc_timer_t k_timer = LEDC_TIMER_0;
 static constexpr ledc_channel_t k_ch_a = LEDC_CHANNEL_0, k_ch_b = LEDC_CHANNEL_1;
-static constexpr ledc_timer_bit_t k_res = LEDC_TIMER_10_BIT;
-static constexpr uint32_t k_period = 1u << 10;   /* LEDC counts per period */
-static constexpr uint32_t k_gap = 8;             /* counts between the two directions (both off) */
+/* 23.4 kHz: 96 MHz / 4096, or with the 32 MHz crystal clock (CPU frequency scaling) at most 10 bit */
+static constexpr ledc_timer_bit_t k_res = CONFIG_LK_CPU_MIN_FREQ_MHZ ? LEDC_TIMER_10_BIT : LEDC_TIMER_12_BIT;
+static constexpr uint32_t k_period = 1u << k_res; /* LEDC counts per period */
+static constexpr uint32_t ns_to_counts(uint32_t ns)
+{
+    return (uint32_t)(((uint64_t)ns * CONFIG_LK_STRIP_PWM_HZ * k_period + 999999999ULL) / 1000000000ULL);
+}
+static constexpr uint32_t k_min_on = ns_to_counts(CONFIG_LK_STRIP_MIN_PULSE_NS); /* shortest on-time */
+static constexpr uint32_t k_gap = ns_to_counts(500); /* both off between the directions (DRV8837: 300 ns to switch off) */
+static constexpr uint32_t k_duty_full = 10000;   /* scale of the on-time, 1/100 % */
 
 static constexpr uint32_t k_b_max = 65535;       /* brightness scale: share of Imax */
 static constexpr int k_tick_ms = 20;             /* regulation period */
+static constexpr int k_settle_ms = 5;            /* from a new setting to the measurement: 5 x R24 x C26 */
 static constexpr int k_vref_mv = 4990;           /* VLED with DAC = 0 V and no current */
 static constexpr int k_dac_max_mv = 3300;        /* DAC reference = 3V3 */
 static constexpr int k_vset_min_mv = 1800;       /* lowest setting: TPS63802 output range 1.8..5.2 V (the DAC
                                                   * would reach 1.69 V) */
 static constexpr int k_droop_mohm = 479;         /* analogue current feedback: VLED drops 0.479 V per A */
-static constexpr int k_gain_mohm = 350;          /* integrator: mV per mA of error and tick (same share of the
-                                                  * droop as before the droop was halved: 750 at 1025) */
+/* Integrator gain in mV per mA of error and tick: 0.4 x the lowest resistance the loop can see at a current,
+ * i.e. droop, bridge and tracks (0.87 Ohm) plus the slope of the LEDs (about 40 mV / I). */
+static inline int gain_mohm(int ma) { return 350 + 16000 / (ma > 1 ? ma : 1); }
 static constexpr int k_step_max_mv = 100;        /* slew limit per tick */
 static constexpr int k_isense_uv_per_ma = 1250;  /* 50 mOhm x 25 */
 static constexpr int k_vled_div_num = 1470, k_vled_div_den = 470; /* R14 1M, R15 470k */
@@ -81,6 +98,10 @@ static constexpr int k_ilimit_ma = CONFIG_LK_STRIP_LIMIT_MA; /* what the board m
 static constexpr int k_imax_floor_ma = 10;       /* lowest Imax the buttons can set */
 static constexpr int k_probe_short_ma = 300;     /* at the lowest voltage: more than this ... */
 static constexpr int k_probe_short_mv = 1000;    /* ... with less than this left at the output is a short */
+static constexpr int k_probe_trip_ma = 50;       /* a short that trips the bridge's cut-off averages less (3.5 A
+                                                  * for 1.3 us every 1 ms: 5 mA; 13 A at 5 V: 17 mA) */
+static constexpr int k_probe_knee_mv = 1000;     /* no LED starts to conduct below this */
+static constexpr int k_lost_ticks = 25;          /* 0.5 s without the expected current: strip gone */
 static constexpr int k_probe_step_mv = 250;
 static constexpr const char *k_nvs_ns = "strip", *k_nvs_imax = "imax";
 
@@ -144,6 +165,7 @@ static adc_cali_handle_t s_cali_i = nullptr, s_cali_v = nullptr;
 static adc_atten_t s_atten_i = ADC_ATTEN_DB_0;
 static int s_zero_uv = 0;           /* LED_ISENSE with the bridge off */
 static int s_vset_mv = 0;           /* current converter setting (VLED without load) */
+static int s_vset_frac_uv = 0;      /* rest of the last trim_vset() below 1 mV */
 static int s_v_at_min_mv = 0;       /* setting that gives the lowest regulated current, 0 = unknown */
 static int s_v_at_min_imax = 0;     /* ... and the Imax it was found for */
 static int s_v_knee_mv = 0;         /* setting at which the polarity test saw the strip conduct */
@@ -202,28 +224,22 @@ int light_driver_adc_mv(adc_channel_t ch, adc_cali_handle_t cali)
     return adc_mv(ch, cali);
 }
 
-/* Average of LED_ISENSE over exactly one H-bridge period, in uV (blocks for one period, 2 ms at 500 Hz) */
-static int isense_uv()
+/* LED_ISENSE in uV. R24/C26 (1 ms) already average the 23 kHz switching down to less than 1 % ripple; several
+ * samples only reduce the noise of the ADC. After a change of the setting wait k_settle_ms first. */
+static int isense_uv(int n = 8)
 {
-    const int n = 8;
-    const int64_t spacing_us = 1000000 / CONFIG_LK_STRIP_PWM_HZ / n;
-    int64_t t = esp_timer_get_time();
     int acc = 0;
     for (int i = 0; i < n; i++) {
         acc += adc_mv(s_ch_i, s_cali_i);
-        t += spacing_us;
-        int64_t wait = t - esp_timer_get_time();
-        if (wait > 0) {
-            esp_rom_delay_us((uint32_t)wait);
-        }
+        esp_rom_delay_us(30);
     }
     return acc * 1000 / n;
 }
 
-static int strip_ma()
+static int strip_ua(int samples = 8)
 {
-    int uv = isense_uv() - s_zero_uv;
-    return uv <= 0 ? 0 : uv / k_isense_uv_per_ma;
+    int uv = isense_uv(samples) - s_zero_uv;
+    return uv <= 0 ? 0 : uv * 100 / (k_isense_uv_per_ma / 10);
 }
 
 static int vled_mv()
@@ -259,6 +275,20 @@ static void dac_power_down()
     s_dac_code = 0xFFFF;
 }
 
+/* The DAC starts with the contents of its EEPROM, from the factory half scale and switched on (about 0.2 mA
+ * until the firmware runs). Written once per board: power-down. */
+static void dac_store_power_down()
+{
+    uint8_t r[5] = {}; /* status + register (3 bytes), then the EEPROM: x PD1 PD0 x D11..D8, D7..D0 */
+    if (i2c_read_raw(I2C_DEV_DAC, r, sizeof(r)) != ESP_OK || ((r[3] >> 5) & 3) == 3) {
+        return;
+    }
+    const uint8_t b[3] = {0x66, 0x00, 0x00}; /* write register and EEPROM, PD = 11, code 0 */
+    esp_err_t err = i2c_write(I2C_DEV_DAC, b, sizeof(b));
+    vTaskDelay(pdMS_TO_TICKS(60)); /* 50 ms max.; until then the chip ignores writes */
+    ESP_LOGI(TAG, "DAC set to start in power-down: %s", esp_err_to_name(err));
+}
+
 /* Sets the converter's no-load output voltage */
 static esp_err_t set_vset(int mv)
 {
@@ -269,6 +299,22 @@ static esp_err_t set_vset(int mv)
     }
     s_vset_mv = mv;
     return dac_write((uint16_t)((k_vref_mv - mv) * 4095 / k_dac_max_mv));
+}
+
+/* One step of the current regulation: err_ua = missing current while the strip is on, at about ma */
+static int trim_step_uv(int err_ua, int ma)
+{
+    int64_t uv = (int64_t)err_ua * gain_mohm(ma) / 1000;
+    const int max = k_step_max_mv * 1000;
+    return uv > max ? max : uv < -max ? -max : (int)uv;
+}
+
+static void trim_vset(int step_uv, int vmax_mv)
+{
+    int uv = s_vset_frac_uv + step_uv;
+    int mv = s_vset_mv + uv / 1000;
+    s_vset_frac_uv = uv % 1000;
+    set_vset(mv > vmax_mv ? vmax_mv : mv);
 }
 
 static void bridge_set(uint32_t on_a, uint32_t hp_a, uint32_t on_b, uint32_t hp_b)
@@ -284,37 +330,39 @@ static void bridge_off()
     bridge_set(0, 0, 0, 0);
 }
 
-/* dirs: STRIP_DIR_A, STRIP_DIR_B or STRIP_ANTIPARALLEL; duty 0..1000 = on-time within each direction's
- * window; mix = share of direction A (anti-parallel only). */
-static void bridge_drive(int dirs, uint32_t duty_permille, uint32_t mix_a)
+/* On-time in counts for a window: from the shortest pulse the bridge passes on up to the whole window */
+static uint32_t on_counts(uint32_t window, uint32_t duty)
+{
+    return duty ? k_min_on + (window - k_min_on) * duty / k_duty_full : 0;
+}
+
+/* dirs: STRIP_DIR_A, STRIP_DIR_B or STRIP_ANTIPARALLEL; duty 0..k_duty_full = on-time within each
+ * direction's window; mix = share of direction A (anti-parallel only). */
+static void bridge_drive(int dirs, uint32_t duty, uint32_t mix_a)
 {
     if (dirs == STRIP_ANTIPARALLEL && mix_a >= 1000) {
         dirs = STRIP_DIR_A;
     } else if (dirs == STRIP_ANTIPARALLEL && mix_a == 0) {
         dirs = STRIP_DIR_B;
     }
-    if (dirs == STRIP_DIR_A || dirs == STRIP_DIR_B) {
-        uint32_t on = k_period * duty_permille / 1000;
-        if (duty_permille > 0 && on == 0) {
-            on = 1;
-        }
-        if (dirs == STRIP_DIR_A) {
-            bridge_set(on, 0, 0, 0);
-        } else {
-            bridge_set(0, 0, on, 0);
-        }
+    if (dirs == STRIP_DIR_A) {
+        bridge_set(on_counts(k_period, duty), 0, 0, 0);
+        return;
+    }
+    if (dirs == STRIP_DIR_B) {
+        bridge_set(0, 0, on_counts(k_period, duty), 0);
         return;
     }
     /* anti-parallel: A in [0, pa), B in [pa, period), a gap after each */
+    constexpr uint32_t pmin = k_gap + 2 * k_min_on;
+    static_assert(2 * pmin < k_period, "LK_STRIP_MIN_PULSE_NS too long");
     uint32_t pa = k_period * mix_a / 1000;
-    if (pa < 4 * k_gap) {
-        pa = 4 * k_gap;
-    } else if (pa > k_period - 4 * k_gap) {
-        pa = k_period - 4 * k_gap;
+    if (pa < pmin) {
+        pa = pmin;
+    } else if (pa > k_period - pmin) {
+        pa = k_period - pmin;
     }
-    uint32_t on_a = (pa - k_gap) * duty_permille / 1000;
-    uint32_t on_b = (k_period - pa - k_gap) * duty_permille / 1000;
-    bridge_set(on_a, 0, on_b, pa);
+    bridge_set(on_counts(pa - k_gap, duty), 0, on_counts(k_period - pa - k_gap, duty), pa);
 }
 
 static void power_down()
@@ -329,64 +377,81 @@ static void power_down()
 #endif
 }
 
+/* Two measurements in one direction that look like a short instead of LEDs. The straight line through both
+ * points shows from which voltage on current flows: 0 V for a short, the forward voltage for LEDs. Currents
+ * between k_probe_trip_ma and k_probe_short_ma are left to the regulation (a resistor for testing). */
+static bool looks_shorted(int mv0, int ua0, int mv1, int ua1)
+{
+    if (ua1 >= k_probe_trip_ma * 1000 && ua1 <= k_probe_short_ma * 1000) {
+        return false;
+    }
+    return (int64_t)(ua1 - ua0) * (mv1 - k_probe_knee_mv) < (int64_t)ua1 * (mv1 - mv0);
+}
+
 /* Polarity test, see the header. Returns the kind of strip. */
 static strip_kind_t probe()
 {
-    const int conduct = i_conduct_ma(imax_ma());
-    bool a = false, b = false;
-    int ia = 0, ib = 0;
-    int v_probe = 0;
-    auto drive = [&v_probe](int dir) {
-        bridge_drive(dir, 1000, 0);
+    const int conduct = i_conduct_ma(imax_ma()) * 1000;
+    struct {
+        int kind;
+        int ua;        /* last measurement */
+        bool conducts;
+    } dirs[2] = {{STRIP_DIR_A, 0, false}, {STRIP_DIR_B, 0, false}};
+    auto drive = [](int dir) {
+        bridge_drive(dir, k_duty_full, 0);
         vTaskDelay(pdMS_TO_TICKS(15));
-        int ma = strip_ma();
-        v_probe = vled_mv();
+        int ua = strip_ua(32);
+        int mv = vled_mv();
         bridge_off();
-        vTaskDelay(pdMS_TO_TICKS(3));
-        return ma;
+        vTaskDelay(pdMS_TO_TICKS(k_settle_ms));
+        /* pulled down to nothing: 2 A through the 0.48 Ohm of current feedback, a dead short */
+        return ua > k_probe_short_ma * 1000 && mv < k_probe_short_mv ? -1 : ua;
     };
-    /* Short circuit: decided at the lowest voltage, where white/blue-based LEDs do not conduct yet. A large
-     * string draws several hundred mA just above its forward voltage, so the current alone says nothing
-     * later on. A big string of red or amber LEDs can conduct here too, but it keeps more than 1 V across
-     * itself, while a short pulls the output down through the 0.48 Ohm of current feedback (about 2.6 A flow
-     * for these few milliseconds). */
-    set_vset(k_vset_min_mv);
-    ia = drive(STRIP_DIR_A);
-    int va = v_probe;
-    ib = drive(STRIP_DIR_B);
-    int vb = v_probe;
-    if ((ia > k_probe_short_ma && va < k_probe_short_mv) || (ib > k_probe_short_ma && vb < k_probe_short_mv)) {
-        ESP_LOGE(TAG, "Short circuit at the strip output (%d mA / %d mV, %d mA / %d mV)", ia, va, ib, vb);
+    auto report_short = [&dirs](int mv) {
+        ESP_LOGE(TAG, "Short circuit at the strip output (%d mV: A %d uA, B %d uA)", mv, dirs[0].ua, dirs[1].ua);
         return STRIP_SHORT;
+    };
+    /* The lowest voltage first: white and blue-based LEDs do not conduct yet, a short does. A big string of red
+     * or amber LEDs can conduct here too; the next step tells them apart (looks_shorted). */
+    int mv0 = k_vset_min_mv;
+    set_vset(mv0);
+    for (auto &d : dirs) {
+        d.ua = drive(d.kind);
+        if (d.ua < 0) {
+            return report_short(mv0);
+        }
     }
-    a = ia >= conduct;
-    b = ib >= conduct;
-    int knee = k_vset_min_mv, extra = 2; /* steps the second direction still gets after the first conducts */
-    for (int mv = CONFIG_LK_STRIP_PROBE_MV; mv <= CONFIG_LK_STRIP_VMAX_MV && !(a && b); mv += k_probe_step_mv) {
+    int knee = 0, extra = 2; /* steps the second direction still gets after the first conducts */
+    for (int mv = CONFIG_LK_STRIP_PROBE_MV; mv <= CONFIG_LK_STRIP_VMAX_MV; mv += k_probe_step_mv) {
         set_vset(mv);
-        if (!a) {
-            ia = drive(STRIP_DIR_A);
-            a = ia >= conduct;
+        for (auto &d : dirs) {
+            if (d.conducts) {
+                continue;
+            }
+            const int before = d.ua;
+            d.ua = drive(d.kind);
+            d.conducts = d.ua >= conduct;
+            if (d.ua < 0 || (d.conducts && looks_shorted(mv0, before, mv, d.ua))) {
+                return report_short(mv);
+            }
         }
-        if (!b) {
-            ib = drive(STRIP_DIR_B);
-            b = ib >= conduct;
-        }
-        if (a || b) {
-            if (knee == k_vset_min_mv) {
+        mv0 = mv;
+        if (dirs[0].conducts || dirs[1].conducts) {
+            if (!knee) {
                 knee = mv;
             }
-            if (extra-- == 0) {
-                break; /* one direction conducts and the other had two more steps: ordinary strip */
+            if ((dirs[0].conducts && dirs[1].conducts) || extra-- == 0) {
+                break; /* both conduct, or the other direction had two more steps: ordinary strip */
             }
         }
     }
     s_v_knee_mv = knee;
     set_vset(k_vset_min_mv);
+    const bool a = dirs[0].conducts, b = dirs[1].conducts;
     strip_kind_t kind = a && b ? STRIP_ANTIPARALLEL : a ? STRIP_DIR_A : b ? STRIP_DIR_B : STRIP_OPEN;
     static const char *const names[] = {"?", "ordinary, direction A", "ordinary, direction B", "anti-parallel",
                                         "nothing connected", "short"};
-    ESP_LOGI(TAG, "Strip: %s (A %d mA, B %d mA, conducts from %d mV)", names[kind], ia, ib, knee);
+    ESP_LOGI(TAG, "Strip: %s (A %d uA, B %d uA, conducts from %d mV)", names[kind], dirs[0].ua, dirs[1].ua, knee);
     return kind;
 }
 
@@ -412,7 +477,7 @@ static bool power_up()
     }
     vTaskDelay(pdMS_TO_TICKS(2));
     gpio_set_level((gpio_num_t)CONFIG_LK_GPIO_LED_EN, 1);
-    vTaskDelay(pdMS_TO_TICKS(10)); /* converter soft start, INA190 enable */
+    vTaskDelay(pdMS_TO_TICKS(10)); /* converter soft start, INA190 and bridge supply */
     s_zero_uv = isense_uv();
     strip_kind_t kind = probe();
     s_kind = kind;
@@ -427,28 +492,26 @@ static bool power_up()
     return true;
 }
 
-/* Finds the setting for the lowest regulated current with the strip on continuously (up to 0.3 s).
+/* Finds the setting for the lowest regulated current with the strip on continuously (up to 0.5 s).
  * Needed once after a reset when the strip is switched on at a brightness too low to measure:
  * the strip is briefly brighter than requested. */
 static void calibrate_min(int kind, uint32_t mix)
 {
-    bridge_drive(kind, 1000, mix);
+    bridge_drive(kind, k_duty_full, mix);
     const int ireg_min = ireg_min_ma(imax_ma());
-    const int tol = ireg_min / 10 > 2 ? ireg_min / 10 : 2;
-    for (int i = 0; i < 20; i++) {
+    int ua = 0;
+    for (int i = 0; i < 50; i++) {
         vTaskDelay(pdMS_TO_TICKS(10));
-        int err = ireg_min - strip_ma();
-        if (err >= -tol && err <= tol) {
+        ua = strip_ua();
+        const int err = ireg_min * 1000 - ua;
+        if (err > -ireg_min * 50 && err < ireg_min * 50) { /* 5 % */
             break;
         }
-        int dv = err * k_gain_mohm / 1000;
-        dv = dv > k_step_max_mv ? k_step_max_mv : dv < -k_step_max_mv ? -k_step_max_mv : dv;
-        int vset = s_vset_mv + dv;
-        set_vset(vset > CONFIG_LK_STRIP_VMAX_MV ? CONFIG_LK_STRIP_VMAX_MV : vset);
+        trim_vset(trim_step_uv(err, ireg_min), CONFIG_LK_STRIP_VMAX_MV);
     }
     s_v_at_min_mv = s_vset_mv;
     s_v_at_min_imax = imax_ma();
-    ESP_LOGI(TAG, "Lowest regulated current %d mA at %d mV", ireg_min, s_v_at_min_mv);
+    ESP_LOGI(TAG, "Lowest regulated current %d mA: %d uA at %d mV", ireg_min, ua, s_v_at_min_mv);
 }
 
 /* Runs in the Matter thread: the strip switched itself off (open, short) -> tell Matter */
@@ -467,7 +530,9 @@ static void strip_task(void *)
     uint32_t gen = 0;
     int64_t cur = 0, from = 0, goal = 0; /* brightness 0..k_b_max */
     int step = 0, steps = 1;
-    int over = 0;
+    int over = 0, lost = 0;
+    int i_best = 0;                      /* highest current since switch-on or the last change of the mix */
+    uint32_t last_mix = 0;
     bool on = false;
     for (;;) {
         if (!on) {
@@ -484,7 +549,8 @@ static void strip_task(void *)
             }
             on = true;
             cur = 0;
-            over = 0;
+            over = lost = 0;
+            i_best = 0;
             gen = s_cmd_gen.load() - 1; /* take the pending command below */
         }
         uint32_t g = s_cmd_gen.load();
@@ -515,27 +581,34 @@ static void strip_task(void *)
         if (s_v_at_min_imax != imax) {
             s_v_at_min_mv = 0; /* Imax changed (buttons): the setting for the chopped current is void */
         }
-        int i_set = (int)(cur * imax / k_b_max);
-        uint32_t duty = 1000;
+        const int i_set_ua = (int)(cur * imax * 1000 / k_b_max), i_set = i_set_ua / 1000;
+        uint32_t duty = k_duty_full;
         if (i_set < ireg_min) {
-            duty = (uint32_t)(cur * imax * 1000 / k_b_max / ireg_min);
+            duty = (uint32_t)(cur * imax * k_duty_full / k_b_max / ireg_min);
             if (duty < 1) {
                 duty = 1;
             }
         }
-        int kind = s_kind.load();
+        const int kind = s_kind.load();
+        const uint32_t mix = s_cmd_mix.load();
+        if (mix != last_mix) {
+            last_mix = mix;
+            i_best = 0; /* the other half may take less current */
+        }
         if (i_set < i_floor) {
-            /* too small to measure: use the known setting for the chopped current */
-            if (!s_v_at_min_mv && goal * imax / k_b_max < i_floor) {
-                calibrate_min(kind, s_cmd_mix.load());
+            /* too small to measure: use the known setting for the chopped current. Fading out without one: the
+             * regulation has just come down to about this current, its last setting is good enough. */
+            if (!s_v_at_min_mv && goal > 0 && goal * imax / k_b_max < i_floor) {
+                calibrate_min(kind, mix);
             }
             if (s_v_at_min_mv) {
                 set_vset(s_v_at_min_mv);
             }
         }
-        bridge_drive(kind, duty, s_cmd_mix.load());
+        bridge_drive(kind, duty, mix);
+        vTaskDelay(pdMS_TO_TICKS(k_settle_ms));
 
-        int i_meas = strip_ma(); /* average over one period */
+        const int i_ua = strip_ua(), i_meas = i_ua / 1000; /* average, including the pauses while chopping */
         int v = vled_mv();
         s_strip_ma = i_meas;
         s_vled_mv = v;
@@ -557,25 +630,31 @@ static void strip_task(void *)
         /* Integrating regulator on the converter setting. With a chopped current the same error in the
          * average needs a larger voltage step. Too small to measure: setting from above. */
         if (i_set >= i_floor) {
-            int dv = (i_set - i_meas) * k_gain_mohm / 1000 * 1000 / (int)duty;
-            if (dv > k_step_max_mv) {
-                dv = k_step_max_mv;
-            } else if (dv < -k_step_max_mv) {
-                dv = -k_step_max_mv;
-            }
-            int vset = s_vset_mv + dv;
+            const int err_ua = (int)((int64_t)(i_set_ua - i_ua) * k_duty_full / duty);
+            const int step_uv = trim_step_uv(err_ua, i_set > ireg_min ? i_set : ireg_min);
             /* the strip itself never gets more than LK_STRIP_VMAX_MV */
             int vmax = CONFIG_LK_STRIP_VMAX_MV + i_meas * k_droop_mohm / 1000;
-            if (vset > vmax) {
-                vset = vmax;
+            const int expected = i_set < i_best ? i_set : i_best;
+            if (s_vset_mv + step_uv / 1000 < vmax || i_meas >= expected / 2) {
+                lost = 0;
+            } else if (++lost >= k_lost_ticks) {
+                ESP_LOGW(TAG, "Only %d mA at the highest voltage (was %d mA): strip unplugged or shorted? Testing again",
+                         i_meas, i_best);
+                power_down();
+                on = false;
+                xTaskNotifyGive(s_task); /* back to the polarity test at once; the target stays */
+                continue;
             }
-            set_vset(vset);
-            if (duty < 1000 && dv > -10 && dv < 10) {
+            if (i_meas > i_best) {
+                i_best = i_meas;
+            }
+            trim_vset(step_uv, vmax);
+            if (duty < k_duty_full && err_ua > -ireg_min * 100 && err_ua < ireg_min * 100) { /* 10 % */
                 s_v_at_min_mv = s_vset_mv; /* settled while chopping: the setting for the lowest regulated current */
                 s_v_at_min_imax = imax;
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(k_tick_ms - 2));
+        vTaskDelay(pdMS_TO_TICKS(k_tick_ms - k_settle_ms));
     }
 }
 
@@ -791,6 +870,7 @@ esp_err_t light_driver_init()
     if (!i2c_probe(I2C_DEV_DAC)) {
         ESP_LOGE(TAG, "DAC MCP4725 does not answer: the strip cannot be regulated");
     }
+    dac_store_power_down();
     dac_power_down();
 
     esp_timer_create_args_t a = {};

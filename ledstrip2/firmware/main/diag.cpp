@@ -12,6 +12,8 @@
 #include <string.h>
 
 #include <esp_matter.h>
+#include <platform/DiagnosticDataProvider.h>
+#include <platform/ESP32/DiagnosticDataProviderImpl.h>
 #include <esp_openthread.h>
 #include <esp_openthread_lock.h>
 #include <openthread/thread.h>
@@ -58,6 +60,44 @@ static const char *reason_str(uint8_t r)
     case ESP_RST_CPU_LOCKUP: return "CPU LOCKUP";
     default: return "unknown";
     }
+}
+
+/* GeneralDiagnostics.BootReason: the SDK reports power-on, brownout, software, interrupt watchdog and OTA
+ * itself and everything else as "unspecified"; add the cases that point to a fault. */
+class BootReasonProvider : public chip::DeviceLayer::DiagnosticDataProviderImpl {
+public:
+    CHIP_ERROR GetBootReason(chip::DeviceLayer::BootReasonType &reason) override
+    {
+        using chip::DeviceLayer::BootReasonType;
+        ReturnErrorOnFailure(DiagnosticDataProviderImpl::GetBootReason(reason));
+        if (reason != BootReasonType::kUnspecified) {
+            return CHIP_NO_ERROR;
+        }
+        switch (esp_reset_reason()) {
+        case ESP_RST_TASK_WDT:
+            reason = BootReasonType::kSoftwareWatchdogReset;
+            break;
+        case ESP_RST_WDT:
+            reason = BootReasonType::kHardwareWatchdogReset;
+            break;
+        case ESP_RST_PWR_GLITCH:
+            reason = BootReasonType::kBrownOutReset;
+            break;
+        case ESP_RST_PANIC: /* Matter has no value for a crash */
+        case ESP_RST_CPU_LOCKUP:
+            reason = BootReasonType::kSoftwareReset;
+            break;
+        default:
+            break;
+        }
+        return CHIP_NO_ERROR;
+    }
+};
+
+void diag_provide_boot_reason()
+{
+    static BootReasonProvider s_provider;
+    chip::DeviceLayer::SetDiagnosticDataProvider(&s_provider);
 }
 
 static void tick(void *)

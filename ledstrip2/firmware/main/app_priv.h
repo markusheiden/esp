@@ -127,4 +127,6 @@ bool battery_toggle_full_charge();
 
 /* Reset reasons, Thread detaches and previous uptime in RTC memory (diag.cpp) */
 void diag_init();
+/* Maps crash and watchdog resets to Matter's BootReason. Call before esp_matter::start(). */
+void diag_provide_boot_reason();
 void diag_on_event(const chip::DeviceLayer::ChipDeviceEvent *event);

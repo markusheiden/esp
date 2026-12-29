@@ -1,6 +1,6 @@
 # Open issues of LED strip version 2
 
-As of 2026-12-20, from the review of the routed board (23 × 99.0 mm since 2026-12-20, J1 and J3 on the bottom side), the firmware and the datasheets. The board is a
+As of 2026-12-29, from the review of the routed board (23 × 99.0 mm since 2026-12-20, J1 and J3 on the bottom side), the firmware and the datasheets. The board is a
 first prototype: nothing is built and the firmware has never run on hardware. The order-related list in
 `kicad/README.md`, *Before ordering*, stays valid; this file holds what the review added. Figures marked "estimate"
 are not measured or simulated. Fixed items are removed from this file; the four documentation errors
@@ -23,16 +23,27 @@ before; now 14 mΩ), strip output legs widened (see 2), feed of U5 shortened (se
 | # | Issue | Evidence | Proposed change |
 | --- | --- | --- | --- |
 | 1 | **USB data lines: socket end** (owner requirement 2026-12-19) | Socket on the bottom side since 2026-12-20: one via per line to F.Cu and through U6 (flow-through), 3 vias each, D+ 94.0 mm, D− 91.1 mm, 2.8 mm apart in length; side by side for 83 % (85 % before the move), apart at the socket pads, for about 4 mm on F.Cu between the socket and U6 and at the module | Accept (full-speed USB, 12 Mbit/s) |
-| 2 | **Strip output legs at the review's target only with 35 µm inner copper** | Widened by script 2026-12-19, end at J3 redone 2026-12-20 (J3 on the bottom, mirrored): OUT_A 28.7/28.8 mΩ, OUT_B 27.0/25.6 mΩ (were 39.9–44.6 mΩ before widening, same method with via barrels); with 18 µm inner copper OUT_A 32.0/32.1, OUT_B 27.7/26.4 mΩ. Part of the copper is on In2.Cu. Loss over both legs about 56 mW at 1 A | Confirm AISLER's inner copper (35 µm according to their community forum; not read on their own stack-up page) |
+| 2 | **Strip output legs near the review's target of 30 mΩ** | OUT_A 33.1 mΩ, OUT_B 27.2 mΩ from the bridge chip U12 to J3 (2026-12-29; about 1 mm at the chip's pins is 0.25 mm wide); with 18 µm inner copper 36.3 and 28.0 mΩ. Loss over both legs 60 mW at 1 A, small against the 280 mW inside the chip | Accept |
 | 3 | **Feed of the 3.3 V regulator** | Replaced by script 2026-12-19: 0.4 mm F.Cu link of 5.3 mm between U5's piece of the In2.Cu VSYS pour and the main one; 41 mΩ with the pours counted as zero (their necks are 0.4–0.6 mm wide). Left: 0.2 mm for 2.3 mm at U5's own pins (0.5 mm pitch, 0.3 mm does not clear the ground pins). 4 mV at 0.1 A | Accept |
-| 4 | **Strip sense amplifier** | U10's input shares 0.85 mm of track with the bridge current (under 1 % error); C25 is 4.5 mm from U10 (was 11 mm) | Accept |
-| 5 | **Other capacitors far from their pins** | C21 (U8) 4.3 mm, C24 (U9) 3.3 mm, C22 (U8) 2.7 mm | Closer |
+| 4 | **Strip sense amplifier** | U10's input shares 0.85 mm of track with the bridge current (under 1 % error) | Accept |
 | 6 | **Pin exits of the charger** | 0.25 mm for 1.5–2.8 mm at the QFN pins (pin width) on VBUS, SW, PMID and BAT; largest loss 177 mW at 3 A on charger → RS1 (20 mΩ) | Accept (pin pitch), or copper areas instead of tracks by hand |
 | 7 | **Thermistor positions along the board** | 7 mm beside the cell axis confirmed by the owner; TH1 at 70 mm and TH2 at 76 mm from the top edge are not confirmed, and MPD's drawing does not show the floor openings | Check on a holder before ordering |
 | 8 | **Holder screws** | Copper that is not ground starts 1.9 mm (plus end: VBUS via and track) and 2.0 mm (minus end: VSYS via) from the hole centres, under solder mask | Nylon screws or insulating washers; or no screws (the holder is held by its pins) |
-| 9 | **Reference texts** | 50 of 106 references are shown on the silkscreen; the rest are hidden (J1, J3 and the five charge LED parts on purpose since they moved, 2026-12-20) | Assemble from the position file or the board view |
+| 9 | **Reference texts** | 53 of 99 references are shown on the silkscreen; the rest are hidden (J1, J3 and the five charge LED parts on purpose since they moved, 2026-12-20) | Assemble from the position file or the board view |
 | 10 | **J1 and J3 on the bottom side, next to the holder** (2026-12-20) | J3's signal pads start 0.45 mm from the end wall of the holder (MPD drawing, body 77.7 mm), the courtyards clear by 0.1 mm after trimming both; J3's height (about 5.5 mm) is from a distributor listing; the buttons are now 0.75 mm off the middle of the long edges | Check on a real holder and J3 that both sit flat; solder J1 and J3 before the holder; confirm the button offset is fine for the enclosure |
-| 11 | **Audible noise** (owner requirement 2026-12-28, `requirements.md`, *Technical*) | (a) The H-bridge chops at 500 Hz below 10 % brightness and alternates at 500 Hz at every brightness with anti-parallel strips. It cannot simply run above 20 kHz: the P-MOSFET gates are switched off by 10 kΩ (R25, R26) against 2.5 nF, 28 nC at 4.5 V (DMP1005UFDF datasheet), 25–60 µs (estimate) with a period of at most 50 µs; `LK_STRIP_PWM_HZ` also ends at 2000. (b) U4's MODE pin is on GND: burst frequency below 20 kHz at less than about 20 mA (TPS63802 datasheet, figure 10-4), e.g. a 100 mA strip at 10–20 % current | (a) Faster gate drive for Q4/Q5, then above 20 kHz; current measurement in `light_driver.cpp` (8 samples spread over one period) to be adapted. (b) MODE to LED_EN instead of GND, no extra GPIO; costs efficiency at low current (at 10 mA about 60 % instead of 91 %, figures 10-5 and 10-6, 3.6 V in, 3.3 V out). Both change the board: before ordering |
+
+### Notes on the changes of 2026-12-29
+
+Fixed on the board by script (removed from the list, details in `kicad/README.md`, *Board*):
+
+- **Audible noise** (owner requirement 2026-12-28), was issue 11. The bridge and the LED converter no longer
+  switch between 20 Hz and 20 kHz: DRV8837 (U12) instead of the discrete bridge, driven at 23.4 kHz; U4's MODE pin
+  follows LED_EN (forced PWM). Price: the bridge chip loses about 0.28 W at 1 A (6 %) and 3 mW at 100 mA (1 %), and
+  the converter is less efficient at low current (at 10 mA about 60 % instead of 91 %, TPS63802 figures 10-5 and
+  10-6, 3.6 V in, 3.3 V out).
+- **USB-C ports that check VBUS** (found on version 1 on 2026-12-28: not recognised directly at a MacBook, only
+  through a hub). U6's pin 5 is open, so the pull-up on D+ no longer reaches VBUS.
+- **Capacitors far from their pins**, was issue 5: C21, C22, C24, C25 now at 0.8–1.6 mm.
 
 ### Notes on the changes of 2026-12-19
 
@@ -41,7 +52,7 @@ before; now 14 mΩ), strip output legs widened (see 2), feed of U5 shortened (se
 - **Strip output for 1 A.** R9 23.7 kΩ and R23 470 kΩ (droop 0.48 V/A instead of 1.03 V/A: 4.5 V at 1 A),
   firmware constants and `LK_STRIP_LIMIT_MA` default 1000 follow the schematic.
   Checked on paper only: converter current limit 4 A min. in boost mode against about 2.2 A peak, RS2 50 mW,
-  a short at the 1.8 V probe step now draws about 2.6 A for a few milliseconds. L2's saturation current was
+  a short at the 1.8 V probe step draws about 2 A for a few milliseconds, or the bridge chip cuts it off. L2's saturation current was
   not looked up again.
 
 ## Firmware
@@ -56,9 +67,16 @@ errata: no traffic and ignore pulses for 1 ms). Still open:
    timer to the crystal clock. It is **off by default**: Thread timing, ADC and I2C at the changing clock are not
    tried. Switch it on at bring-up and measure. Light sleep between regulation ticks would save more and is not
    written.
-2. **DAC after power-on.** The MCP4725 starts from its EEPROM, factory value mid-scale and not powered down
-   (datasheet table 5-3): about 0.2 mA until the firmware's first write. If that write fails, it stays. Writing
-   "power-down" into the EEPROM once would remove this; not done.
+
+2. **Large red or amber strings** draw more than 100 mA even at the converter's lowest voltage (1.8 V) and are then
+   brighter than set, above all at low brightness. Chopping the current there as well would fix it; not written, white
+   strings are not affected.
+
+Since firmware 0.2.0 (2026-12-29; builds, never run): the fixes of version 1's firmware 0.2.0, bridge PWM at 23.4 kHz,
+the short-circuit test adapted to the bridge chip's own cut-off, a new test when the strip is unplugged or shorted
+while lit, and the DAC's EEPROM set to power-down once (the factory value drew about 0.2 mA until the first write).
+The simulation also showed two older errors, both fixed: switched on at low brightness, the strip got 0.3 instead of
+12 mA (almost dark), and rounding left the current up to 2 mA off.
 
 ## Needs a part or a built board
 
@@ -67,8 +85,9 @@ errata: no traffic and ignore pulses for 1 ms). Still open:
    and stem position, which were taken from the Alps drawing of the same land pattern.
 2. **Two-colour anti-parallel strips.** One output voltage serves both halves; with 0.2 V difference in forward
    voltage the lower half takes most of the current. The firmware regulates the average only.
-3. **Regulation loop.** Stable on paper (gain 0.25–0.5 per step; integrator gain halved together with the
-   droop on 2026-12-19), never run. Nothing was run at 1 A.
+3. **Regulation loop.** Never run on hardware. In a simple simulation (`firmware/sim/`, 2026-12-29) it settles within
+   1 % between 0.2 mA and 1 A for ordinary, anti-parallel, red and resistive strings, and shorts and unplugged strips
+   are recognised. The real strip, converter and noise will differ.
 4. **ESP current** while lit and in standby. Standby without the ESP: 41 µA typical, 73 µA at datasheet maximums.
    Thread polling adds an estimated 0.2–0.6 mA and dominates; the version 1 measurement is still missing.
 5. **NFC:** coil tuning (C28/R30), the length of the start-up pulse on the bus (3 ms lock assumed), bus loading of
@@ -82,6 +101,13 @@ errata: no traffic and ignore pulses for 1 ms). Still open:
    for the base board (the figure with the keep-out has no numbers in the text); it asks for the antenna outside
    the board (done), 15 mm free space in the enclosure in all directions, and a range test of the finished product.
 
+9. **Noise by ear**, at all brightness levels, on battery and on USB, with an ordinary and an anti-parallel strip.
+   What is left in the audible range are the small steps of the current regulation (every 20 ms).
+10. **Bridge chip U12:** the shortest pulse that lights a strip evenly (`LK_STRIP_MIN_PULSE_NS`, 600 ns), and the short
+    test: the chip cuts off at 1.9–3.5 A within about 1 µs and tries again every 1 ms, so the firmware sees a few mA.
+    It decides by how the current grows with the voltage; try a wire across J3 before and during operation.
+11. **USB-C directly at a computer and at a USB-C charger**, with the cell inserted: the charge LED must light.
+
 ## Not checked
 
 - The USB-C voltage bands of the CC readout against the specification itself (tables 4-23 to 4-25). A secondary
@@ -94,4 +120,4 @@ errata: no traffic and ignore pulses for 1 ms). Still open:
 | --- | --- | --- |
 | TPS631000DRLR instead of TPS63802 | $2.20, 13,976 | Saves about €1; same 0.5 V feedback, 1.5 A, 0.5 µA off. Worth a look in the next revision |
 | BQ25622RYKR instead of BQ25895 | $3.26, none (restock February 2027) | Only gain is about 30 µA standby. Dropped |
-| DRV8212DRLR instead of the discrete bridge | $1.04, 5,590 | Saves about €1.50 and 9 parts, costs 1–4 % efficiency (280 mΩ). Not recommended |
+| DRV8212DRLR instead of the discrete bridge | $1.04, 5,590 | First dropped for its loss (280 mΩ, 1–4 %). An integrated bridge was chosen after all on 2026-12-29, the DRV8837, because of the noise requirement: a discrete one above 20 kHz needs additional gate drivers |
