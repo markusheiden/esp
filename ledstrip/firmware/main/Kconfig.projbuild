@@ -121,9 +121,9 @@ menu "Fairy light driver"
             units of the current model (LK_CHAIN_CURRENT_MA), so a wrong chain current cancels out.
     config LK_BATTERY_CAPACITY_MAH
         int "Battery capacity (mAh)"
-        default 2000
+        default 3500
         help
-            Reported as BatCapacity and used for the remaining runtime.
+            Rated capacity of the 18650 cell in the holder. Reported as BatCapacity and used for the remaining runtime.
 
     comment "Remaining runtime (estimate, the board does not measure current)"
     config LK_CHAIN_CURRENT_MA
