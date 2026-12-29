@@ -67,10 +67,9 @@ menu "Fairy light driver (version 2)"
         range 50 1000
         default 1000
         help
-            Limit of the board. The schematic is made for 1 A since 2026-12-19 (4.5 V at 1 A: the
-            converter's highest voltage falls by 0.48 V per A). The board routed before that has
-            output tracks 0.2 mm wide for up to 28 mm: set 500 there. Long USB strings (200-300
-            LEDs) may still be dimmer at this limit than on their own plug.
+            Limit of the board: 1 A (4.5 V at 1 A, the converter's highest voltage falls by 0.48 V
+            per A, and the bridge chip takes another 0.3 V). Long USB strings (200-300 LEDs) may still
+            be dimmer at this limit than on their own plug.
     config LK_STRIP_MIN_REG_PCT
         int "Regulate the current down to this share of the maximum (%)"
         range 2 100
@@ -94,8 +93,19 @@ menu "Fairy light driver (version 2)"
             The test raises the voltage from here in 250 mV steps until the strip conducts.
     config LK_STRIP_PWM_HZ
         int "H-bridge frequency for dimming and mixing (Hz)"
+        range 20000 23437
+        default 23437
+        help
+            Above the audible range (requirement: the board makes no noise). 23437 Hz is the maximum for
+            12 bit resolution (LEDC clock 96 MHz / 4096). Until 0.1.0: 500 Hz.
+    config LK_STRIP_MIN_PULSE_NS
+        int "Shortest on-time while chopping (ns)"
         range 100 2000
-        default 500
+        default 600
+        help
+            On-time at the lowest brightness; the curve starts here. The bridge chip needs up to 300 ns to
+            switch on and 300 ns to switch off, shorter pulses may not reach the strip. Raise it if the strip
+            stays dark at the lowest levels, lower it if the lowest level is too bright.
     config LK_COLOR_TEMPERATURE_LIGHT
         bool "Matter device type Colour Temperature Light (warm/cold white anti-parallel strip)"
         default n

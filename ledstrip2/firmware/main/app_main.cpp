@@ -8,6 +8,7 @@
  *
  * OTA: Matter OTA requestor (provider e.g. Home Assistant Matter Server), rollback see ota.cpp.
  */
+#include <esp_check.h>
 #include <esp_err.h>
 #include <esp_log.h>
 #include <nvs_flash.h>
@@ -23,6 +24,7 @@
 #endif
 #include <app/server/CommissioningWindowManager.h>
 #include <app/server/Server.h>
+#include <app/clusters/power-source-server/power-source-server.h>
 
 static const char *TAG = "app_main";
 
@@ -33,6 +35,31 @@ using namespace chip::app::Clusters;
 
 static uint16_t s_light_endpoint = 0;
 constexpr auto k_timeout_seconds = 300;
+
+/* Optional root endpoint data that Apple Home and Home Assistant use to identify and diagnose a device */
+static esp_err_t add_root_diagnostics(node_t *node)
+{
+    endpoint_t *root = endpoint::get(node, 0);
+    /* The value comes from the factory partition (LK2-001...) */
+    if (!cluster::basic_information::attribute::create_serial_number(cluster::get(root, BasicInformation::Id),
+                                                                     nullptr, 0)) {
+        return ESP_FAIL;
+    }
+    cluster_t *general = cluster::get(root, GeneralDiagnostics::Id);
+    if (!cluster::general_diagnostics::attribute::create_boot_reason(general, 0) ||
+        !cluster::general_diagnostics::attribute::create_total_operational_hours(general, 0)) {
+        return ESP_FAIL;
+    }
+    diag_provide_boot_reason();
+    /* Thread counters: all four or none, any other mix aborts at start-up in esp-matter */
+    namespace thread_diag = cluster::thread_network_diagnostics::feature;
+    cluster_t *thread = cluster::get(root, ThreadNetworkDiagnostics::Id);
+    ESP_RETURN_ON_ERROR(thread_diag::packet_counts::add(thread), TAG, "packet counts");
+    ESP_RETURN_ON_ERROR(thread_diag::error_counts::add(thread), TAG, "error counts");
+    ESP_RETURN_ON_ERROR(thread_diag::mle_counts::add(thread), TAG, "MLE counts");
+    ESP_RETURN_ON_ERROR(thread_diag::mac_counts::add(thread), TAG, "MAC counts");
+    return ESP_OK;
+}
 
 static void app_event_cb(const ChipDeviceEvent *event, intptr_t)
 {
@@ -161,6 +188,7 @@ extern "C" void app_main()
     node::config_t node_config;
     node_t *node = node::create(&node_config, app_attribute_update_cb, app_identification_cb);
     ABORT_APP_ON_FAILURE(node != nullptr, ESP_LOGE(TAG, "Failed to create Matter node"));
+    ABORT_APP_ON_FAILURE(add_root_diagnostics(node) == ESP_OK, ESP_LOGE(TAG, "Failed to add root diagnostics"));
 
 #if CONFIG_LK_COLOR_TEMPERATURE_LIGHT
     color_temperature_light::config_t light_config;
@@ -197,6 +225,11 @@ extern "C" void app_main()
 
     /* Battery as Power Source on the light endpoint */
     ABORT_APP_ON_FAILURE(battery_add_cluster(ep) == ESP_OK, ESP_LOGE(TAG, "Failed to add Power Source cluster"));
+    /* An endpoint with a Power Source cluster must also list the Power Source device type
+     * (Matter spec, device library); without it the endpoint was only a Dimmable Light. */
+    ABORT_APP_ON_FAILURE(endpoint::add_device_type(ep, endpoint::power_source::get_device_type_id(),
+                                                   endpoint::power_source::get_device_type_version()) == ESP_OK,
+                         ESP_LOGE(TAG, "Failed to add Power Source device type"));
 
     /* Dimming causes many writes: persist to NVS deferred */
     attribute::set_deferred_persistence(
@@ -216,6 +249,19 @@ extern "C" void app_main()
 
     err = esp_matter::start(app_event_cb);
     ABORT_APP_ON_FAILURE(err == ESP_OK, ESP_LOGE(TAG, "Matter start failed: %d", err));
+
+    {
+        /* PowerSource.EndpointList: the battery powers the whole node (root and light endpoint).
+         * esp-matter keeps this list in the PowerSourceServer, not as a stored attribute; the
+         * server copies the span. Must run after esp_matter::start (server init). */
+        lock::ScopedChipStackLock lock(portMAX_DELAY);
+        chip::EndpointId powered[] = {0, s_light_endpoint};
+        CHIP_ERROR e = chip::app::Clusters::PowerSourceServer::Instance().SetEndpointList(
+            s_light_endpoint, chip::Span<chip::EndpointId>(powered));
+        if (e != CHIP_NO_ERROR) {
+            ESP_LOGW(TAG, "Setting PowerSource.EndpointList failed: %" CHIP_ERROR_FORMAT, e.Format());
+        }
+    }
 
     button_init(s_light_endpoint); /* restores the mode of an anti-parallel strip */
     {

@@ -156,6 +156,8 @@ jobs:
           python -m pip install -q -r "$ESP_MATTER_PATH/requirements.txt"
           # gn from esp-matter's Pigweed environment first (as in the local setup).
           export PATH="$ESP_MATTER_PATH/connectedhomeip/connectedhomeip/.environment/cipd/packages/pigweed:$PATH"
+          # Fixes for the Matter SDK; not part of the cached checkout.
+          patches/apply.sh
           ccache --zero-stats
           idf.py build
           idf.py merge-bin

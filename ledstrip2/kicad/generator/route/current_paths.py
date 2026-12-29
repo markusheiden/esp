@@ -24,8 +24,7 @@ PATHS = [
     ("BAT_N", "BT1", "Q1", 3.0), ("FET_D", "Q1", "Q2", 3.0),
     # strip at 1 A / 4.5 V from a cell at 3.0 V: 1.7 A into the LED converter
     ("VSYS", "U2", "U4", 1.7), ("VSYS", "U2", "U5", 0.1), ("LED_L1", "U4", "L2", 2.0), ("LED_L2", "U4", "L2", 2.0),
-    ("VLED", "U4", "Q4", 1.0), ("VLED", "U4", "Q5", 1.0), ("OUT_A", "Q4", "J3", 1.0), ("OUT_A", "Q6", "J3", 1.0),
-    ("OUT_B", "Q5", "J3", 1.0), ("OUT_B", "Q7", "J3", 1.0), ("HB_GND", "Q6", "RS2", 1.0), ("HB_GND", "Q7", "RS2", 1.0),
+    ("VLED", "U4", "U12", 1.0), ("OUT_A", "U12", "J3", 1.0), ("OUT_B", "U12", "J3", 1.0), ("HB_GND", "U12", "RS2", 1.0),
 ]
 WIDE = 99.0
 CU = (pcbnew.F_Cu, pcbnew.In1_Cu, pcbnew.In2_Cu, pcbnew.B_Cu)

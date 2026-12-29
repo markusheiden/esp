@@ -1,7 +1,7 @@
 """Single source of truth for version 2: parts, symbols, footprints, nets.
 Schematic and PCB are both generated from this file. Pin numbers were taken from the manufacturers' datasheets
 (2026-12-17): BQ25895 SLUSC88C, MAX17260 (TDFN-14), TPS63802 SLVSEU9D, TPS62840 SLVSEC6D (DLC),
-INA190 SBOS863D (DDF), MCP4725 DS22039D, DMP1005UFDF DS38752, DMN1019USN DS36999."""
+INA190 SBOS863D (DDF), MCP4725 DS22039D, DMP1005UFDF DS38752, DMN1019USN DS36999, DRV8837 SLVSBA4F (DSG)."""
 
 # ---------------------------------------------------------------- symbols
 # side lists: (pin_number, pin_name, electrical_type)
@@ -56,6 +56,11 @@ SYMBOLS = {
                     top=[("4", "S", "passive"), ("8", "S", "passive")],
                     bottom=[("1", "D", "passive"), ("2", "D", "passive"), ("5", "D", "passive"),
                             ("6", "D", "passive"), ("7", "D", "passive")]),
+    # H-bridge driver TI DRV8837 (WSON-8 DSG): IN1/OUT1 and IN2/OUT2 belong together, both inputs low = outputs open
+    "DRV8837": dict(ref="U", w=17.78,
+                    left=[("6", "IN1", "input"), ("5", "IN2", "input"), ("7", "~{SLEEP}", "input"), ("8", "VCC", "passive")],
+                    right=[("2", "OUT1", "output"), ("3", "OUT2", "output")],
+                    top=[("1", "VM", "passive")], bottom=[("4", "GND", "passive"), ("9", "EP", "passive")]),
     # USB ESD protection ST USBLC6-2SC6 (SOT-23-6): 1/6 I/O1, 3/4 I/O2 (each flow-through), 5 VBUS, 2 GND
     "USBLC6-2SC6": dict(ref="U", w=15.24, left=[("1", "I/O1", "passive"), ("3", "I/O2", "passive")],
                         right=[("6", "I/O1", "passive"), ("4", "I/O2", "passive")],
@@ -112,6 +117,7 @@ FP_SRC = {
     "TestPoint_Pad_D1.0mm": "kicad/TestPoint", "TestPoint_Pad_2.0x2.0mm": "kicad/TestPoint",
     "TSSOP-8_3x3mm_P0.65mm": "kicad/Package_SO",
     "Texas_DLA0010A_VSON-HR-10_2x3mm_P0.5mm": "own",
+    "Texas_DSG0008A_WSON-8-1EP_2x2mm_P0.5mm_EP0.9x1.6mm": "kicad/Package_SON",
 }
 
 R0603, C0603, C0805 = "R_0603_1608Metric", "C_0603_1608Metric", "C_0805_2012Metric"
@@ -127,8 +133,14 @@ part("J1", "USB_C_16P", "USB-C", "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_H
      {"A4": "VBUS", "A9": "VBUS", "B4": "VBUS", "B9": "VBUS", "A5": "CC1", "B5": "CC2",
       "A6": "USB_DP", "B6": "USB_DP", "A7": "USB_DN", "B7": "USB_DN", "A8": None, "B8": None,
       "A1": "GND", "A12": "GND", "B1": "GND", "B12": "GND", "SH": "GND"}, "usb")
+# U6 pin 5 (VBUS) stays open since 2026-12-29. With it on VBUS, the ESP's pull-up on D+ fed about 2.5 V into VBUS
+# through the chip's upper diode while the board ran from its cell; a USB-C port switches VBUS on only below 0.8 V,
+# so a running board was not recognised at a Mac or USB-C charger (seen on all version 1 boards). The lines stay
+# clamped: down by the lower diodes, up through the upper diodes into the chip's own Zener diode between pins 5 and
+# 2 (datasheet DS4260: 6.1 V breakdown min.). Rejected for the CC lines (U7) because VBUS can short to CC there;
+# the data lines are guarded against ESD only, as in version 1.
 part("U6", "USBLC6-2SC6", "USBLC6-2SC6", "SOT-23-6", "ST USBLC6-2SC6",
-     {"1": "USB_DN", "6": "USB_DN", "3": "USB_DP", "4": "USB_DP", "5": "VBUS", "2": "GND"}, "usb")
+     {"1": "USB_DN", "6": "USB_DN", "3": "USB_DP", "4": "USB_DP", "5": None, "2": "GND"}, "usb")
 # USB-C configuration channel without a detector chip (owner decision 2026-12-19, before: TUSB320LI). R1/R2 are
 # the sink's pull-downs Rd (5.1 k, USB Type-C): they make the source switch VBUS on, also with an empty cell.
 # The source's pull-up Rp tells its current; across Rd that gives 0.25-0.61 V (default USB), 0.70-1.16 V (1.5 A)
@@ -224,8 +236,10 @@ part("TH2", "R", "10k NTC B3380", R0603, "Murata NCU18XH103F6SRB", {"1": "GAUGE_
 # firmware closes the current loop slowly by trimming the DAC. Until 2026-12-19 R23 was 220k and R9 24k9 (1.03 Ohm,
 # like the 3 x AA the chains are made for): that left only 4.0 V at 1 A; now 4.5 V at 1 A (owner: 1 A strings).
 # C23 is an unpopulated feed-forward footprint.
+# MODE (pin 2) follows LED_EN since 2026-12-29: high = fixed frequency (forced PWM), so the converter never falls
+# into the audible bursts of its power save mode (owner requirement: no noise). It must not float; off = R10.
 part("U4", "TPS63802", "TPS63802", "Texas_DLA0010A_VSON-HR-10_2x3mm_P0.5mm", "TI TPS63802DLAR",
-     {"10": "VSYS", "1": "LED_EN", "2": "GND", "3": "GND", "4": "LED_FB", "5": None, "6": "VLED",
+     {"10": "VSYS", "1": "LED_EN", "2": "LED_EN", "3": "GND", "4": "LED_FB", "5": None, "6": "VLED",
       "7": "LED_L2", "8": "GND", "9": "LED_L1"}, "led")
 part("L2", "L", "470n", "L_1008_2520Metric", "Murata DFE252012F-R47M=P2", {"1": "LED_L1", "2": "LED_L2"}, "led")
 part("C4", "C", "10u", C0805, "", {"1": "VSYS", "2": "GND"}, "led")
@@ -252,21 +266,19 @@ part("C26", "C", "100n", C0603, "", {"1": "LED_ISENSE", "2": "GND"}, "led")
 part("R14", "R", "1M", R0603, "", {"1": "VLED", "2": "VLED_SENSE"}, "led")
 part("R15", "R", "470k", R0603, "", {"1": "VLED_SENSE", "2": "GND"}, "led")
 part("C11", "C", "100n", C0603, "", {"1": "VLED_SENSE", "2": "GND"}, "led")
-# H-bridge. HB_A high: Q4 (P, via Q8) and Q7 (N) conduct, current flows OUT_A -> strip -> OUT_B. HB_B high: Q5 and Q6.
-# Interlock: each level shifter has its source on the other control line, so with both lines high both P-MOSFETs
-# are off (only the two N-MOSFETs conduct: strip shorted, no shoot-through). Both low (reset, sleep): all off.
-part("Q4", "DMP1005", "DMP1005UFDF", "Diodes_UDFN2020-6_Type-F", "Diodes DMP1005UFDF-7",
-     {"4": "VLED", "8": "VLED", "3": "HB_GPA", "1": "OUT_A", "2": "OUT_A", "5": "OUT_A", "6": "OUT_A", "7": "OUT_A"}, "led")
-part("Q5", "DMP1005", "DMP1005UFDF", "Diodes_UDFN2020-6_Type-F", "Diodes DMP1005UFDF-7",
-     {"4": "VLED", "8": "VLED", "3": "HB_GPB", "1": "OUT_B", "2": "OUT_B", "5": "OUT_B", "6": "OUT_B", "7": "OUT_B"}, "led")
-part("Q6", "NMOS", "DMN1019USN", "SC-59", "Diodes DMN1019USN-7", {"1": "HB_B", "3": "OUT_A", "2": "HB_GND"}, "led")
-part("Q7", "NMOS", "DMN1019USN", "SC-59", "Diodes DMN1019USN-7", {"1": "HB_A", "3": "OUT_B", "2": "HB_GND"}, "led")
-part("Q8", "NMOS", "BSS138", "SOT-23", "onsemi BSS138", {"1": "HB_A", "3": "HB_GPA", "2": "HB_B"}, "led")
-part("Q9", "NMOS", "BSS138", "SOT-23", "onsemi BSS138", {"1": "HB_B", "3": "HB_GPB", "2": "HB_A"}, "led")
-part("R25", "R", "10k", R0603, "", {"1": "VLED", "2": "HB_GPA"}, "led")
-part("R26", "R", "10k", R0603, "", {"1": "VLED", "2": "HB_GPB"}, "led")
-part("R18", "R", "100k", R0603, "", {"1": "HB_A", "2": "GND"}, "led")
-part("R19", "R", "100k", R0603, "", {"1": "HB_B", "2": "GND"}, "led")
+# H-bridge. HB_A high: OUT_A at VLED, OUT_B at HB_GND, current flows OUT_A -> strip -> OUT_B; HB_B high: the other
+# way round. Both low (reset, sleep: pull-downs in the chip): outputs open. Both high: both outputs at HB_GND.
+# DRV8837 since 2026-12-29, before two DMP1005UFDF, two DMN1019USN, two BSS138 and four resistors: their P-MOSFET
+# gates were switched off by 10 k (25-60 us), too slow for a PWM above 20 kHz (owner requirement: no noise). The
+# chip switches in under 0.5 us up to 250 kHz and has its own dead time, overcurrent and temperature protection. It
+# costs 0.28 Ohm (typ., both switches): 0.28 W at 1 A, 3 mW at 100 mA. VCC is fed from LED_EN like SLEEP (at most
+# 1.5 mA), so the chip draws nothing while the strip is off. Ground on the strip's side of RS2; its own supply
+# current (about 1 mA) is part of the measured strip current.
+part("U12", "DRV8837", "DRV8837", "Texas_DSG0008A_WSON-8-1EP_2x2mm_P0.5mm_EP0.9x1.6mm", "TI DRV8837DSGR",
+     {"1": "VLED", "2": "OUT_A", "3": "OUT_B", "4": "HB_GND", "5": "HB_B", "6": "HB_A", "7": "LED_EN", "8": "LED_EN",
+      "9": "HB_GND"}, "led")
+part("C29", "C", "100n", C0603, "", {"1": "VLED", "2": "HB_GND"}, "led")
+part("C30", "C", "100n", C0603, "", {"1": "LED_EN", "2": "HB_GND"}, "led")
 part("J3", "JST_2P_MP", "LED strip (A/B)", "JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal",
      "JST S2B-PH-SM4-TB(LF)(SN)", {"1": "OUT_A", "2": "OUT_B", "MP": None}, "led")
 
@@ -346,7 +358,7 @@ PWR_FLAGS = ["VBUS", "GND", "DW_VCC", "BAT_N", "VBAT", "+3V3"]
 BLOCK_TITLES = {
     "usb": "USB-C + ESD + CC lines to the ADC + charger with power path (BQ25895, 5 V / 3 A)",
     "bat": "18650 + fuse + reverse polarity + protection (S-8261) + fuel gauge (MAX17260)",
-    "led": "LED driver: buck-boost TPS63802 + DAC setpoint + current sense + H-bridge",
+    "led": "LED driver: buck-boost TPS63802 + DAC setpoint + current sense + H-bridge DRV8837",
     "mcu": "ESP32-H2 (Thread / Matter) + 3.3 V buck TPS62840 + buttons + test points",
     "nfc": "NFC tag NT3H2111 for pairing (coil soldered to TP8/TP9)",
 }

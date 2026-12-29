@@ -7,6 +7,7 @@
  *
  * OTA: Matter OTA requestor (provider e.g. Home Assistant Matter Server), rollback see ota.cpp.
  */
+#include <esp_check.h>
 #include <esp_err.h>
 #include <esp_log.h>
 #include <nvs_flash.h>
@@ -33,6 +34,31 @@ using namespace chip::app::Clusters;
 
 static uint16_t s_light_endpoint = 0;
 constexpr auto k_timeout_seconds = 300;
+
+/* Optional root endpoint data that Apple Home and Home Assistant use to identify and diagnose a device */
+static esp_err_t add_root_diagnostics(node_t *node)
+{
+    endpoint_t *root = endpoint::get(node, 0);
+    /* The value comes from the factory partition (LK-001...) */
+    if (!cluster::basic_information::attribute::create_serial_number(cluster::get(root, BasicInformation::Id),
+                                                                     nullptr, 0)) {
+        return ESP_FAIL;
+    }
+    cluster_t *general = cluster::get(root, GeneralDiagnostics::Id);
+    if (!cluster::general_diagnostics::attribute::create_boot_reason(general, 0) ||
+        !cluster::general_diagnostics::attribute::create_total_operational_hours(general, 0)) {
+        return ESP_FAIL;
+    }
+    diag_provide_boot_reason();
+    /* Thread counters: all four or none, any other mix aborts at start-up in esp-matter */
+    namespace thread_diag = cluster::thread_network_diagnostics::feature;
+    cluster_t *thread = cluster::get(root, ThreadNetworkDiagnostics::Id);
+    ESP_RETURN_ON_ERROR(thread_diag::packet_counts::add(thread), TAG, "packet counts");
+    ESP_RETURN_ON_ERROR(thread_diag::error_counts::add(thread), TAG, "error counts");
+    ESP_RETURN_ON_ERROR(thread_diag::mle_counts::add(thread), TAG, "MLE counts");
+    ESP_RETURN_ON_ERROR(thread_diag::mac_counts::add(thread), TAG, "MAC counts");
+    return ESP_OK;
+}
 
 static void app_event_cb(const ChipDeviceEvent *event, intptr_t)
 {
@@ -128,6 +154,7 @@ extern "C" void app_main()
     node::config_t node_config;
     node_t *node = node::create(&node_config, app_attribute_update_cb, app_identification_cb);
     ABORT_APP_ON_FAILURE(node != nullptr, ESP_LOGE(TAG, "Failed to create Matter node"));
+    ABORT_APP_ON_FAILURE(add_root_diagnostics(node) == ESP_OK, ESP_LOGE(TAG, "Failed to add root diagnostics"));
 
     dimmable_light::config_t light_config;
     light_config.on_off.on_off = false;

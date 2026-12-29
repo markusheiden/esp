@@ -11,7 +11,9 @@ Rules:
 - References keep at least LABEL_CLR from each other so they do not run together.
 - Parts with the fewest possible positions first; each takes the nearest position.
 Values (100k, 10u, ...) are only on F.Fab, not on the silkscreen.
-Run with KiCad's Python: place_refs.py <board.kicad_pcb>  (before stitch_vias.py)
+Run with KiCad's Python: place_refs.py <board.kicad_pcb> [REF ...]  (before stitch_vias.py)
+With references given, only these are placed; all others stay as they are and count as obstacles (for changes to
+the routed board).
 """
 import sys
 
@@ -28,6 +30,7 @@ AMBIG = 0.2      # mm: minimum lead of the own part over any other
 LABEL_CLR = 0.5  # mm between two references
 
 path = sys.argv[1]
+only = set(sys.argv[2:])
 b = pcbnew.LoadBoard(path)
 _e = b.GetBoardEdgesBoundingBox()  # board outline from Edge.Cuts
 X0, Y0, X1, Y1 = ToMM(_e.GetLeft()), ToMM(_e.GetTop()), ToMM(_e.GetRight()), ToMM(_e.GetBottom())
@@ -169,7 +172,9 @@ def candidates(ref):
     return out
 
 
-for fp in fps.values():
+for ref, fp in fps.items():
+    if only and ref not in only:
+        continue
     t = fp.Reference()
     t.SetLayer(pcbnew.F_SilkS)
     t.SetVisible(True)
@@ -177,9 +182,11 @@ for fp in fps.values():
     t.SetTextThickness(FromMM(STROKE))
     t.SetKeepUpright(True)
 
-cands = {ref: candidates(ref) for ref in fps}
+cands = {ref: candidates(ref) for ref in fps if not only or ref in only}
 placed, done, failed = [], [], []
-for ref in sorted(fps, key=lambda r: (len(cands[r]), r)):  # fewest options first
+if only:
+    placed = [tbb(fp.Reference()) for ref, fp in fps.items() if ref not in only and fp.Reference().IsVisible()]
+for ref in sorted(cands, key=lambda r: (len(cands[r]), r)):  # fewest options first
     t = fps[ref].Reference()
     for g, ang, x, y in cands[ref]:
         t.SetTextAngleDegrees(ang)

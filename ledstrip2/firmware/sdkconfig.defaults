@@ -61,6 +61,15 @@ CONFIG_ICD_FAST_POLL_INTERVAL_MS=200
 CONFIG_ICD_IDLE_MODE_INTERVAL_SEC=60
 CONFIG_ICD_ACTIVE_MODE_INTERVAL_MS=5000
 CONFIG_ICD_ACTIVE_MODE_THRESHOLD_MS=5000
+# The spec wants a hint how the user wakes the device; esp-matter only stores one for LIT devices, so a SIT
+# would advertise the feature with an empty hint. Not needed: the device answers within 0.5 s anyway.
+CONFIG_ENABLE_ICD_USER_ACTIVE_MODE_TRIGGER=n
+# No subscription resumption by the device after a reboot: it would open CASE sessions to the controllers
+# while they reconnect themselves. Both handshakes collide; the controller drops its own after Sigma2 and
+# the device's single CASE responder stays busy until its timeout (82 s on a version 1 board, 2026-12-26), refusing
+# every other controller ("busy"). Controllers re-subscribe on their own. ICD Check-In (CIP) would tell
+# registered clients that the device is back, but no controller has registered so far (Apple Home does not).
+CONFIG_ENABLE_PERSIST_SUBSCRIPTIONS=n
 
 # ---- Matter identity (test VID; PID must match factory/gen_factory.sh)
 CONFIG_DEVICE_VENDOR_ID=0xFFF1
@@ -73,6 +82,9 @@ CONFIG_CHIP_FACTORY_NAMESPACE_PARTITION_LABEL="fctry"
 CONFIG_FACTORY_PARTITION_DAC_PROVIDER=y
 CONFIG_FACTORY_COMMISSIONABLE_DATA_PROVIDER=y
 CONFIG_FACTORY_DEVICE_INSTANCE_INFO_PROVIDER=y
+# No SDK test passcode and no test event trigger (public default key)
+CONFIG_ENABLE_TEST_SETUP_PARAMS=n
+CONFIG_TEST_EVENT_TRIGGER_ENABLED=n
 
 # ---- OTA via Matter
 CONFIG_ENABLE_OTA_REQUESTOR=y

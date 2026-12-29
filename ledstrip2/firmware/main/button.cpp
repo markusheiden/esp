@@ -28,7 +28,7 @@ using namespace chip::app::Clusters;
 
 static const char *TAG = "button";
 static uint16_t s_endpoint = 0;
-static const char *k_nvs_ns = "strip", *k_nvs_mix = "mix";
+[[maybe_unused]] static const char *k_nvs_ns = "strip", *k_nvs_mix = "mix"; /* Dimmable Light only */
 
 static bool get_on()
 {

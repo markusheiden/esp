@@ -40,6 +40,11 @@ static constexpr ledc_channel_t k_channel = LEDC_CHANNEL_0;
 static constexpr ledc_timer_t k_timer = LEDC_TIMER_0;
 static constexpr ledc_timer_bit_t k_res = LEDC_TIMER_12_BIT;
 static constexpr uint32_t k_duty_max = (1u << 12) - 1;
+static constexpr uint32_t k_duty_full = k_duty_max * CONFIG_LK_MAX_DUTY_PCT / 100u; /* Matter level 254 */
+static constexpr uint32_t k_duty_floor =   /* shortest pulse, start of the brightness curve */
+    (uint32_t)((uint64_t)CONFIG_LK_PWM_MIN_PULSE_NS * CONFIG_LK_PWM_FREQ_HZ * (k_duty_max + 1) / 1000000000ULL);
+static_assert(k_duty_floor < k_duty_full, "LK_PWM_MIN_PULSE_NS too long for LK_MAX_DUTY_PCT");
+static constexpr uint32_t k_fade_cycles_max = 1023; /* LEDC hardware: PWM periods per fade step (10 bit) */
 
 /* Target state */
 static bool s_want_on = false;      /* from Matter */
@@ -65,29 +70,37 @@ static esp_timer_handle_t s_id_timer = nullptr;
 static esp_pm_lock_handle_t s_pm_lock = nullptr;
 #endif
 
-/* Perceptual curve: duty ~ level^2, scaled to the maximum duty (Matter level 254 = LK_MAX_DUTY_PCT),
- * then the weak-battery cap */
+/* Perceptual curve: duty ~ level^2 from the shortest pulse (LK_PWM_MIN_PULSE_NS) up to the maximum duty
+ * (Matter level 254 = LK_MAX_DUTY_PCT); the weak-battery cap scales the part above the shortest pulse */
 static uint32_t level_to_duty(uint8_t level)
 {
     if (level == 0) {
         return 0;
     }
     uint32_t l = level;
-    uint32_t duty = (l * l * k_duty_max) / (254u * 254u);
-    duty = duty * CONFIG_LK_MAX_DUTY_PCT / 100u;
-    duty = duty * s_cap_pct / 100u;
+    uint32_t duty = (l * l * (k_duty_full - k_duty_floor)) / (254u * 254u);
+    duty = k_duty_floor + duty * s_cap_pct / 100u;
     return duty ? duty : 1;
 }
 
-static void fade_to(uint32_t duty, uint32_t ms)
+/* Returns the actual fade time: the hardware holds one duty step for at most k_fade_cycles_max PWM periods
+ * (44 ms at 23 kHz), so a slow fade over few steps (dimmed chain) ends sooner. */
+static uint32_t fade_to(uint32_t duty, uint32_t ms)
 {
     ledc_fade_stop(k_mode, k_channel);
+    uint32_t cur = ledc_get_duty(k_mode, k_channel);
+    uint32_t steps = duty > cur ? duty - cur : cur - duty;
+    uint32_t max_ms = (uint32_t)((uint64_t)steps * k_fade_cycles_max * 1000u / CONFIG_LK_PWM_FREQ_HZ);
+    if (ms > max_ms) {
+        ms = max_ms;
+    }
     if (ms == 0) {
         ledc_set_duty(k_mode, k_channel, duty);
         ledc_update_duty(k_mode, k_channel);
     } else {
         ledc_set_fade_time_and_start(k_mode, k_channel, duty, ms, LEDC_FADE_NO_WAIT);
     }
+    return ms;
 }
 
 static void hw_power_on()
@@ -146,7 +159,7 @@ static void fade_off(uint32_t ms)
         hw_power_off_now();
         return;
     }
-    fade_to(0, ms);
+    ms = fade_to(0, ms);
     s_off_pending = true;
     s_off_gen++;
     esp_timer_stop(s_off_timer);

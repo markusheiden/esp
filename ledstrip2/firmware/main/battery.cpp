@@ -82,7 +82,7 @@ esp_err_t battery_add_cluster(endpoint_t *endpoint)
     cfg.feature_flags = cluster::power_source::feature::battery::get_id() |
                         cluster::power_source::feature::rechargeable::get_id();
     cfg.features.battery.bat_charge_level = kChargeOk;
-    cfg.features.battery.bat_replacement_needed = false;
+    cfg.features.battery.bat_replacement_needed = false; /* stays false: an empty cell is charged, not replaced */
     cfg.features.battery.bat_replaceability = kReplaceUserReplaceable;
     cfg.features.rechargeable.bat_charge_state = kStateUnknown;
     cfg.features.rechargeable.bat_functional_while_charging = true;
@@ -124,6 +124,29 @@ static uint8_t mv_to_percent(int mv)
         }
     }
     return 0;
+}
+
+/* BatVoltage has the quality "changes omitted": the spec forbids reporting changes to subscribers, a
+ * controller reads the value when it wants it. attribute::update() would report every millivolt, so only
+ * store it. ESP_ERR_NOT_FINISHED = value unchanged. */
+static void store_voltage(nullable<uint32_t> vbat_mv)
+{
+    esp_matter_attr_val_t v = esp_matter_nullable_uint32(vbat_mv);
+    esp_err_t err = attribute::set_val(
+        attribute::get(s_endpoint, PowerSource::Id, PowerSource::Attributes::BatVoltage::Id), &v, false);
+    if (err != ESP_OK && err != ESP_ERR_NOT_FINISHED) {
+        ESP_LOGW(TAG, "Storing BatVoltage failed: %d", err);
+    }
+}
+
+/* Times in s, coarsely rounded so that not every measurement triggers a report */
+static nullable<uint32_t> rounded(bool valid, uint32_t s)
+{
+    if (!valid) {
+        return nullable<uint32_t>();
+    }
+    const uint32_t step = s < 2 * 3600 ? 60 : s < 2 * 86400 ? 600 : 3600;
+    return nullable<uint32_t>(s / step * step);
 }
 
 static void update_attr(uint32_t attr_id, esp_matter_attr_val_t v)
@@ -285,18 +308,16 @@ static void publish_work(intptr_t)
         }
     }
     update_attr(PowerSource::Attributes::BatPresent::Id, esp_matter_bool(r.have_cell));
-    update_attr(PowerSource::Attributes::BatVoltage::Id,
-                esp_matter_nullable_uint32(r.have_cell ? nullable<uint32_t>((uint32_t)r.vbat_mv) : nullable<uint32_t>()));
+    store_voltage(r.have_cell ? nullable<uint32_t>((uint32_t)r.vbat_mv) : nullable<uint32_t>());
     /* BatPercentRemaining is in half percent (0..200) */
     update_attr(PowerSource::Attributes::BatPercentRemaining::Id,
                 esp_matter_nullable_uint8(r.have_cell ? nullable<uint8_t>((uint8_t)(r.pct * 2)) : nullable<uint8_t>()));
     update_attr(PowerSource::Attributes::BatChargeLevel::Id, esp_matter_enum8(level));
     update_attr(PowerSource::Attributes::BatChargeState::Id, esp_matter_enum8(r.state));
-    update_attr(PowerSource::Attributes::BatReplacementNeeded::Id, esp_matter_bool(level == kChargeCritical));
     update_attr(PowerSource::Attributes::BatTimeRemaining::Id,
-                esp_matter_nullable_uint32(r.has_runtime ? nullable<uint32_t>(r.runtime_s) : nullable<uint32_t>()));
+                esp_matter_nullable_uint32(rounded(r.has_runtime, r.runtime_s)));
     update_attr(PowerSource::Attributes::BatTimeToFullCharge::Id,
-                esp_matter_nullable_uint32(r.has_ttf ? nullable<uint32_t>(r.ttf_s) : nullable<uint32_t>()));
+                esp_matter_nullable_uint32(rounded(r.has_ttf, r.ttf_s)));
 }
 
 /* INT_N is level-triggered (a level also wakes from light sleep): the ISR masks it, the task handles
