@@ -14,7 +14,7 @@
  * with LK_CHAIN_CURRENT_MA, and keeps it in NVS.
  * On USB: null (the device does not discharge the battery then).
  *
- * Weak battery (< LK_VBAT_WARN_MV): brightness capped at LK_LOWBAT_MAX_PCT.
+ * Weak battery (< LK_VBAT_WARN_MV): brightness capped at LK_LOWBAT_MAX_PCT, see s_capped for the end of it.
  * Empty battery (< LK_VBAT_CUTOFF_MV): chain fades out over LK_LOWBAT_OFF_FADE_MS.
  * Both limits apply with USB too: USB only reaches the chain through the charger (max. ~590 mA,
  * only ~10 % of that below ~3 V), so a nearly empty cell would still have to carry the boost load.
@@ -36,8 +36,9 @@
  * or a USB-C charger; ports with permanent VBUS do not care).
  *
  * Sag correction: under load Vbat sags by R x I (cell, holder, Q3, trace). R is learned at every
- * switch-on from fully off on battery: Vbat just before the boost starts vs. 2 s later (load timer),
- * divided by the modelled battery current; averaged with the previous value and kept in NVS.
+ * switch-on from fully off on battery: Vbat just before the boost starts vs. 2 s after the fade-in (load
+ * timer), divided by the modelled battery current; averaged with the previous value. Kept in NVS as the
+ * voltage drop itself, so that R follows when the chain current is learned.
  * On battery the percentage and the weak-battery cap use Vbat + R x I; the cut-off uses the raw
  * loaded Vbat (the safe signal). On USB with the chain lit the battery current is unknown (the
  * charger supplies part of it), so the percentage holds the last value measured with the chain off.
@@ -55,6 +56,8 @@
 #include <esp_timer.h>
 #include <nvs.h>
 #include <inttypes.h>
+#include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <esp_matter.h>
@@ -90,23 +93,35 @@ static constexpr int k_therm_min_mv = 180;
 static constexpr int k_recharge_mv = 4000; /* a full cell is recharged at 4.05 V (typ.) */
 
 /* Sag correction (see header) */
-static int32_t s_r_mohm = CONFIG_LK_BAT_R_DEFAULT_MOHM;
-static bool s_r_learned = false;
+static battery_model::Sag s_sag;    /* learned voltage drop */
+static int32_t s_r_mohm = CONFIG_LK_BAT_R_DEFAULT_MOHM; /* follows from s_sag and s_estimate */
+static bool s_sag_fresh = false;    /* s_sag was measured during the present discharge */
 static int s_learn_rest_mv = 0;     /* unloaded Vbat at the last switch-on on battery, 0 = nothing to learn */
 static int64_t s_learn_at_us = 0;
 static int s_rest_pct = -1;         /* last percentage with the chain off */
-static constexpr int32_t k_r_min_mohm = 10, k_r_max_mohm = 5000;
+static constexpr int32_t k_r_min_mohm = 10, k_r_max_mohm = 10000;
 static constexpr int k_learn_min_drop_mv = 15, k_learn_max_drop_mv = 600;
-static constexpr uint32_t k_learn_min_load_ppm = 100000;
+static constexpr uint32_t k_learn_min_load_ppm = 30000; /* ~24 % in the app */
 static constexpr int64_t k_learn_window_us = 15 * 1000000LL;
-static const char *k_nvs_ns = "battery", *k_nvs_r = "r_mohm", *k_nvs_chain = "chain_ma", *k_nvs_weight = "chain_w";
+static const char *k_nvs_ns = "battery", *k_nvs_learned = "learned", *k_nvs_r_old = "r_mohm";
 
 /* Chain current at 100 % duty (battery_model.h) */
-static double s_chain_ma = CONFIG_LK_CHAIN_CURRENT_MA;
-static double s_chain_weight = 0;   /* 0 = not learned yet */
+static battery_model::Estimate s_estimate;
 static battery_model::ChainLearner s_learner;
 
+/* Voltage and load only belong together once a fade has ended and Vbat has settled */
 static constexpr uint32_t k_load_debounce_ms = 2000;
+static double s_settled_s = -1e9;   /* from then on */
+static double s_measured_s = -1e9;
+static constexpr double k_max_skip_s = 120; /* measure at least this often while the load keeps changing */
+
+/* Weak-battery cap. The cap relieves the cell, so Vbat rises although the cell is no fuller: while lit it only ends
+ * after a while and well above the limit, otherwise a strong strip would pump between dimmed and bright. */
+static bool s_capped = false;
+static double s_capped_s = 0;
+static constexpr double k_cap_min_s = 30 * 60;
+static constexpr int k_cap_lit_extra_mv = 100;
+static constexpr int k_cap_raw_extra_mv = 100; /* dim a strong strip before its sag reaches the cut-off */
 
 /* Power Source enums (Matter specification) */
 enum : uint8_t { kStatusActive = 1 };
@@ -192,7 +207,7 @@ static uint8_t mv_to_percent(int mv)
 /* Average battery current in uA according to the current model */
 static uint32_t estimate_current_ua(int vbat_mv)
 {
-    return (uint32_t)(battery_model::battery_ma(light_driver_load_ppm(), vbat_mv, s_chain_ma) * 1000);
+    return (uint32_t)(s_estimate.m.battery_ma(light_driver_load_ppm(), vbat_mv) * 1000);
 }
 
 /* Modelled battery current of the chain (incl. the MCU being awake) above standby, mA */
@@ -202,18 +217,30 @@ static int32_t load_current_ma(int vbat_mv)
     return ua > CONFIG_LK_STANDBY_UA ? (int32_t)((ua - CONFIG_LK_STANDBY_UA) / 1000u) : 0;
 }
 
-/* The resistance is only valid together with the chain current it was learned with: always store both */
+static void set_learned_r()
+{
+    double r = s_sag.drop_mv > 0 ? s_sag.r_mohm(s_estimate.m) : CONFIG_LK_BAT_R_DEFAULT_MOHM;
+    s_r_mohm = r < k_r_min_mohm ? k_r_min_mohm : r > k_r_max_mohm ? k_r_max_mohm : (int32_t)(r + 0.5);
+}
+
+/* NVS: one blob, so that the values always belong together, with the constants they were calculated with */
+struct stored_t {
+    uint32_t version; /* 1 */
+    float drop_mv, drop_ppm, drop_vbat_mv;            /* s_sag */
+    float base_ma, chain_ma, var_base, cov, var_chain; /* s_estimate, var_chain 0 = not learned */
+    float capacity_mah, efficiency_pct;
+};
+
 static void store_learned()
 {
+    const battery_model::Estimate &e = s_estimate;
+    stored_t v = {1, (float)s_sag.drop_mv, (float)s_sag.load_ppm, (float)s_sag.vbat_mv,
+                  (float)e.m.base_ma, (float)e.m.chain_ma, (float)e.var_base, (float)e.cov,
+                  e.learned ? (float)e.var_chain : 0.0f,
+                  CONFIG_LK_BATTERY_CAPACITY_MAH, CONFIG_LK_BOOST_EFFICIENCY_PCT};
     nvs_handle_t h;
     if (nvs_open(k_nvs_ns, NVS_READWRITE, &h) == ESP_OK) {
-        if (s_r_learned) {
-            nvs_set_i32(h, k_nvs_r, s_r_mohm);
-        }
-        if (s_chain_weight > 0) {
-            nvs_set_i32(h, k_nvs_chain, (int32_t)(s_chain_ma + 0.5));
-            nvs_set_i32(h, k_nvs_weight, (int32_t)s_chain_weight);
-        }
+        nvs_set_blob(h, k_nvs_learned, &v, sizeof(v));
         nvs_commit(h);
         nvs_close(h);
     }
@@ -221,26 +248,51 @@ static void store_learned()
 
 static void load_learned()
 {
-    using Learner = battery_model::ChainLearner;
     nvs_handle_t h;
-    int32_t r = 0, chain = 0, weight = 0;
     if (nvs_open(k_nvs_ns, NVS_READONLY, &h) == ESP_OK) {
-        if (nvs_get_i32(h, k_nvs_r, &r) == ESP_OK && r >= k_r_min_mohm && r <= k_r_max_mohm) {
-            s_r_mohm = r;
-            s_r_learned = true;
-        }
-        if (nvs_get_i32(h, k_nvs_chain, &chain) == ESP_OK && nvs_get_i32(h, k_nvs_weight, &weight) == ESP_OK &&
-            chain >= Learner::k_chain_min_ma && chain <= Learner::k_chain_max_ma && weight > 0) {
-            s_chain_ma = chain;
-            s_chain_weight = weight < Learner::k_weight_max ? weight : Learner::k_weight_max;
+        stored_t v = {};
+        size_t len = sizeof(v);
+        int32_t r = 0;
+        if (nvs_get_blob(h, k_nvs_learned, &v, &len) == ESP_OK && len == sizeof(v) && v.version == 1) {
+            /* written this way, the conditions are also false for NaN */
+            if (v.drop_mv > 0 && v.drop_mv < 2000 && v.drop_ppm > 0 && v.drop_ppm <= 1e6f && v.drop_vbat_mv > 2000 &&
+                v.drop_vbat_mv < 5000) {
+                s_sag.drop_mv = v.drop_mv;
+                s_sag.load_ppm = (uint32_t)v.drop_ppm;
+                s_sag.vbat_mv = v.drop_vbat_mv;
+            }
+            using E = battery_model::Estimate;
+            if (v.var_chain > 0 && v.var_chain < 1e12f && v.var_base > 0 && v.var_base < 1e4f &&
+                v.cov * v.cov <= 1.01f * v.var_chain * v.var_base && v.base_ma >= E::k_base_min_ma &&
+                v.base_ma <= E::k_base_max_ma && v.chain_ma >= E::k_chain_min_ma && v.chain_ma <= E::k_chain_max_ma &&
+                v.capacity_mah > 0 && v.efficiency_pct > 0) {
+                /* The currents were learned relative to the capacity and efficiency of that time */
+                double kb = CONFIG_LK_BATTERY_CAPACITY_MAH / v.capacity_mah;
+                double kc = kb * CONFIG_LK_BOOST_EFFICIENCY_PCT / v.efficiency_pct;
+                s_estimate.m.base_ma = v.base_ma * kb;
+                s_estimate.m.chain_ma = v.chain_ma * kc;
+                s_estimate.var_base = v.var_base * kb * kb;
+                s_estimate.cov = v.cov * kb * kc;
+                s_estimate.var_chain = v.var_chain * kc * kc;
+                s_estimate.learned = true;
+            }
+        } else if (nvs_get_i32(h, k_nvs_r_old, &r) == ESP_OK && r >= 10 && r <= 5000) {
+            /* Before 0.4.1: only the resistance, always for a chain current of 200 mA */
+            battery_model::Model old;
+            old.chain_ma = 200;
+            s_sag.load_ppm = CONFIG_LK_MAX_DUTY_PCT * 10000;
+            s_sag.vbat_mv = 3800;
+            s_sag.set_r(r, old);
         }
         nvs_close(h);
     }
-    ESP_LOGI(TAG, "Battery path resistance %" PRId32 " mOhm (%s), chain current %d mA (%s)", s_r_mohm,
-             s_r_learned ? "learned" : "default", (int)s_chain_ma, s_chain_weight > 0 ? "learned" : "default");
+    set_learned_r();
+    ESP_LOGI(TAG, "Battery path resistance %" PRId32 " mOhm (%s), chain current %d +- %d mA (%s), base current %d mA",
+             s_r_mohm, s_sag.drop_mv > 0 ? "learned" : "default", (int)s_estimate.m.chain_ma,
+             (int)s_estimate.chain_err_ma(), s_estimate.learned ? "learned" : "default", (int)s_estimate.m.base_ma);
 }
 
-/* Called with the loaded Vbat 2 s after a load change; learns R if a switch-on on battery preceded it */
+/* Called with the loaded Vbat when a load change has settled; learns R if a switch-on on battery preceded it */
 static void learn_r(int vload_mv, bool usb)
 {
     int rest = s_learn_rest_mv;
@@ -254,20 +306,28 @@ static void learn_r(int vload_mv, bool usb)
     }
     int drop = rest - vload_mv;
     int32_t i_ma = load_current_ma(vload_mv);
-    if (drop < k_learn_min_drop_mv || drop > k_learn_max_drop_mv || i_ma <= 0) {
+    int expected = s_r_mohm * i_ma / 1000;
+    /* A small drop is only noise, unless a large one was expected: then the learned value is wrong */
+    if ((drop < k_learn_min_drop_mv && expected < 2 * k_learn_min_drop_mv) || drop > k_learn_max_drop_mv || i_ma <= 0) {
         ESP_LOGI(TAG, "Sag learning skipped: drop %d mV, model current %" PRId32 " mA", drop, i_ma);
         return;
     }
-    int32_t r = (int32_t)drop * 1000 / i_ma;
-    if (r < k_r_min_mohm || r > k_r_max_mohm) {
-        ESP_LOGW(TAG, "Sag learning rejected: %" PRId32 " mOhm (drop %d mV, %" PRId32 " mA)", r, drop, i_ma);
-        return;
+    if (drop < 1) {
+        drop = 1;
     }
+    double r = drop * 1000.0 / i_ma;
+    r = r < k_r_min_mohm ? k_r_min_mohm : r > k_r_max_mohm ? k_r_max_mohm : r;
     int32_t old = s_r_mohm;
-    s_r_mohm = s_r_learned ? (old + r) / 2 : r;
-    s_r_learned = true;
-    ESP_LOGI(TAG, "Sag: %d -> %d mV at %" PRId32 " mA = %" PRId32 " mOhm, now %" PRId32 " mOhm",
-             rest, vload_mv, i_ma, r, s_r_mohm);
+    /* Average with the earlier value, or replace it if it does not fit at all (another strip or cell contact) */
+    bool replace = s_sag.drop_mv <= 0 ||
+                   ((r > old * 1.5 || r * 1.5 < old) && abs(drop - expected) > k_learn_min_drop_mv);
+    s_sag.load_ppm = load;
+    s_sag.vbat_mv = vload_mv;
+    s_sag.set_r(replace ? r : (old + r) / 2, s_estimate.m);
+    s_sag_fresh = true;
+    set_learned_r();
+    ESP_LOGI(TAG, "Sag: %d -> %d mV at %" PRId32 " mA = %d mOhm, now %" PRId32 " mOhm", rest, vload_mv, i_ma, (int)r,
+             s_r_mohm);
     if (s_r_mohm * 20 < old * 19 || s_r_mohm * 20 > old * 21) { /* store only changes > 5 % (flash wear) */
         store_learned();
     }
@@ -287,24 +347,25 @@ static void learn_chain(int vbat_mv, bool usb)
         return;
     }
     if (!s_learner.running()) {
-        s_learner.start(now_s(), load, vbat_mv, s_chain_ma, s_chain_weight);
+        s_learner.start(now_s(), load, vbat_mv, s_estimate);
+        s_sag_fresh = false;
         return;
     }
     s_learner.account(now_s(), load);
-    if (!s_learner.sample(now_s(), vbat_mv, s_chain_ma, s_r_mohm)) {
+    if (!s_learner.sample(now_s(), vbat_mv, s_estimate.m, s_r_mohm)) {
         return;
     }
-    double old = s_chain_ma;
+    int old_chain = (int)s_estimate.m.chain_ma, old_base = (int)s_estimate.m.base_ma;
     int32_t old_r = s_r_mohm;
-    s_chain_ma = s_learner.chain_ma();
-    s_chain_weight = s_learner.weight();
-    if (s_r_learned) {
-        double r = battery_model::rescale_r(s_r_mohm, s_learner.mean_lit_ppm(), vbat_mv, old, s_chain_ma);
-        s_r_mohm = r < k_r_min_mohm ? k_r_min_mohm : r > k_r_max_mohm ? k_r_max_mohm : (int32_t)(r + 0.5);
+    s_estimate = s_learner.estimate();
+    if (s_learner.other_strip() && !s_sag_fresh && s_sag.drop_mv > 0) {
+        s_sag.set_r(old_r, s_estimate.m); /* the drop is from the other strip: the resistance is still right */
     }
-    ESP_LOGI(TAG, "Chain current learned: %d mA at 100 %% duty over %d %% of the capacity, now %d -> %d mA, R %" PRId32
-             " -> %" PRId32 " mOhm", (int)s_learner.result_ma(), (int)(s_learner.result_permille() / 10), (int)old,
-             (int)s_chain_ma, old_r, s_r_mohm);
+    set_learned_r();
+    ESP_LOGI(TAG, "Chain current learned over %d %% of the capacity%s: %d -> %d +- %d mA at 100 %% duty, "
+             "base %d -> %d mA, R %" PRId32 " -> %" PRId32 " mOhm", (int)(s_learner.result_permille() / 10),
+             s_learner.other_strip() ? " (other strip)" : "", old_chain, (int)s_estimate.m.chain_ma,
+             (int)s_estimate.chain_err_ma(), old_base, (int)s_estimate.m.base_ma, old_r, s_r_mohm);
     store_learned();
 }
 
@@ -492,12 +553,26 @@ static void keep_awake_on_usb(bool usb)
     ESP_LOGI(TAG, "USB power %s: light sleep %s", usb ? "present" : "gone", usb ? "off" : "on");
 }
 
+static void cap_brightness(bool cap)
+{
+    if (cap && !s_capped) {
+        s_capped_s = now_s();
+    }
+    s_capped = cap;
+    light_driver_set_cap(cap ? CONFIG_LK_LOWBAT_MAX_PCT : 100);
+}
+
 /* Runs in the Matter thread */
 static void measure_and_publish(intptr_t after_load_change)
 {
-    int vbat = read_mv(s_ch_vbat, s_cali_vbat) * 2;
     int vbus = read_mv(s_ch_vbus, s_cali_vbus) * 2;
     bool usb = vbus > 3000;
+    if (usb == s_last_usb && now_s() - s_measured_s < k_max_skip_s &&
+        (now_s() < s_settled_s || light_driver_is_identifying())) {
+        return; /* the load timer follows */
+    }
+    s_measured_s = now_s();
+    int vbat = read_mv(s_ch_vbat, s_cali_vbat) * 2;
     s_last_usb = usb;
     usb_pads(usb);
     keep_awake_on_usb(usb);
@@ -511,7 +586,7 @@ static void measure_and_publish(intptr_t after_load_change)
     uint32_t load = light_driver_load_ppm();
     int vrest = vbat;
     if (load > 0 && !fed) {
-        vrest = (int)battery_model::rest_mv(load, vbat, s_chain_ma, s_r_mohm);
+        vrest = (int)s_estimate.m.rest_mv(load, vbat, s_r_mohm);
     }
     uint8_t pct;
     if (load == 0) {
@@ -524,11 +599,13 @@ static void measure_and_publish(intptr_t after_load_change)
     }
 
     /* Weak battery: cap the brightness (reduces the load, extends the runtime).
-     * Uses the corrected voltage; the hysteresis covers what the correction misses. */
-    if (vrest < CONFIG_LK_VBAT_WARN_MV) {
-        light_driver_set_cap(CONFIG_LK_LOWBAT_MAX_PCT);
-    } else if (vrest > CONFIG_LK_VBAT_WARN_RELEASE_MV) {
-        light_driver_set_cap(100);
+     * Uses the corrected voltage, and the loaded one shortly before the cut-off. */
+    if (vrest < CONFIG_LK_VBAT_WARN_MV || (load > 0 && vbat < CONFIG_LK_VBAT_CUTOFF_MV + k_cap_raw_extra_mv)) {
+        cap_brightness(true);
+    } else if (load == 0 ? vrest > CONFIG_LK_VBAT_WARN_RELEASE_MV
+                         : vrest > CONFIG_LK_VBAT_WARN_RELEASE_MV + k_cap_lit_extra_mv &&
+                           now_s() - s_capped_s > k_cap_min_s) {
+        cap_brightness(false);
     }
 
     /* Reserve and deep-discharge protection with hysteresis (the S-8261 only disconnects at 2.50 V).
@@ -586,8 +663,8 @@ static void measure_and_publish(intptr_t after_load_change)
 
     ESP_LOGI(TAG, "Vbat=%d mV (rest %d mV, %u%%) Vbus=%d mV usb=%d charge_state=%u%s level=%u load=%" PRIu32
              " permille R=%" PRId32 " mOhm chain=%d mA%s remaining=%" PRIu32 " min", vbat, vrest, pct, vbus, usb, state,
-             s_charge_hold ? " (paused)" : "", level, load / 1000, s_r_mohm, (int)s_chain_ma,
-             s_chain_weight > 0 ? "" : " (default)", runtime.is_null() ? 0 : runtime.value() / 60);
+             s_charge_hold ? " (paused)" : "", level, load / 1000, s_r_mohm, (int)s_estimate.m.chain_ma,
+             s_estimate.learned ? "" : " (default)", runtime.is_null() ? 0 : runtime.value() / 60);
 
     /* While lit: check USB often (usb_check_cb), so the percentage switches mode within seconds.
      * On USB: so the pads are off soon after unplugging and the next USB-C port accepts the board. */
@@ -648,14 +725,16 @@ void battery_notify_switch_on()
     s_learn_at_us = esp_timer_get_time();
 }
 
-void battery_notify_load_change()
+void battery_notify_load_change(uint32_t fade_ms)
 {
     s_learner.account(now_s(), light_driver_load_ppm());
-    /* Matter transitions produce many steps: recompute only 2 s after the last one.
+    /* Matter transitions produce many steps: recompute only 2 s after the last fade.
      * By then the voltage has also settled under the new load. */
+    uint32_t wait_ms = fade_ms + k_load_debounce_ms;
+    s_settled_s = now_s() + wait_ms / 1000.0;
     if (s_load_timer) {
         esp_timer_stop(s_load_timer);
-        esp_timer_start_once(s_load_timer, (uint64_t)k_load_debounce_ms * 1000ULL);
+        esp_timer_start_once(s_load_timer, wait_ms * 1000ULL);
     }
 }
 
@@ -714,7 +793,7 @@ esp_err_t battery_init()
         light_driver_set_inhibit(true);
         s_sync_off = true;
     } else if (vbat < CONFIG_LK_VBAT_WARN_MV) {
-        light_driver_set_cap(CONFIG_LK_LOWBAT_MAX_PCT);
+        cap_brightness(true);
     }
     return ESP_OK;
 }
@@ -735,7 +814,12 @@ esp_err_t battery_start(uint16_t endpoint_id)
     args.callback = usb_check_cb;
     ESP_ERROR_CHECK(esp_timer_create(&args, &s_usb_timer));
 
-    /* First measurement right away */
-    LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(measure_and_publish, 0));
+    /* First measurement right away, or when the restored light has faded in (the load timer did not exist yet) */
+    double wait_s = s_settled_s - now_s();
+    if (wait_s > 0) {
+        ESP_ERROR_CHECK(esp_timer_start_once(s_load_timer, (uint64_t)(wait_s * 1e6)));
+    } else {
+        LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(measure_and_publish, 0));
+    }
     return ESP_OK;
 }

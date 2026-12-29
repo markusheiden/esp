@@ -95,7 +95,8 @@ menu "Fairy light driver"
         help
             Hysteresis: the battery voltage sags under load; the cap reduces the load
             and the voltage recovers. Without a gap to the warning threshold the cap
-            would toggle on every measurement.
+            would toggle on every measurement. While the chain is lit the cap stays for at least
+            30 min and until 100 mV above this value.
     config LK_LOWBAT_MAX_PCT
         int "Maximum brightness with a weak battery (%)"
         range 5 100
@@ -151,8 +152,9 @@ menu "Fairy light driver"
         help
             Cell, holder, Q3 and trace. Under load Vbat sags by this resistance x the battery
             current; the percentage adds it back. The firmware learns the real value at every
-            switch-on on battery (Vbat just before vs. 2 s after) and keeps it in NVS. It is in
-            units of the current model (chain current), so a wrong chain current cancels out.
+            switch-on on battery (Vbat just before vs. 2 s after) and keeps it in NVS. It
+            follows from the voltage drop and the current model, so it changes with the learned
+            chain current.
     config LK_BATTERY_CAPACITY_MAH
         int "Battery capacity (mAh)"
         default 3500

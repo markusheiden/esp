@@ -56,6 +56,7 @@ static uint8_t s_cap_pct = 100;     /* brightness cap (weak battery) */
 static bool s_hw_on = false;        /* boost on, PM lock held */
 static bool s_off_pending = false;  /* fade-out running, boost goes off afterwards */
 static uint32_t s_off_gen = 0;      /* invalidates stale switch-off timers */
+static int64_t s_off_end_us = 0;    /* end of the fade-out while s_off_pending */
 static esp_timer_handle_t s_off_timer = nullptr;
 
 /* Identify */
@@ -161,6 +162,7 @@ static void fade_off(uint32_t ms)
     }
     ms = fade_to(0, ms);
     s_off_pending = true;
+    s_off_end_us = esp_timer_get_time() + ms * 1000LL;
     s_off_gen++;
     esp_timer_stop(s_off_timer);
     esp_timer_start_once(s_off_timer, (uint64_t)(ms + 50) * 1000ULL);
@@ -181,14 +183,17 @@ static void apply(uint32_t fade_ms, uint32_t off_fade_ms)
         if (!was_on) {
             ESP_LOGI(TAG, "on (level %u, max %u%%)", s_level, s_cap_pct);
         }
-        fade_to(level_to_duty(s_level), was_on ? fade_ms : CONFIG_LK_FADE_ON_MS);
+        fade_ms = fade_to(level_to_duty(s_level), was_on ? fade_ms : CONFIG_LK_FADE_ON_MS);
     } else {
         if (s_hw_on && !s_off_pending) {
             ESP_LOGI(TAG, "off (fade-out %" PRIu32 " ms)", off_fade_ms);
         }
         fade_off(off_fade_ms);
+        /* a slower fade-out that is already running goes on */
+        int64_t left_us = s_off_pending ? s_off_end_us - esp_timer_get_time() : 0;
+        fade_ms = left_us > 0 ? (uint32_t)(left_us / 1000) : 0;
     }
-    battery_notify_load_change();
+    battery_notify_load_change(fade_ms);
     /* Debug only: Matter transitions produce many level steps */
     ESP_LOGD(TAG, "want=%d level=%u cap=%u%% inhibit=%d -> hw=%d", s_want_on, s_level, s_cap_pct,
              s_inhibit.load(), s_hw_on && !s_off_pending);
@@ -209,6 +214,7 @@ static void id_stop()
         apply(CONFIG_LK_FADE_LEVEL_MS, CONFIG_LK_FADE_OFF_MS);
     } else {
         fade_off(CONFIG_LK_FADE_OFF_MS);
+        battery_notify_load_change(CONFIG_LK_FADE_OFF_MS);
     }
 }
 
@@ -407,7 +413,12 @@ void light_driver_set_cap(uint8_t max_pct)
     if (s_hw_on && !s_off_pending && !s_id_active) {
         fade_to(level_to_duty(s_level), CONFIG_LK_LOWBAT_CAP_FADE_MS);
     }
-    battery_notify_load_change();
+    battery_notify_load_change(CONFIG_LK_LOWBAT_CAP_FADE_MS);
+}
+
+bool light_driver_is_identifying()
+{
+    return s_id_active;
 }
 
 uint32_t light_driver_load_ppm()
