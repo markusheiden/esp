@@ -67,6 +67,19 @@ menu "Fairy light driver"
             Matter transitions (TransitionTime) arrive as many small level steps;
             each step is smoothed over this time.
 
+    config LK_RESERVE_PCT
+        int "Switch the chain off at this charge on battery (%)"
+        range 0 50
+        default 10
+        help
+            Leaves a reserve for standby: 10 % of 3500 mAh last about 7 weeks at 0.3 mA. Does not
+            apply while USB charges the cell. 0 = only the voltage limit below.
+    config LK_RESERVE_RELEASE_PCT
+        int "Allow the chain again on battery from this charge (%)"
+        range 1 100
+        default 20
+        help
+            Above LK_RESERVE_PCT: the cell recovers a little once the load is gone.
     config LK_VBAT_CUTOFF_MV
         int "Switch the chain off below (mV)"
         default 3300
@@ -97,6 +110,27 @@ menu "Fairy light driver"
             When the cut-off threshold is reached, the chain fades out over this time
             instead of switching off hard. The protection IC only disconnects at
             2.50 V, so there is plenty of margin.
+    config LK_USB_HOLD_AFTER_H
+        int "Long time on USB: pause charging after (h, 0 = never)"
+        range 0 720
+        default 24
+        help
+            Needs the rework in README.md ("Permanent USB"); without it this has no effect. The
+            charger always charges to 4.2 V, which ages a cell that stays plugged in for months.
+            After this time on USB the cell is kept between the two voltages below.
+    config LK_USB_HOLD_STOP_MV
+        int "Long time on USB: pause charging at (mV, while charging)"
+        range 3900 4200
+        default 4100
+        help
+            Read while the charge current flows, i.e. about 0.1 V above the resting voltage:
+            4100 mV are about 75-80 %.
+    config LK_USB_HOLD_START_MV
+        int "Long time on USB: charge again at (mV, resting voltage)"
+        range 3600 4000
+        default 3900
+        help
+            3900 mV are about 65 %.
     config LK_BATTERY_INTERVAL_S
         int "Battery measurement interval (s)"
         default 60

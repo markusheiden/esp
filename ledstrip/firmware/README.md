@@ -12,7 +12,7 @@ Device type **Dimmable Light** with a **Power Source** cluster (battery, recharg
 | 1 | VBAT_SENSE (Vbat/2, ADC1) |
 | 4 | VBUS_SENSE (Vbus/2, ADC1) → USB present |
 | 12 | CHG_STAT ← MCP73833 STAT1 via Schottky (low = charging), pull-up only while USB is present |
-| 5 | DONE_STAT ← MCP73833 STAT2 via Schottky (low = full); both high with USB = standby or temperature/timer fault |
+| 5 | DONE_STAT ← MCP73833 STAT2 via Schottky (low = full); both high with USB = standby or temperature/timer fault. With the rework for permanent USB: → THERM (low = charging paused) |
 | 9 | Button: short = on/off, hold 10 s = factory reset |
 
 ## Behaviour
@@ -25,16 +25,41 @@ Device type **Dimmable Light** with a **Power Source** cluster (battery, recharg
 - **Sag correction:** under load Vbat sags by the resistance of cell, holder, Q3 and trace times the battery current. At every switch-on from fully off on battery the firmware learns that resistance (Vbat just before the boost starts vs. 2 s later, divided by the modelled battery current; averaged with the previous value, kept in NVS, default `LK_BAT_R_DEFAULT_MOHM`). On battery the percentage and the 3.55 V cap use Vbat + R × I; the 3.3 V cut-off uses the raw loaded voltage. The resistance is in units of the current model, so a wrong `LK_CHAIN_CURRENT_MA` cancels out (board 2 learned about 1 Ω with the default 200 mA). Learning is skipped on USB, below 10 % load, and for drops under 15 mV or over 600 mV.
 - **On USB with the chain lit** the battery current is unknown (the charger supplies part of it), so the percentage holds the last value measured with the chain off. While lit, USB is checked every 5 s (`LK_USB_CHECK_INTERVAL_S`), so plugging in or out switches the mode within seconds.
 - **Below 3.55 V** the firmware caps the brightness at 40 % (faded over 3 s) and reports "warning". This relieves the battery. The cap ends at 3.7 V (hysteresis, because the voltage recovers with less load). The Matter level stays unchanged; only the chain is dimmer.
-- **Below 3.3 V** the firmware fades the chain out over up to 30 s (less when dimmed, see *PWM frequency*) instead of switching off hard, and reports "critical". Switching on is then refused. From 3.5 V it is allowed again. The protection circuit only disconnects at 2.50 V.
-- Both limits apply **with USB too**: USB only reaches the chain through the charger (max. ~590 mA, much less while the cell is below ~3 V), so a nearly empty cell would still have to carry the boost load. At startup the battery is therefore checked before the light state is restored; below 3.3 V the chain stays off and OnOff is reported as off.
-- **Remaining runtime** (`BatTimeRemaining`, shown by Home Assistant): estimated as state of charge × capacity divided by the average battery current. The board does not measure current, so the firmware uses a model: standby 300 µA; with the chain lit, 15 mA base current plus chain current × PWM share × 4.5 V / (Vbat × 90 %). With USB the value is empty. It is recomputed every 60 s and 2 s after each brightness change, rounded to minutes (< 2 h), 10 minutes (< 2 days) or hours. Example with the default values (3500 mAh since 0.2.1, before 2000; full): chain fully on about 12 h, standby about 16 months. 
+- **At 10 % charge** on battery (`LK_RESERVE_PCT`, since 0.3.0) the firmware fades the chain out over up to 30 s and reports "critical". The rest is a reserve: at 0.3 mA standby it lasts about 7 weeks. Switching on is refused until 20 % (`LK_RESERVE_RELEASE_PCT`) or until USB charges the cell. The percentage is an estimate from the voltage, so the real switch-off is somewhere around 8–17 %.
+- **Below 3.3 V** (safety net, also on USB) the firmware fades the chain out over up to 30 s (less when dimmed, see *PWM frequency*) instead of switching off hard, and reports "critical". Switching on is then refused. From 3.5 V it is allowed again. The protection circuit only disconnects at 2.50 V.
+- The two voltage limits apply **with USB too**: USB only reaches the chain through the charger (max. ~590 mA, much less while the cell is below ~3 V), so a nearly empty cell would still have to carry the boost load. At startup the battery is therefore checked before the light state is restored; below 3.3 V, or without USB at 10 % or less, the chain stays off and OnOff is reported as off.
+- **Remaining runtime** (`BatTimeRemaining`, shown by Home Assistant): estimated as state of charge × capacity divided by the average battery current. The board does not measure current, so the firmware uses a model: standby 300 µA; with the chain lit, 15 mA base current plus chain current × PWM share × 4.5 V / (Vbat × 90 %). With USB the value is empty. It is recomputed every 60 s and 2 s after each brightness change, rounded to minutes (< 2 h), 10 minutes (< 2 days) or hours. Example with the default values (3500 mAh since 0.2.1, before 2000; full): chain fully on about 11 h until the 10 % reserve, standby about 16 months until empty. 
 - **For accurate values, measure once** and enter in menuconfig: chain current at 100 % PWM duty on 4.5 V (`LK_CHAIN_CURRENT_MA`, measured with the chain directly on 4.5 V, default 200 mA), battery capacity (`LK_BATTERY_CAPACITY_MAH`), standby current (`LK_STANDBY_UA`, see "Checking power consumption").
 - All thresholds and times are in `idf.py menuconfig` → *Fairy light driver*.
+- **Permanent USB:** see the section below.
 - **Maximum duty:** 100 % in the app is `LK_MAX_DUTY_PCT` PWM duty (default 50 %); all levels are scaled to it. At 100 % duty board 2 lost 0.2 V across Q3 (AO3401A), which got very hot, and the battery reading fell from 99 % to 50 %; at 50 % Q3 stays cool and the reading drops to about 81 %.
 - **PWM frequency:** 23.4 kHz since 0.2.0 (`LK_PWM_FREQ_HZ`), above the audible range. At 2 kHz all boards whined while the chain was lit; at 23.4 kHz the noise is gone and the chain still lights at 1 % (checked by the owner 2026-12-28). One PWM count is then only 10 ns, so the brightness curve starts at a shortest pulse of 200 ns (`LK_PWM_MIN_PULSE_NS`); raise it if the chain stays dark at the lowest levels. The LEDC hardware holds a fade step for at most 1023 periods (44 ms), so very slow fades end sooner when the chain is dimmed.
 - **Diagnostics in Matter** (since 0.2.0): serial number (LK-001…), boot reason, operating hours, Thread counters, and vendor, model and firmware version in Thread's network diagnostics. Matter has no value for a crash: a panic is reported as "software reset", a watchdog as such.
 - **Direct USB-C connection** (Mac, USB-C charger): until 0.1.0 a running board with its cell fitted was not even recognized. The pull-up on D+ feeds about 2.5 V into VBUS through the ESD diode in U6, and a USB-C port switches VBUS on only while it is below 0.8 V. Hubs and USB-A ports with permanent VBUS do not care. Since 0.2.0 the USB pads are off while the board runs on battery (not yet confirmed on a board, 2026-12-29). Permanent fix in hardware: lift pin 5 (VBUS) of U6, the middle pin on the side facing the antenna; the chip still clamps the data lines to ground through its internal diode. Boards with older firmware, and boards in download mode: use a hub, or remove the cell, plug in, then insert the cell.
 - After a restart the firmware restores the last state and the last brightness (StartUpOnOff/StartUpCurrentLevel = null).
+
+## Permanent USB (charge hold, optional rework)
+
+The MCP73833 always charges to 4.2 V and starts again at 4.05 V (96.5 %; the AMI version has no safety timer). That is safe, but a cell that stays plugged in for months sits at 85–100 % and ages faster. The firmware cannot change this on the unmodified board.
+
+With one diode removed and one wire added, the firmware can pause the charger (since 0.3.0): THERM below 0.25 V suspends the charge (datasheet DS22005B, 5.1.4). For the first 24 h on USB (`LK_USB_HOLD_AFTER_H`) the cell is charged fully as before; after that it is kept at about 65–80 % (`LK_USB_HOLD_START_MV`, `LK_USB_HOLD_STOP_MV`) until the next unplug or restart. **Not tried on a board yet**; the switching logic was checked with a cell model.
+
+Flash 0.3.0 or later **first**: older firmware switches a pull-up onto the pin, which shifts the charger's temperature window. Then, without USB and with the cell removed:
+
+```
+ board seen from the top, antenna up
+
+   |                      |
+   | TH1 [o]=[ ]          |   left edge, about 40 mm below the top edge
+   |      |               |   left pad = THERM (the right one is GND)
+   |      | thin insulated wire, about 45 mm
+   |      |               |
+   | D4  [ ]=[ ]          |   stays
+   | D5  [ ] [o]          |   remove the diode, wire to its RIGHT pad (DONE_STAT)
+   |      [USB-C]         |
+```
+
+Check before inserting the cell: TH1's left pad to GND still reads about 10 kΩ at room temperature, not 0 Ω. With USB the log then shows `Charge hold available (DONE_STAT wired to THERM)`; while charging is paused the status line says `(paused)` and both charge LEDs are off. The green LED still works, "full" is derived from the voltage. The firmware recognizes the wire by itself, so all boards run the same firmware.
 
 ## Setup (one-time)
 Locally under `~/esp` (next to a possibly existing ESP-IDF 5.5.x):
