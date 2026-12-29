@@ -21,6 +21,9 @@
  * While USB power is present the chip stays out of light sleep (PM lock): energy does not matter then,
  * and the USB-Serial-JTAG (log, esptool) only works while awake. CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION
  * alone is not enough: it watches the host's USB frames, which stop when macOS suspends the idle port.
+ * Without USB power the USB pads are off: the pull-up on D+ would feed ~2.5 V into VBUS through the ESD
+ * diode in U6, and a USB-C port only switches VBUS on while it is below 0.8 V (direct connection to a Mac
+ * or a USB-C charger; ports with permanent VBUS do not care).
  *
  * Sag correction: under load Vbat sags by R x I (cell, holder, Q3, trace). R is learned at every
  * switch-on from fully off on battery: Vbat just before the boost starts vs. 2 s later (load timer),
@@ -28,12 +31,13 @@
  * On battery the percentage and the weak-battery cap use Vbat + R x I; the cut-off uses the raw
  * loaded Vbat (the safe signal). On USB with the chain lit the battery current is unknown (the
  * charger supplies part of it), so the percentage holds the last value measured with the chain off.
- * While lit, USB is checked every LK_USB_CHECK_INTERVAL_S, so plugging in or out shows within seconds.
+ * While lit or on USB, USB is checked every LK_USB_CHECK_INTERVAL_S, so a change shows within seconds.
  */
 #include <esp_adc/adc_cali.h>
 #include <esp_adc/adc_cali_scheme.h>
 #include <esp_adc/adc_oneshot.h>
 #include <driver/gpio.h>
+#include <hal/usb_serial_jtag_ll.h>
 #include <esp_rom_sys.h>
 #include <esp_log.h>
 #include <esp_pm.h>
@@ -94,7 +98,7 @@ esp_err_t battery_add_cluster(endpoint_t *endpoint)
     cfg.feature_flags = cluster::power_source::feature::battery::get_id() |
                         cluster::power_source::feature::rechargeable::get_id();
     cfg.features.battery.bat_charge_level = kChargeOk;
-    cfg.features.battery.bat_replacement_needed = false;
+    cfg.features.battery.bat_replacement_needed = false; /* stays false: an empty cell is charged, not replaced */
     cfg.features.battery.bat_replaceability = kReplaceUserReplaceable;
     cfg.features.rechargeable.bat_charge_state = kStateUnknown;
     cfg.features.rechargeable.bat_functional_while_charging = true;
@@ -262,6 +266,19 @@ static uint32_t estimate_runtime_s(uint8_t pct, int vbat_mv)
     return s > UINT32_MAX - 1 ? UINT32_MAX - 1 : (uint32_t)s;
 }
 
+/* BatVoltage has the quality "changes omitted": the spec forbids reporting changes to subscribers, a
+ * controller reads the value when it wants it. attribute::update() would report every millivolt, so only
+ * store it. ESP_ERR_NOT_FINISHED = value unchanged. */
+static void store_voltage(int vbat_mv)
+{
+    esp_matter_attr_val_t v = esp_matter_nullable_uint32(nullable<uint32_t>((uint32_t)vbat_mv));
+    esp_err_t err = attribute::set_val(
+        attribute::get(s_endpoint, PowerSource::Id, PowerSource::Attributes::BatVoltage::Id), &v, false);
+    if (err != ESP_OK && err != ESP_ERR_NOT_FINISHED) {
+        ESP_LOGW(TAG, "Storing BatVoltage failed: %d", err);
+    }
+}
+
 static void update_attr(uint32_t attr_id, esp_matter_attr_val_t v)
 {
     esp_err_t err = attribute::update(s_endpoint, PowerSource::Id, attr_id, &v);
@@ -305,6 +322,15 @@ static uint8_t charger_state(bool usb)
     return kStateNotCharging;
 }
 
+/* USB pads (with the pull-up on D+) only while USB power is present, see header. The ~2.5 V fed back
+ * through U6 stay below the 3 V detection threshold, so unplugging is still noticed with the pads on. */
+static void usb_pads(bool usb)
+{
+    if (usb != usb_serial_jtag_ll_phy_is_pad_enabled()) {
+        usb_serial_jtag_ll_phy_enable_pad(usb);
+    }
+}
+
 /* Keep the chip awake while USB power is present (see header). Checked at every measurement,
  * so after plugging in it takes up to one interval until the log and esptool work. */
 static void keep_awake_on_usb(bool usb)
@@ -328,6 +354,7 @@ static void measure_and_publish(intptr_t after_load_change)
     int vbus = read_mv(s_ch_vbus, s_cali_vbus) * 2;
     bool usb = vbus > 3000;
     s_last_usb = usb;
+    usb_pads(usb);
     keep_awake_on_usb(usb);
     if (after_load_change) {
         learn_r(vbat, usb);
@@ -392,24 +419,24 @@ static void measure_and_publish(intptr_t after_load_change)
              " permille R=%" PRId32 " mOhm remaining=%" PRIu32 " min", vbat, vrest, pct, vbus, usb, state, level,
              load, s_r_mohm, runtime.is_null() ? 0 : runtime.value() / 60);
 
-    /* While lit: check USB often (usb_check_cb), so the percentage switches mode within seconds */
-    bool lit = load > 0;
-    if (s_usb_timer && lit != s_usb_timer_on) {
-        if (lit) {
+    /* While lit: check USB often (usb_check_cb), so the percentage switches mode within seconds.
+     * On USB: so the pads are off soon after unplugging and the next USB-C port accepts the board. */
+    bool check = load > 0 || usb;
+    if (s_usb_timer && check != s_usb_timer_on) {
+        if (check) {
             esp_timer_start_periodic(s_usb_timer, (uint64_t)CONFIG_LK_USB_CHECK_INTERVAL_S * 1000000ULL);
         } else {
             esp_timer_stop(s_usb_timer);
         }
-        s_usb_timer_on = lit;
+        s_usb_timer_on = check;
     }
 
-    update_attr(PowerSource::Attributes::BatVoltage::Id, esp_matter_nullable_uint32(nullable<uint32_t>((uint32_t)vbat)));
+    store_voltage(vbat);
     /* BatPercentRemaining is in half percent (0..200) */
     update_attr(PowerSource::Attributes::BatPercentRemaining::Id,
                 esp_matter_nullable_uint8(nullable<uint8_t>((uint8_t)(pct * 2))));
     update_attr(PowerSource::Attributes::BatChargeLevel::Id, esp_matter_enum8(level));
     update_attr(PowerSource::Attributes::BatChargeState::Id, esp_matter_enum8(state));
-    update_attr(PowerSource::Attributes::BatReplacementNeeded::Id, esp_matter_bool(level == kChargeCritical));
     update_attr(PowerSource::Attributes::BatTimeRemaining::Id, esp_matter_nullable_uint32(runtime));
 }
 
@@ -428,7 +455,7 @@ static void usb_check_work(intptr_t)
 {
     bool usb = read_mv(s_ch_vbus, s_cali_vbus) * 2 > 3000;
     if (usb != s_last_usb) {
-        ESP_LOGI(TAG, "USB %s while lit", usb ? "plugged in" : "unplugged");
+        ESP_LOGI(TAG, "USB %s", usb ? "plugged in" : "unplugged");
         measure_and_publish(0);
     }
 }
@@ -487,7 +514,9 @@ esp_err_t battery_init()
     s_cali_vbat = make_cali(s_ch_vbat);
     s_cali_vbus = make_cali(s_ch_vbus);
     ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "usb_power", &s_usb_pm_lock));
-    keep_awake_on_usb(read_mv(s_ch_vbus, s_cali_vbus) * 2 > 3000);
+    bool usb = read_mv(s_ch_vbus, s_cali_vbus) * 2 > 3000;
+    usb_pads(usb);
+    keep_awake_on_usb(usb);
 
     /* Check the battery before the light state is restored: the chain is still off, so this is the
      * unloaded voltage. A nearly empty cell must not be loaded with the restored "on" (USB or not). */

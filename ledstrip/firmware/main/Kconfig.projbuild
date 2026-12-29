@@ -24,7 +24,20 @@ menu "Fairy light driver"
 
     config LK_PWM_FREQ_HZ
         int "PWM frequency (Hz)"
-        default 2000
+        range 100 23437
+        default 23437
+        help
+            Above the audible range: at 2 kHz (until 0.1.0) the boards whined while the chain was lit,
+            because the boost output follows the PWM and its ceramic capacitors move the board.
+            23437 Hz is the maximum for 12 bit resolution (LEDC clock 96 MHz / 4096).
+    config LK_PWM_MIN_PULSE_NS
+        int "Shortest PWM pulse (ns)"
+        range 0 2000
+        default 200
+        help
+            On-time at the lowest brightness; the brightness curve starts here. At 23 kHz one PWM count
+            is only 10 ns, too short for the gate of Q2 (100 Ohm series resistor). Raise it if the chain
+            stays dark at the lowest levels, lower it if the lowest level is too bright.
     config LK_MAX_DUTY_PCT
         int "Maximum PWM duty at full brightness (%)"
         range 5 100
@@ -88,13 +101,15 @@ menu "Fairy light driver"
         int "Battery measurement interval (s)"
         default 60
     config LK_USB_CHECK_INTERVAL_S
-        int "USB plug check interval while the chain is lit (s)"
+        int "USB plug check interval while the chain is lit or USB is connected (s)"
         range 1 60
         default 5
         help
             While the chain is lit, USB power is checked this often, so that the battery
             percentage switches between the corrected value (battery) and the held value (USB)
-            within a few seconds. Attributes are only updated when the USB state changes.
+            within a few seconds. While USB is connected, so that the USB pads are off soon after
+            unplugging (they would keep a USB-C port from switching its power on again).
+            Attributes are only updated when the USB state changes.
     config LK_BAT_R_DEFAULT_MOHM
         int "Battery path resistance before the first learning (mOhm)"
         range 10 5000
