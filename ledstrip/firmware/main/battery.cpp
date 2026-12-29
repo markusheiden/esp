@@ -30,7 +30,7 @@
  * While USB power is present the chip stays out of light sleep (PM lock): energy does not matter then,
  * and the USB-Serial-JTAG (log, esptool) only works while awake. CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION
  * alone is not enough: it watches the host's USB frames, which stop when macOS suspends the idle port.
- * Without USB power the USB pads are off: the pull-up on D+ would feed ~2.5 V into VBUS through the ESD
+ * Without USB power the USB pads and the pull-up on D+ are off: the pull-up would feed ~2.5 V into VBUS through the ESD
  * diode in U6, and a USB-C port only switches VBUS on while it is below 0.8 V (direct connection to a Mac
  * or a USB-C charger; ports with permanent VBUS do not care).
  *
@@ -50,6 +50,7 @@
 #include <esp_rom_sys.h>
 #include <esp_log.h>
 #include <esp_pm.h>
+#include <esp_attr.h>
 #include <esp_timer.h>
 #include <nvs.h>
 #include <inttypes.h>
@@ -407,13 +408,38 @@ static uint8_t charger_state(bool usb, int vbat)
     return kStateNotCharging;
 }
 
-/* USB pads (with the pull-up on D+) only while USB power is present, see header. The ~2.5 V fed back
- * through U6 stay below the 3 V detection threshold, so unplugging is still noticed with the pads on. */
+/* USB pads and the pull-up on D+ only while USB power is present, see header. Disabling the pads alone
+ * leaves the pull-up on: it has its own switch. The ~2.5 V fed back through U6 stay below the 3 V detection
+ * threshold, so unplugging is still noticed with the pull-up on. */
+static bool s_usb_pads_on = true;
+
+static void IRAM_ATTR usb_pads_apply()
+{
+    usb_serial_jtag_pull_override_vals_t pull = {};
+    pull.dp_pu = s_usb_pads_on; /* also the reset value of the register, used again without the override */
+    usb_serial_jtag_ll_phy_enable_pull_override(&pull);
+    if (s_usb_pads_on) {
+        usb_serial_jtag_ll_phy_disable_pull_override();
+    }
+    usb_serial_jtag_ll_phy_enable_pad(s_usb_pads_on);
+}
+
 static void usb_pads(bool usb)
 {
-    if (usb != usb_serial_jtag_ll_phy_is_pad_enabled()) {
-        usb_serial_jtag_ll_phy_enable_pad(usb);
+    if (usb != s_usb_pads_on) {
+        s_usb_pads_on = usb;
+        usb_pads_apply();
     }
+}
+
+/* Light sleep may power the USB controller down, which resets its registers; ESP-IDF restores only the pads.
+ * Runs in the idle task after every wake-up. */
+static esp_err_t IRAM_ATTR usb_pads_after_sleep(int64_t, void *)
+{
+    if (!s_usb_pads_on) {
+        usb_pads_apply();
+    }
+    return ESP_OK;
 }
 
 /* Keep the chip awake while USB power is present (see header). Checked at every measurement,
@@ -632,8 +658,12 @@ esp_err_t battery_init()
     s_cali_done = make_cali(s_ch_done);
     gpio_set_direction((gpio_num_t)CONFIG_LK_GPIO_DONE_STAT, GPIO_MODE_INPUT);
     ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "usb_power", &s_usb_pm_lock));
+    esp_pm_sleep_cbs_register_config_t sleep_cbs = {};
+    sleep_cbs.exit_cb = usb_pads_after_sleep;
+    ESP_ERROR_CHECK(esp_pm_light_sleep_register_cbs(&sleep_cbs));
     bool usb = read_mv(s_ch_vbus, s_cali_vbus) * 2 > 3000;
-    usb_pads(usb);
+    s_usb_pads_on = usb;
+    usb_pads_apply(); /* always: a software reset may keep the registers of the previous run */
     keep_awake_on_usb(usb);
 
     /* Check the battery before the light state is restored: the chain is still off, so this is the

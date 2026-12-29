@@ -26,7 +26,7 @@ Not tested on a board yet:
 
 - installing an update over Matter, and the rollback
 - standby current
-- connecting a running board directly to a USB-C port ([details](docs/behaviour.md#usb))
+- connecting a running board directly to a USB-C charger (works at a Mac since 0.3.1, [details](docs/behaviour.md#usb))
 - the optional [rework for permanent USB power](docs/permanent-usb.md)
 
 ## What you need
