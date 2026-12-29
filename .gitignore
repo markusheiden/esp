@@ -19,3 +19,7 @@ _autosave-*
 # Python
 __pycache__/
 *.pyc
+
+# Private notes (describe the home network), not for the public repository
+/reports/
+/research_notes/
