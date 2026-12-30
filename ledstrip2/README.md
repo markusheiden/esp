@@ -59,4 +59,4 @@ Questions or problems? Please [open an issue](https://github.com/markusheiden/es
 
 ## License
 
-See [License](../README.md#license).
+Firmware and scripts under Apache 2.0, board and case under CERN-OHL-P 2.0, see [License](../README.md#license).

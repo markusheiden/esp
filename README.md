@@ -53,8 +53,8 @@ Questions, problems or ideas? Please [open an issue](https://github.com/markushe
 
 | Part | License |
 |---|---|
-| Software: `ledstrip/firmware/`, `ledstrip/kicad/generator/` and all other code | [Apache License 2.0](LICENSE-APACHE) (`Apache-2.0`) |
-| Hardware: KiCad schematic, PCB, symbols, footprints, BOM and fabrication outputs in `ledstrip/kicad/` | [CERN Open Hardware Licence v2 – Permissive](LICENSE-CERN-OHL-P) (`CERN-OHL-P-2.0`) |
+| Software: `firmware/`, `kicad/generator/` and `case/case.py` of both versions, and all other code | [Apache License 2.0](LICENSE-APACHE) (`Apache-2.0`) |
+| Hardware: KiCad schematic, PCB, symbols, footprints, BOM and fabrication outputs in `ledstrip/kicad/` and `ledstrip2/kicad/`, and the case designs in `ledstrip/case/` and `ledstrip2/case/` | [CERN Open Hardware Licence v2 – Permissive](LICENSE-CERN-OHL-P) (`CERN-OHL-P-2.0`) |
 
 Copyright 2026 Markus Heiden.
 
