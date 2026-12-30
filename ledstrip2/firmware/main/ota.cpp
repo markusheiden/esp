@@ -4,12 +4,12 @@
  * The SDK handles Matter OTA (requestor, image download via BDX), but it never confirms a
  * new firmware; with CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE it boots in the "pending verify"
  * state. This file decides when it is good:
- *   - device commissioned (at least one fabric): as soon as it is back on the Thread network
- *     (only then can it be controlled and receive further OTA updates),
- *   - device not commissioned: as soon as the Matter server is running.
- * If that does not happen within CONFIG_LK_OTA_VALIDATE_TIMEOUT_S, the new firmware is
- * discarded and the previous one is started. If the new firmware crashes before that, the
- * bootloader also falls back on the next boot.
+ *   - device commissioned (at least one fabric): after CONFIG_LK_OTA_TRIAL_S on the Thread network without
+ *     interruption (only then can it be controlled and receive further OTA updates),
+ *   - device not commissioned: that long after the Matter server started.
+ * If it is off the network for CONFIG_LK_OTA_VALIDATE_TIMEOUT_S, the new firmware is discarded and the previous one is
+ * started. The bootloader does the same after any restart during the trial, a crash or the reset button.
+ * Why the trial: 0.4.9 was confirmed on connecting and crashed 60 s later, after every start.
  */
 #include <esp_log.h>
 #include <esp_ota_ops.h>
@@ -17,34 +17,47 @@
 
 #include <esp_matter.h>
 #include <app/server/Server.h>
+#include <platform/PlatformManager.h>
 #include <app_priv.h>
 
 static const char *TAG = "ota";
 
 static bool s_pending = false;
-static esp_timer_handle_t s_timer = nullptr;
+static bool s_good = false; /* on the network, or not commissioned and running */
+static esp_timer_handle_t s_timer = nullptr; /* s_good: end of the trial, otherwise rollback */
 
-static void confirm(const char *why)
+/* Runs in the Matter thread */
+static void confirm(intptr_t)
 {
-    if (!s_pending) {
+    if (!s_pending || !s_good) {
         return;
     }
     esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
     if (err == ESP_OK) {
         s_pending = false;
-        esp_timer_stop(s_timer);
-        ESP_LOGW(TAG, "New firmware confirmed (%s)", why);
+        ESP_LOGW(TAG, "New firmware confirmed");
     } else {
         ESP_LOGE(TAG, "Confirming failed: %s", esp_err_to_name(err));
     }
 }
 
-static void timeout_cb(void *)
+static void timer_cb(void *)
 {
-    if (s_pending) {
+    if (s_good) {
+        LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(confirm));
+    } else {
         ESP_LOGE(TAG, "New firmware not confirmed - rolling back to the previous one");
         esp_ota_mark_app_invalid_rollback_and_reboot();
     }
+}
+
+static void set_good(bool good, const char *why)
+{
+    const int s = good ? CONFIG_LK_OTA_TRIAL_S : CONFIG_LK_OTA_VALIDATE_TIMEOUT_S;
+    esp_timer_stop(s_timer); /* an error only means that it was not running */
+    s_good = good;
+    ESP_ERROR_CHECK(esp_timer_start_once(s_timer, (uint64_t)s * 1000000ULL));
+    ESP_LOGW(TAG, "New firmware on trial, %s: %s in %d s", why, good ? "confirmed" : "rollback", s);
 }
 
 void ota_validation_start()
@@ -54,14 +67,12 @@ void ota_validation_start()
     if (esp_ota_get_state_partition(running, &state) != ESP_OK || state != ESP_OTA_IMG_PENDING_VERIFY) {
         return;
     }
-    s_pending = true;
     esp_timer_create_args_t a = {};
-    a.callback = timeout_cb;
+    a.callback = timer_cb;
     a.name = "ota_validate";
     ESP_ERROR_CHECK(esp_timer_create(&a, &s_timer));
-    ESP_ERROR_CHECK(esp_timer_start_once(s_timer, (uint64_t)CONFIG_LK_OTA_VALIDATE_TIMEOUT_S * 1000000ULL));
-    ESP_LOGW(TAG, "New firmware %s on trial (%d s)", esp_app_get_description()->version,
-             CONFIG_LK_OTA_VALIDATE_TIMEOUT_S);
+    s_pending = true;
+    set_good(false, "started");
 }
 
 void ota_validation_on_event(const chip::DeviceLayer::ChipDeviceEvent *event)
@@ -73,12 +84,14 @@ void ota_validation_on_event(const chip::DeviceLayer::ChipDeviceEvent *event)
     switch (event->Type) {
     case DeviceEventType::kServerReady:
         if (chip::Server::GetInstance().GetFabricTable().FabricCount() == 0) {
-            confirm("not commissioned, server ready");
+            set_good(true, "not commissioned");
         }
         break;
     case DeviceEventType::kThreadConnectivityChange:
         if (event->ThreadConnectivityChange.Result == kConnectivity_Established) {
-            confirm("Thread connected");
+            set_good(true, "Thread connected");
+        } else if (event->ThreadConnectivityChange.Result == kConnectivity_Lost) {
+            set_good(false, "Thread lost");
         }
         break;
     default:

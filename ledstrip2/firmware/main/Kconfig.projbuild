@@ -263,13 +263,21 @@ menu "Fairy light driver (version 2)"
         default 90
 
     config LK_OTA_VALIDATE_TIMEOUT_S
-        int "OTA: new firmware must prove itself within (s)"
+        int "OTA: rollback after this long without Thread (s)"
         default 600
         help
             After an OTA update the new firmware boots in the "pending verify" state.
-            It is considered good once the device is back on the Thread network (or
-            immediately if it is not commissioned yet). If that does not happen within
-            this time, the device rolls back to the previous firmware.
+            If the device is off the Thread network for this long before the new firmware
+            is confirmed, it rolls back to the previous one.
+    config LK_OTA_TRIAL_S
+        int "OTA: confirm the new firmware after this long on Thread (s)"
+        range 60 3600
+        default 300
+        help
+            The new firmware is confirmed after this time on the Thread network without
+            interruption (not commissioned: after the start). Any restart before that, a
+            crash or the reset button, starts the previous firmware again. Several times the
+            interval of every periodic job, so that a crash in one of them is noticed.
 
     config LK_IDENTIFY_ON_MS
         int "Identify: blink period (ms)"

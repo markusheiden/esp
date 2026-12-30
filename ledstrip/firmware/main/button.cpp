@@ -48,8 +48,8 @@ static void reset_cb(void *, void *)
 }
 
 /* Called when the button is released and idle again. espressif/button 4.2.3 switches the EXT1 wake-up off at the first
- * press (a held button would keep waking the chip) and never on again; without the peripheral domain nothing else can
- * wake the chip. */
+ * press (a held button would keep waking the chip) and never on again; with peripheral power-down enabled nothing else
+ * wakes the chip. */
 static void wake_on_button(void *)
 {
     esp_sleep_enable_ext1_wakeup_io(1ULL << CONFIG_LK_GPIO_BUTTON, ESP_EXT1_WAKEUP_ANY_LOW);

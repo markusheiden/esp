@@ -413,8 +413,11 @@ static void pwm_in_sleep(bool keep)
     esp_sleep_sub_mode_config(ESP_SLEEP_DIG_USE_XTAL_MODE, keep);
     esp_sleep_clock_config(ESP_SLEEP_CLOCK_LEDC, gate);
     esp_sleep_clock_config(ESP_SLEEP_CLOCK_IOMUX, gate);
-    /* counted, like the calls of the ADC driver */
-    esp_sleep_pd_config(ESP_PD_DOMAIN_TOP, keep ? ESP_PD_OPTION_ON : ESP_PD_OPTION_OFF);
+    /* Counted, like the calls of the ADC driver. Always both domains: after a sleep without TOP, ESP-IDF no longer
+     * saves the radio's registers in a sleep with TOP on but MODEM off, and the chip crashes (version 1, fw 0.4.9). */
+    const auto power = keep ? ESP_PD_OPTION_ON : ESP_PD_OPTION_OFF;
+    esp_sleep_pd_config(ESP_PD_DOMAIN_MODEM, power);
+    esp_sleep_pd_config(ESP_PD_DOMAIN_TOP, power);
 }
 #endif
 

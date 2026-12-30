@@ -5,8 +5,7 @@
  * Switching off: PWM hardware fade to 0 -> then BOOST_EN=0 (timer).
  * While the boost is on, light sleep is blocked by a PM lock (LEDC does not keep running
  * reliably in light sleep; the LEDs draw many times the MCU current anyway).
- * When off, R10/R19 (pull-downs) hold both pins safely low. The peripheral domain with LEDC then loses its power in
- * light sleep; ESP-IDF restores the registers after waking up.
+ * When off, R10/R19 (pull-downs) hold both pins safely low.
  *
  * Additionally:
  *   - brightness cap with a weak battery (cap in %, faded smoothly)
@@ -330,7 +329,6 @@ esp_err_t light_driver_init()
     c.timer_sel = k_timer;
     c.duty = 0;
     c.hpoint = 0;
-    c.sleep_mode = LEDC_SLEEP_MODE_NO_ALIVE_ALLOW_PD; /* the default keeps the peripheral domain powered in standby */
     ESP_ERROR_CHECK(ledc_channel_config(&c));
     ESP_ERROR_CHECK(ledc_fade_func_install(0));
 

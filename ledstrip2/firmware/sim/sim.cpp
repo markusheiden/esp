@@ -54,14 +54,14 @@ static std::vector<std::pair<double,std::function<void()>>> g_ev; static size_t 
 static int g_lock=0; static double g_awake_ms=0; /* PM lock against light sleep */
 static void vTaskDelay(uint32_t ms){ for(uint32_t k=0;k<ms;k++){ step(1); if(g_lock&&T>g_end-1000) g_awake_ms++; while(g_evi<g_ev.size()&&g_ev[g_evi].first<=T){ g_ev[g_evi++].second(); } if(T>=g_end) throw Stop(); } }
 /* light sleep */
-enum {ESP_SLEEP_DIG_USE_XTAL_MODE, ESP_SLEEP_CLOCK_LEDC=0, ESP_SLEEP_CLOCK_IOMUX=1, ESP_SLEEP_CLOCK_OPTION_GATE=0, ESP_SLEEP_CLOCK_OPTION_UNGATE=1, ESP_PD_DOMAIN_TOP=0, ESP_PD_OPTION_OFF=0, ESP_PD_OPTION_ON=1};
-static int g_xtal=0, g_icg[2]={0,0}, g_top=0; static bool g_bad=false;
+enum {ESP_SLEEP_DIG_USE_XTAL_MODE, ESP_SLEEP_CLOCK_LEDC=0, ESP_SLEEP_CLOCK_IOMUX=1, ESP_SLEEP_CLOCK_OPTION_GATE=0, ESP_SLEEP_CLOCK_OPTION_UNGATE=1, ESP_PD_DOMAIN_TOP=0, ESP_PD_DOMAIN_MODEM=1, ESP_PD_OPTION_OFF=0, ESP_PD_OPTION_ON=1};
+static int g_xtal=0, g_icg[2]={0,0}, g_pd[2]={0,0}; static bool g_bad=false;
 static void bad(const char*what){ if(!g_bad) printf("   ERROR at %.0f ms: %s\n",T,what); g_bad=true; }
 static void esp_pm_lock_acquire(void*){ if(++g_lock!=1) bad("lock taken twice"); }
 static void esp_pm_lock_release(void*){ if(--g_lock!=0) bad("lock released twice"); }
 static void esp_sleep_sub_mode_config(int,bool on){ g_xtal+=on?1:-1; }
 static void esp_sleep_clock_config(int c,int o){ g_icg[c]+=o?1:-1; }
-static void esp_sleep_pd_config(int,int o){ g_top+=o?1:-1; }
+static void esp_sleep_pd_config(int d,int o){ g_pd[d]+=o?1:-1; }
 static void check_sleep(); /* below, needs the variables of the driver */
 static uint32_t ulTaskNotifyTake(int,uint32_t ms){ for(uint32_t t=0;!g_notify;t++){ if(t>=ms) return 0; if(!g_lock) check_sleep(); vTaskDelay(1); } g_notify=0; return 1; }
 static void xTaskNotifyGive(TaskHandle_t){ g_notify++; }
@@ -76,7 +76,8 @@ static double g_adc_err=0; static const double k_adc_err[]={7,8,12,23}, k_adc_to
 static void isense_set_atten(adc_atten_t);
 #include "body.inc"
 static void isense_set_atten(adc_atten_t a){ if(a!=s_atten_i&&!g_quiet) LOG("range of the current measurement %d -> %d",s_atten_i,a); s_atten_i=a; }
-static void check_sleep(){ const bool all=g_xtal==1&&g_icg[0]==1&&g_icg[1]==1&&g_top==1, none=!g_xtal&&!g_icg[0]&&!g_icg[1]&&!g_top;
+static void check_sleep(){ if(g_pd[0]!=g_pd[1]) bad("only one power domain kept on");
+  const bool all=g_xtal==1&&g_icg[0]==1&&g_icg[1]==1&&g_pd[0]==1, none=!g_xtal&&!g_icg[0]&&!g_icg[1]&&!g_pd[0];
   if(!m_en){ if(!none||s_hold_pins) bad("something kept on in standby"); return; }
   if(s_chopping?!all||s_hold_pins:!none||!s_hold_pins) bad("PWM or pins not kept in light sleep"); }
 static int adc_mv1(adc_channel_t ch){ double n=(rand()%200-100)/100.0; double v= m_vled*1000*470/1470;
@@ -84,7 +85,7 @@ static int adc_mv1(adc_channel_t ch){ double n=(rand()%200-100)/100.0; double v=
 static int adc_uv(adc_channel_t ch,adc_atten_t,adc_cali_handle_t,int n){ int a=0; for(int i=0;i<n;i++) a+=adc_mv1(ch); return a*1000/n; }
 static void cmd(uint8_t level,uint32_t ms){ uint32_t l=level; s_cmd_target=l?(uint32_t)std::max<uint64_t>(1,(uint64_t)l*l*k_b_max/(254u*254u)):0; s_cmd_fade_ms=ms; s_cmd_gen++; xTaskNotifyGive(nullptr); }
 static void run(const char*name,Strip st,int imax,std::vector<std::pair<double,std::function<void()>>> ev,double end){
-  g_strip=st; s_imax_ma=imax; T=0; g_ev=ev; g_evi=0; g_end=end; g_notify=0; g_fault=false; m_en=false; da=db=0; m_is=0; g_peak=0; g_trips=0; s_cmd_target=0; s_cmd_mix=500; s_kind=0; s_v_at_min_mv=0; s_dac_code=0xFFFF; g_period=k_period; g_lock=g_xtal=g_icg[0]=g_icg[1]=g_top=0; g_awake_ms=0; g_bad=false; s_hold_pins=false;
+  g_strip=st; s_imax_ma=imax; T=0; g_ev=ev; g_evi=0; g_end=end; g_notify=0; g_fault=false; m_en=false; da=db=0; m_is=0; g_peak=0; g_trips=0; s_cmd_target=0; s_cmd_mix=500; s_kind=0; s_v_at_min_mv=0; s_dac_code=0xFFFF; g_period=k_period; g_lock=g_xtal=g_icg[0]=g_icg[1]=g_pd[0]=g_pd[1]=0; g_awake_ms=0; g_bad=false; s_hold_pins=false;
   printf("== %s (Imax %d)\n",name,imax); try{ strip_task(nullptr);}catch(Stop&){}
   bool t; double pk = (da?on_current(g_strip.a,t):0), pb=(db?on_current(g_strip.b,t):0);
   printf("   end: kind %d en %d fault %d  avg %.2f mA (on A %.1f / B %.1f mA, share A %.4f B %.4f)  vset %.2f V, highest current %.0f mA, trips %d, awake %.0f %%%s\n",s_kind.load(),m_en,g_fault,((m_en?pk:0)*da/g_period+(m_en?pb:0)*db/g_period)*1000,pk*1000,pb*1000,(double)da/g_period,(double)db/g_period,m_vset,g_peak*1000,g_trips,g_awake_ms/10,!m_en?"":s_chopping?" (rests with PWM)":" (rests with held pins)"); }

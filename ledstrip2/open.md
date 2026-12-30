@@ -108,10 +108,15 @@ and two savings in light sleep (the regulation checked in `firmware/sim/`):
   at 100 mA strip current). It looks at the strip every 250 ms.
 - **Standby:** the peripheral domain was never powered down, 85 instead of 25 µA (ESP32-H2 datasheet), about 15 % of a
   cell per year. ESP-IDF's ADC driver keeps it on as long as an ADC unit exists, the PWM driver by default. Version 1
-  had the same loss (fixed in its 0.4.8).
+  still has the same loss: its USB pull-up feeds VBUS through U6, which this board avoids (pin 5 of U6 open).
 
 Since firmware 0.3.7 (2026-12-30; builds, never run): every button press wakes the chip. Before, only the first press
 of each button after a start did, because `espressif/button` 4.2.3 switches the wake-up source off and never on again.
+
+Since firmware 0.3.8 (2026-12-30; builds, never run): while the strip is lit with a switching PWM, the radio's power
+domain stays on in light sleep together with the peripheral domain. Before, only the latter did, and the radio would have
+lost its registers after the first sleep in standby; the same mistake made version 1 restart every minute (0.4.9). A new
+firmware is now confirmed only after 5 minutes on Thread, otherwise the previous one starts again.
 
 ## Needs a part or a built board
 

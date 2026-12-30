@@ -32,18 +32,15 @@ enum { ADC_UNIT_1 = 0, ADC_ATTEN_DB_12 = 3, ADC_BITWIDTH_DEFAULT = 0 };
 struct adc_cali_curve_fitting_config_t { int unit_id, chan, atten, bitwidth; };
 struct adc_oneshot_unit_init_cfg_t { int unit_id; };
 struct adc_oneshot_chan_cfg_t { int atten, bitwidth; };
-inline bool sim_adc_open = false; /* must only exist during a measurement (standby current) */
 esp_err_t adc_oneshot_read(adc_oneshot_unit_handle_t, int channel, int *raw);
 inline esp_err_t adc_cali_create_scheme_curve_fitting(const adc_cali_curve_fitting_config_t *, adc_cali_handle_t *h) { *h = (void *)1; return ESP_OK; }
 inline esp_err_t adc_cali_raw_to_voltage(adc_cali_handle_t, int raw, int *mv) { *mv = raw; return ESP_OK; }
 inline esp_err_t adc_oneshot_io_to_channel(int io, int *unit, int *channel) { *unit = ADC_UNIT_1; *channel = io; return ESP_OK; }
-inline esp_err_t adc_oneshot_new_unit(const adc_oneshot_unit_init_cfg_t *, adc_oneshot_unit_handle_t *h) { *h = (void *)1; bool e = sim_adc_open; sim_adc_open = true; return e ? ESP_FAIL : ESP_OK; }
-inline esp_err_t adc_oneshot_del_unit(adc_oneshot_unit_handle_t) { sim_adc_open = false; return ESP_OK; }
+inline esp_err_t adc_oneshot_new_unit(const adc_oneshot_unit_init_cfg_t *, adc_oneshot_unit_handle_t *h) { *h = (void *)1; return ESP_OK; }
 inline esp_err_t adc_oneshot_config_channel(adc_oneshot_unit_handle_t, int, const adc_oneshot_chan_cfg_t *) { return ESP_OK; }
 
 /* GPIO */
 typedef int gpio_num_t;
-enum { GPIO_NUM_NC = -1 };
 enum { GPIO_MODE_INPUT, GPIO_MODE_OUTPUT, GPIO_MODE_OUTPUT_OD };
 enum { GPIO_PULLUP_DISABLE = 0, GPIO_PULLDOWN_DISABLE = 0, GPIO_PULLDOWN_ENABLE = 1 };
 struct gpio_config_t { uint64_t pin_bit_mask; int mode, pull_up_en, pull_down_en; };
@@ -59,9 +56,8 @@ inline esp_err_t gpio_pulldown_dis(int) { return ESP_OK; }
 /* LEDC (PWM) */
 typedef int ledc_mode_t, ledc_channel_t, ledc_timer_t, ledc_timer_bit_t;
 enum { LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0 = 0, LEDC_TIMER_0 = 0, LEDC_TIMER_12_BIT = 12, LEDC_AUTO_CLK = 0, LEDC_FADE_NO_WAIT = 0 };
-enum { LEDC_SLEEP_MODE_NO_ALIVE_NO_PD, LEDC_SLEEP_MODE_NO_ALIVE_ALLOW_PD };
 struct ledc_timer_config_t { int speed_mode, duty_resolution, timer_num, freq_hz, clk_cfg; };
-struct ledc_channel_config_t { int gpio_num, speed_mode, channel, timer_sel, duty, hpoint, sleep_mode; };
+struct ledc_channel_config_t { int gpio_num, speed_mode, channel, timer_sel, duty, hpoint; };
 esp_err_t ledc_fade_stop(int, int);
 uint32_t ledc_get_duty(int, int);
 esp_err_t ledc_set_duty(int, int, uint32_t duty);
@@ -76,9 +72,6 @@ struct usb_serial_jtag_pull_override_vals_t { bool dp_pu, dm_pu, dp_pd, dm_pd; }
 inline void usb_serial_jtag_ll_phy_enable_pull_override(const usb_serial_jtag_pull_override_vals_t *) {}
 inline void usb_serial_jtag_ll_phy_disable_pull_override() {}
 void usb_serial_jtag_ll_phy_enable_pad(bool on);
-inline struct { struct { int pad_pull_override; } conf0; } USB_SERIAL_JTAG;
-enum { ESP_PD_DOMAIN_TOP, ESP_PD_OPTION_ON };
-inline esp_err_t esp_sleep_pd_config(int, int) { return ESP_OK; }
 typedef void *esp_pm_lock_handle_t;
 enum { ESP_PM_NO_LIGHT_SLEEP };
 struct esp_pm_sleep_cbs_register_config_t { esp_err_t (*enter_cb)(int64_t, void *); esp_err_t (*exit_cb)(int64_t, void *); };

@@ -46,16 +46,15 @@
  * VBUS_SENSE (GPIO4) cannot wake the chip while light sleep powers the peripherals down, only GPIO8..14 can. The check
  * costs little: its timer never wakes the chip, it runs when the radio poll does (skip_unhandled_events).
  *
- * Standby: the ADC unit exists only during a measurement (read_mv). ESP-IDF keeps the peripheral domain powered in
- * light sleep as long as a unit exists: 85 instead of 25 uA (ESP32-H2 datasheet). Without its power the USB controller
- * forgets that its pull-up is off, see usb_pads_after_sleep() and watch_vbus_feed().
+ * Known loss: ESP-IDF keeps the peripheral and radio domains powered in light sleep as long as an ADC unit exists (85
+ * instead of 25 uA, ESP32-H2 datasheet). Do not simply delete the unit after each measurement: the USB controller then
+ * forgets in every sleep that its pull-up is off, and VBUS rises again (0.4.8 and 0.4.9, see CLAUDE.md).
  */
 #include <esp_adc/adc_cali.h>
 #include <esp_adc/adc_cali_scheme.h>
 #include <esp_adc/adc_oneshot.h>
 #include <driver/gpio.h>
 #include <hal/usb_serial_jtag_ll.h>
-#include <esp_sleep.h>
 #include <esp_rom_sys.h>
 #include <esp_log.h>
 #include <esp_pm.h>
@@ -77,7 +76,7 @@ using namespace chip::app::Clusters;
 
 static const char *TAG = "battery";
 
-static bool s_ready = false;        /* battery_init() has set up the measurement */
+static adc_oneshot_unit_handle_t s_adc = nullptr;
 static adc_channel_t s_ch_vbat, s_ch_vbus, s_ch_done;
 static adc_cali_handle_t s_cali_vbat = nullptr, s_cali_vbus = nullptr, s_cali_done = nullptr;
 static uint16_t s_endpoint = 0;
@@ -196,45 +195,20 @@ static adc_cali_handle_t make_cali(adc_channel_t ch)
     return h;
 }
 
-/* pulldown: measure against the internal pull-down of this pin (setting up the channel switches it off) */
-static int read_mv(adc_channel_t ch, adc_cali_handle_t cali, gpio_num_t pulldown = GPIO_NUM_NC)
+static int read_mv(adc_channel_t ch, adc_cali_handle_t cali)
 {
-    static int s_last_mv[8] = {};   /* per channel, in case the ADC is not available */
-    adc_oneshot_unit_handle_t adc = nullptr;
-    adc_oneshot_unit_init_cfg_t ucfg = {};
-    ucfg.unit_id = ADC_UNIT_1;
-    esp_err_t err = adc_oneshot_new_unit(&ucfg, &adc);
-    if (err == ESP_OK) {
-        adc_oneshot_chan_cfg_t ccfg = {};
-        ccfg.atten = ADC_ATTEN_DB_12;
-        ccfg.bitwidth = ADC_BITWIDTH_DEFAULT;
-        err = adc_oneshot_config_channel(adc, ch, &ccfg);
-        if (pulldown != GPIO_NUM_NC) {
-            gpio_pulldown_en(pulldown);
-            esp_rom_delay_us(200);
-        }
-        int raw = 0, acc = 0;
-        const int n = 8;
-        if (err == ESP_OK) {
-            err = adc_oneshot_read(adc, ch, &raw); /* first conversion after power-on: not used */
-        }
-        for (int i = 0; i < n && err == ESP_OK; i++) {
-            int mv = 0;
-            err = adc_oneshot_read(adc, ch, &raw);
-            if (!cali || adc_cali_raw_to_voltage(cali, raw, &mv) != ESP_OK) {
-                mv = raw * 3300 / 4095; /* rough approximation without calibration */
-            }
+    int acc = 0;
+    const int n = 8;
+    for (int i = 0; i < n; i++) {
+        int raw = 0, mv = 0;
+        adc_oneshot_read(s_adc, ch, &raw);
+        if (cali && adc_cali_raw_to_voltage(cali, raw, &mv) == ESP_OK) {
             acc += mv;
-        }
-        adc_oneshot_del_unit(adc);
-        if (err == ESP_OK) {
-            s_last_mv[ch] = acc / n;
+        } else {
+            acc += raw * 3300 / 4095; /* rough approximation without calibration */
         }
     }
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "ADC channel %d: error 0x%x, using the last value", (int)ch, err);
-    }
-    return s_last_mv[ch];
+    return acc / n;
 }
 
 /* Unloaded Vbat -> percent 0..100 */
@@ -476,9 +450,11 @@ static void update_attr(uint32_t attr_id, esp_matter_attr_val_t v)
 static bool therm_wired()
 {
     gpio_num_t pin = (gpio_num_t)CONFIG_LK_GPIO_DONE_STAT;
-    int mv = read_mv(s_ch_done, s_cali_done, pin); /* leaves the pin analog, without pull-up */
+    gpio_pullup_dis(pin);
+    gpio_pulldown_en(pin);
+    esp_rom_delay_us(200);
+    int mv = read_mv(s_ch_done, s_cali_done);
     gpio_pulldown_dis(pin);
-    gpio_set_direction(pin, GPIO_MODE_INPUT);
     return mv > k_therm_min_mv;
 }
 
@@ -590,46 +566,14 @@ static void usb_pads(bool usb)
     }
 }
 
-/* Light sleep powers the USB controller down, which resets its registers; ESP-IDF restores only the pads.
+/* Light sleep may power the USB controller down, which resets its registers; ESP-IDF restores only the pads.
  * Runs in the idle task after every wake-up. */
-static uint32_t s_sleeps = 0, s_sleeps_off = 0; /* light sleeps on battery, those without peripheral power */
-
-static esp_err_t IRAM_ATTR usb_pads_after_sleep(int64_t slept_us, void *)
+static esp_err_t IRAM_ATTR usb_pads_after_sleep(int64_t, void *)
 {
     if (!s_usb_pads_on) {
-        if (slept_us > 0) {
-            s_sleeps++;
-            s_sleeps_off += !USB_SERIAL_JTAG.conf0.pad_pull_override; /* lost only with the power */
-        }
         usb_pads_apply();
     }
     return ESP_OK;
-}
-
-/* After every wake-up the pull-up on D+ is on until usb_pads_after_sleep() runs, and feeds VBUS for that long. How
- * high VBUS gets has not been measured (estimate 0.2..0.9 V). A USB-C port switches VBUS on only below 0.8 V: if it
- * gets near that, the peripheral domain keeps its power in light sleep again, until the next restart. */
-static constexpr int k_vbus_feed_max_mv = 600;
-static constexpr double k_vbus_fall_s = 60; /* VBUS has discharged so long after unplugging */
-static double s_battery_since_s = 0;
-static int s_vbus_feed_mv = 0;              /* highest VBUS seen on battery */
-static bool s_keep_peripherals = false;
-
-static void watch_vbus_feed(int vbus_mv, bool usb)
-{
-    if (usb) {
-        s_battery_since_s = now_s();
-        return;
-    }
-    if (now_s() - s_battery_since_s < k_vbus_fall_s) {
-        return;
-    }
-    s_vbus_feed_mv = vbus_mv > s_vbus_feed_mv ? vbus_mv : s_vbus_feed_mv;
-    if (vbus_mv > k_vbus_feed_max_mv && !s_keep_peripherals) {
-        s_keep_peripherals = true;
-        esp_sleep_pd_config(ESP_PD_DOMAIN_TOP, ESP_PD_OPTION_ON);
-        ESP_LOGW(TAG, "Vbus=%d mV on battery: peripherals keep their power in light sleep", vbus_mv);
-    }
 }
 
 /* Keep the chip awake while USB power is present (see header). After plugging in it takes up to
@@ -671,7 +615,6 @@ static void measure_and_publish(intptr_t after_load_change)
 {
     int vbus = read_mv(s_ch_vbus, s_cali_vbus) * 2;
     bool usb = vbus > 3000;
-    watch_vbus_feed(vbus, usb);
     if (usb == s_last_usb && now_s() - s_measured_s < k_max_skip_s &&
         (now_s() < s_settled_s || light_driver_is_identifying())) {
         return; /* the load timer follows */
@@ -783,11 +726,6 @@ static void measure_and_publish(intptr_t after_load_change)
              " permille R=%" PRId32 " mOhm chain=%d mA%s remaining=%" PRIu32 " min", vbat, vrest, pct, vbus, usb, state,
              s_charge_hold ? " (paused)" : "", level, load / 1000, s_r_mohm, (int)s_estimate.m.chain_ma,
              s_estimate.learned ? "" : " (default)", runtime.is_null() ? 0 : runtime.value() / 60);
-    if (usb && s_sleeps > 0) {
-        ESP_LOGI(TAG, "On battery since the start: peripherals without power in %" PRIu32 " of %" PRIu32
-                 " light sleeps, Vbus up to %d mV%s", s_sleeps_off, s_sleeps, s_vbus_feed_mv,
-                 s_keep_peripherals ? " (too high, power kept since)" : "");
-    }
 
     store_voltage(vbat);
     /* BatPercentRemaining is in half percent (0..200) */
@@ -811,9 +749,7 @@ static void load_timer_cb(void *)
 /* Runs in the Matter thread: full measurement only when the USB state changed */
 static void usb_check_work(intptr_t)
 {
-    int vbus = read_mv(s_ch_vbus, s_cali_vbus) * 2;
-    bool usb = vbus > 3000;
-    watch_vbus_feed(vbus, usb);
+    bool usb = read_mv(s_ch_vbus, s_cali_vbus) * 2 > 3000;
     if (usb != s_last_usb) {
         ESP_LOGI(TAG, "USB %s", usb ? "plugged in" : "unplugged");
         measure_and_publish(0);
@@ -827,7 +763,7 @@ static void usb_check_cb(void *)
 
 void battery_notify_switch_on()
 {
-    if (!s_ready) {
+    if (!s_adc) {
         return;
     }
     s_learn_rest_mv = 0;
@@ -866,17 +802,26 @@ esp_err_t battery_init()
         ESP_LOGE(TAG, "Sense pins must be on ADC1");
         return ESP_ERR_INVALID_ARG;
     }
+    adc_oneshot_unit_init_cfg_t ucfg = {};
+    ucfg.unit_id = ADC_UNIT_1;
+    ESP_ERROR_CHECK(adc_oneshot_new_unit(&ucfg, &s_adc));
+    adc_oneshot_chan_cfg_t ccfg = {};
+    ccfg.atten = ADC_ATTEN_DB_12;
+    ccfg.bitwidth = ADC_BITWIDTH_DEFAULT;
+    ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc, s_ch_vbat, &ccfg));
+    ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc, s_ch_vbus, &ccfg));
     s_cali_vbat = make_cali(s_ch_vbat);
     s_cali_vbus = make_cali(s_ch_vbus);
-    /* DONE_STAT is a digital input that therm_wired() also measures */
+    /* DONE_STAT is a digital input that therm_wired() also measures. The ADC setup leaves the pin analog. */
     adc_unit_t u3;
     ESP_ERROR_CHECK(adc_oneshot_io_to_channel(CONFIG_LK_GPIO_DONE_STAT, &u3, &s_ch_done));
     if (u3 != ADC_UNIT_1) {
         ESP_LOGE(TAG, "DONE_STAT must be on ADC1");
         return ESP_ERR_INVALID_ARG;
     }
+    ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc, s_ch_done, &ccfg));
     s_cali_done = make_cali(s_ch_done);
-    s_ready = true;
+    gpio_set_direction((gpio_num_t)CONFIG_LK_GPIO_DONE_STAT, GPIO_MODE_INPUT);
     ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "usb_power", &s_usb_pm_lock));
     esp_pm_sleep_cbs_register_config_t sleep_cbs = {};
     sleep_cbs.exit_cb = usb_pads_after_sleep;

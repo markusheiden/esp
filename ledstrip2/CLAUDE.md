@@ -31,8 +31,8 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   the holder's two mounting holes removed (MPD drawing: optional screw holes, no pegs; held by its pins; back on the board since 2026-12-19); the owner does not want to route by hand,
   so the generated board must come out complete.
   0.2 mm clearance was asked for and tried, but is not routable with U7/U8 (0.4 mm pitch): stays 0.15 mm.
-- `firmware/`: written from the datasheets, builds as Dimmable Light (0x1a8a70 bytes) and as Colour Temperature
-  Light (0x1aa110 bytes; 11 % of the OTA partition free; version 0.3.7, 2026-12-30). Open points of the review: `open.md`. **Never run on hardware.** Bring-up order:
+- `firmware/`: written from the datasheets, builds as Dimmable Light (0x1a8b50 bytes) and as Colour Temperature
+  Light (0x1aa200 bytes; 11 % of the OTA partition free; version 0.3.8, 2026-12-30). Open points of the review: `open.md`. **Never run on hardware.** Bring-up order:
   `docs/bring-up.md`.
 - The owner will not measure a strip (2026-12-17): the device has to work with the usual two-wire strings sold in
   Germany. Envelope and sources: `requirements.md`, *Strip envelope*. Consequence in firmware: the
@@ -65,7 +65,8 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   would cost standby current); hence the PWM from the 32 MHz crystal, 10 bit.
 - **The ADC unit exists only during a measurement** (`adc_uv()`): ESP-IDF keeps the TOP and modem domains on in light
   sleep as long as a unit exists (`adc_oneshot.c`), and LEDC does so with its default sleep mode: 85 instead of 25 µA.
-  Do not create a permanent unit again. Version 1 had the same loss until its 0.4.8.
+  Do not create a permanent unit again. Keep TOP and MODEM on or off together (0.3.8): with TOP on and MODEM off after
+  a sleep in standby the radio loses its registers (version 1, 0.4.9: restart every minute; `../ledstrip/CLAUDE.md`).
 - **Buttons wake the chip through EXT1** (0.3.7): `espressif/button` 4.2.3 switches that off at a pin's first press and
   never on again; `wake_on_buttons()` does it when all buttons are idle. Not needed any more once the component does it
   (upstream `master` did not on 2026-12-30).
