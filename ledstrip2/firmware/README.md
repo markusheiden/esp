@@ -5,10 +5,10 @@
 
 Matter over Thread firmware for the version 2 board (ESP32-H2). The device is a **Dimmable Light** or, as a build option, a **Colour Temperature Light** (`LK_COLOR_TEMPERATURE_LIGHT=y`), each with a **Power Source** cluster (rechargeable battery). It runs as a Matter ICD, i.e. a sleepy end device.
 
-Version 0.3.2 builds with esp-matter `main` @ `d6e9332` and ESP-IDF **v6.0.2**, in both variants (1.71 MB, 87 % of the OTA partition).
+Version 0.3.3 builds with esp-matter `main` @ `3e14318` (Matter 1.7) and ESP-IDF **v6.0.2**, in both variants (1.73 MB, 88 % of the OTA partition).
 
 ## Setup, build & flash
-As in [version 1](../../ledstrip/firmware/README.md), but run `idf.py` in `ledstrip2/firmware`. This firmware uses the same Matter SDK fix: run `ledstrip/firmware/patches/apply.sh` once, otherwise the build stops.
+As in [version 1](../../ledstrip/firmware/README.md), but run `idf.py` in `ledstrip2/firmware`.
 
 Differences from version 1: product ID **0x8002**, serial numbers `LK2-001…`, OTA image `build/ledstrip2-ota.bin`, hardware version 2. Generate the factory partitions with `factory/gen_factory.sh` in this folder (for the Colour Temperature Light: `DEVICE_TYPE=0x010C factory/gen_factory.sh`). `factory/out/` is git-ignored (passcodes, keys).
 

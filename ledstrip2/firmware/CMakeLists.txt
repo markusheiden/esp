@@ -8,16 +8,16 @@ endif(NOT DEFINED ENV{ESP_MATTER_PATH})
 # Firmware version. PROJECT_VER_NUMBER must increase with every OTA release (Matter only
 # compares the number). Bump it here in the release commit; deliberately no override via -D or
 # environment variable, which would stick in the CMake cache and later builds would carry the old version.
-set(PROJECT_VER "0.3.2")
-set(PROJECT_VER_NUMBER 5)
+set(PROJECT_VER "0.3.3")
+set(PROJECT_VER_NUMBER 6)
 
 set(ESP_MATTER_PATH $ENV{ESP_MATTER_PATH})
 set(MATTER_SDK_PATH ${ESP_MATTER_PATH}/connectedhomeip/connectedhomeip)
 
-# The SDK needs the fixes in ../../ledstrip/firmware/patches (shared SDK checkout)
+# Older SDKs leak handshake exchanges until the node is unreachable (connectedhomeip #74348)
 file(READ "${MATTER_SDK_PATH}/src/messaging/ExchangeHolder.h" exchange_holder)
 if(NOT exchange_holder MATCHES "HandleConnectionAttemptComplete")
-    message(FATAL_ERROR "Matter SDK not patched: run ledstrip/firmware/patches/apply.sh once")
+    message(FATAL_ERROR "Matter SDK too old: update esp-matter to the version in ledstrip/firmware/README.md")
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)

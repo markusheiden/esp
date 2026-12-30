@@ -34,7 +34,7 @@ permissions:
 env:
   # Keep in sync with ledstrip/firmware/README.md ("Built with ...").
   IDF_VERSION: v6.0.2
-  ESP_MATTER_SHA: d6e93328ea79c30e80760d2f635b136309f05294
+  ESP_MATTER_SHA: 3e143180830c8ded564014b975ec0d278a8f3061
   IDF_PATH: /home/runner/esp/esp-idf
   IDF_TOOLS_PATH: /home/runner/esp/idf-tools
   ESP_MATTER_PATH: /home/runner/esp/esp-matter
@@ -156,8 +156,6 @@ jobs:
           python -m pip install -q -r "$ESP_MATTER_PATH/requirements.txt"
           # gn from esp-matter's Pigweed environment first (as in the local setup).
           export PATH="$ESP_MATTER_PATH/connectedhomeip/connectedhomeip/.environment/cipd/packages/pigweed:$PATH"
-          # Fixes for the Matter SDK; not part of the cached checkout.
-          patches/apply.sh
           ccache --zero-stats
           idf.py build
           idf.py merge-bin

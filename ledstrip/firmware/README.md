@@ -4,7 +4,7 @@
 
 Matter over Thread firmware for the [version 1 board](../README.md) (ESP32-H2). The device is a **Dimmable Light** with a **Power Source** cluster (rechargeable battery) and runs as a Matter ICD, i.e. a sleepy end device.
 
-Built with esp-matter `main` @ `d6e9332` (2026-11-27) and ESP-IDF **v6.0.2**.
+Built with esp-matter `main` @ `3e14318` (2026-12-29, Matter 1.7) and ESP-IDF **v6.0.2**.
 
 ## Setup (one-time)
 Locally under `~/esp` (next to a possibly existing ESP-IDF 5.5.x):
@@ -14,14 +14,12 @@ git clone --depth 1 --branch v6.0.2 --recursive --shallow-submodules https://git
 cd esp-idf-v6.0.2 && ./install.sh esp32h2 && cd ..
 
 git clone https://github.com/espressif/esp-matter.git && cd esp-matter
-git checkout d6e9332            # or newer; then check the required IDF version in the README
+git checkout 3e14318            # or newer; then check the required IDF version in the README
 git submodule update --init --depth 1
 cd connectedhomeip/connectedhomeip && ./scripts/checkout_submodules.py --platform esp32 linux --shallow && cd ../..
 ./install.sh
-
-. ./export.sh && <this repository>/ledstrip/firmware/patches/apply.sh     # fixes for the Matter SDK, safe to repeat; the build stops without them
 ```
-On Apple Silicon, `install.sh` needs Rosetta (`softwareupdate --install-rosetta`), because `zap-cli` is only available as an x86 binary. With it, it builds the host tools chip-tool and chip-cert into `connectedhomeip/connectedhomeip/out/host`. Without Rosetta use `./install.sh --no-host-tool`; the firmware itself does not need the host tools.
+`install.sh` also builds the host tools chip-tool and chip-cert into `connectedhomeip/connectedhomeip/out/host`. The firmware itself does not need them; skip them with `./install.sh --no-host-tool`.
 
 ## Build & flash
 ```bash
@@ -35,7 +33,7 @@ idf.py -p /dev/cu.usbmodem* flash monitor     # USB-C directly (USB-Serial-JTAG 
 ```
 If the chip does not enter download mode: hold BOOT, press RESET briefly, release BOOT.
 
-The app is about 1.69 MB, which is 86 % of the OTA partition (1.875 MB) at log level INFO.
+The app is about 1.71 MB, which is 87 % of the OTA partition (1.875 MB) at log level INFO.
 
 > [!IMPORTANT]
 > Each board also needs its own factory partition with the pairing code, flashed once. Without it, the board cannot be paired. See [Factory data and commissioning](../docs/commissioning.md).
@@ -71,4 +69,3 @@ Changeable via `idf.py menuconfig` → *Fairy light driver*.
 - `main/diag.cpp`: reset reasons, Thread detaches and previous uptime in RTC memory, printed at startup
 - `sdkconfig.defaults`: H2, Thread MTD, light sleep, ICD parameters, VID/PID, OTA image, rollback
 - `factory/gen_factory.sh`: creates the factory partitions
-- `patches/`: fixes for the Matter SDK
