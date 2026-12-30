@@ -53,12 +53,13 @@ Questions, problems or ideas? Please [open an issue](https://github.com/markushe
 
 | Part | License |
 |---|---|
-| Software: `firmware/`, `kicad/generator/` and `case/case.py` of both versions, and all other code | [Apache License 2.0](LICENSE-APACHE) (`Apache-2.0`) |
-| Hardware: KiCad schematic, PCB, symbols, footprints, BOM and fabrication outputs in `ledstrip/kicad/` and `ledstrip2/kicad/`, and the case designs in `ledstrip/case/` and `ledstrip2/case/` | [CERN Open Hardware Licence v2 – Permissive](LICENSE-CERN-OHL-P) (`CERN-OHL-P-2.0`) |
+| **Software:** all code and scripts, i.e. `firmware/`, the scripts in `kicad/generator/` and `case/case.py` of both versions, and everything else that is not hardware, such as the documentation | [Apache License 2.0](LICENSE-APACHE) (`Apache-2.0`) |
+| **Hardware:** the board designs in `kicad/` of both versions (all KiCad files, parts lists, board images and manufacturing data) and the case designs in `case/` (STL files and images) | [CERN Open Hardware Licence v2 – Permissive](LICENSE-CERN-OHL-P) (`CERN-OHL-P-2.0`) |
 
 Copyright 2026 Markus Heiden.
 
 Source location: https://github.com/markusheiden/esp
 
-Third-party components (ESP-IDF, components in `managed_components/`, KiCad library parts)
-keep their own licenses.
+Third-party components keep their own licenses: ESP-IDF, esp-matter and the components they download, and the
+symbols and footprints taken from the [KiCad](https://www.kicad.org/libraries/license/) and
+[Espressif](https://github.com/espressif/kicad-libraries/blob/main/LICENSE.md) libraries (CC-BY-SA 4.0 with an exception for designs that use them).
