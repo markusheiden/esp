@@ -26,7 +26,7 @@ The hardware works: five boards have been built since December 2026. Pairing wit
 
 Not tested on a board yet:
 
-- installing an update over Matter, and the rollback
+- the rollback after a failed update over Matter
 - standby current
 - connecting a running board directly to a USB-C charger (works at a Mac since 0.3.1, [details](docs/behaviour.md#usb))
 - the optional [rework for permanent USB power](docs/permanent-usb.md)

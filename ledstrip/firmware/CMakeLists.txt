@@ -8,8 +8,8 @@ endif(NOT DEFINED ENV{ESP_MATTER_PATH})
 # Firmware version. PROJECT_VER_NUMBER must increase with every OTA release (Matter only
 # compares the number). Bump it here in the release commit; deliberately no override via -D or
 # environment variable, which would stick in the CMake cache and later builds would carry the old version.
-set(PROJECT_VER "0.4.6")
-set(PROJECT_VER_NUMBER 12)
+set(PROJECT_VER "0.4.8")
+set(PROJECT_VER_NUMBER 14)
 
 set(ESP_MATTER_PATH $ENV{ESP_MATTER_PATH})
 set(MATTER_SDK_PATH ${ESP_MATTER_PATH}/connectedhomeip/connectedhomeip)
