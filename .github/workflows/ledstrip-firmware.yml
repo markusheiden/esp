@@ -145,8 +145,8 @@ jobs:
           (cd connectedhomeip/connectedhomeip && ./scripts/checkout_submodules.py --platform esp32 linux --shallow)
           . "$IDF_PATH/export.sh"
           ./install.sh --no-host-tool
-          # The firmware build needs only gn from Pigweed's tools, and no git history: keep the cache small.
-          (cd connectedhomeip/connectedhomeip/.environment/cipd/packages && rm -rf arm pigweed/{bin,include,lib,libexec,share})
+          # The firmware build needs only gn from Pigweed's environment, and no git history: keep the cache small.
+          find connectedhomeip/connectedhomeip/.environment -mindepth 2 ! -type d ! -path '*/pigweed/gn' ! -path '*/build_overrides/*' -delete
           rm -rf .git ~/.cache/pip
 
       - name: Save esp-matter
