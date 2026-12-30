@@ -1,5 +1,7 @@
 # LED strip version 1
 
+[← Overview](../README.md)
+
 [![Firmware build](https://github.com/markusheiden/esp/actions/workflows/ledstrip-firmware.yml/badge.svg)](https://github.com/markusheiden/esp/actions/workflows/ledstrip-firmware.yml)
 
 A small battery-powered board that makes ordinary 4.5 V fairy lights (the kind that comes with a 3×AA battery box) a dimmable Matter light for Apple Home.
@@ -64,6 +66,10 @@ Not tested on a board yet:
 - [Permanent USB](docs/permanent-usb.md): optional rework for boards that stay plugged in
 - [OTA updates and releases](docs/ota-and-releases.md)
 - [Debugging and power measurement](docs/debugging.md)
+
+## Help
+
+Questions or problems? Please [open an issue](https://github.com/markusheiden/esp/issues).
 
 ## License
 

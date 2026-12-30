@@ -1,5 +1,7 @@
 # LED strip version 2 (work in progress)
 
+[← Overview](../README.md)
+
 > [!WARNING]
 > **Work in progress: please do not build this yet.** No board has been made, the firmware has never run on hardware, and nobody has reviewed the board layout. For a working device, use [version 1](../ledstrip/README.md).
 
@@ -50,6 +52,10 @@ Next steps: work through [Before ordering](docs/before-ordering.md) and the [ope
 - [Firmware behaviour](docs/behaviour.md): current regulation, strip detection, charging, battery
 - [Supported strips](docs/supported-strips.md)
 - [Bring-up](docs/bring-up.md): first steps with a real board
+
+## Help
+
+Questions or problems? Please [open an issue](https://github.com/markusheiden/esp/issues).
 
 ## License
 
