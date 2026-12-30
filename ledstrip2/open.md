@@ -83,11 +83,6 @@ errata: no traffic and ignore pulses for 1 ms). Still open:
    With such a cell the percentage would be off, and the 88 % that stand for "full" at 4.10 V need a second look.
    Not decided whether to make it a setting.
 
-3. **Buttons on battery.** Seen in the source on 2026-12-30, not tested: `espressif/button` 4.2.3 switches the EXT1
-   wake-up of a pin off after its first press and never on again. While the chip sleeps, a later short press is then
-   only noticed if it meets a radio poll (every 500 ms). Fix: switch it on again in the callback of
-   `iot_button_register_power_save_cb()`. Version 1 has the same fault.
-
 Since firmware 0.2.0 (2026-12-29; builds, never run): the fixes of version 1's firmware 0.2.0, bridge PWM at 23.4 kHz,
 the short-circuit test adapted to the bridge chip's own cut-off, a new test when the strip is unplugged or shorted
 while lit, and the DAC's EEPROM set to power-down once (the factory value drew about 0.2 mA until the first write).
@@ -113,7 +108,10 @@ and two savings in light sleep (the regulation checked in `firmware/sim/`):
   at 100 mA strip current). It looks at the strip every 250 ms.
 - **Standby:** the peripheral domain was never powered down, 85 instead of 25 µA (ESP32-H2 datasheet), about 15 % of a
   cell per year. ESP-IDF's ADC driver keeps it on as long as an ADC unit exists, the PWM driver by default. Version 1
-  uses both the same way and very likely has the same loss (seen in the source, not measured).
+  had the same loss (fixed in its 0.4.8).
+
+Since firmware 0.3.7 (2026-12-30; builds, never run): every button press wakes the chip. Before, only the first press
+of each button after a start did, because `espressif/button` 4.2.3 switches the wake-up source off and never on again.
 
 ## Needs a part or a built board
 

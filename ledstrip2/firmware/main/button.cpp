@@ -13,6 +13,7 @@
  * Everything goes through the Matter data model, so Apple Home sees the state.
  */
 #include <esp_log.h>
+#include <esp_sleep.h>
 #include <esp_timer.h>
 #include <esp_matter.h>
 #include <app/icd/server/ICDNotifier.h>
@@ -187,6 +188,16 @@ static button_handle_t make(int gpio)
     return handle;
 }
 
+/* Called when all buttons are released and idle again. espressif/button 4.2.3 switches the EXT1 wake-up of a pin off at
+ * its first press (a held button would keep waking the chip) and never on again; without the peripheral domain nothing
+ * else can wake the chip. */
+static void wake_on_buttons(void *)
+{
+    esp_sleep_enable_ext1_wakeup_io(1ULL << CONFIG_LK_GPIO_BUTTON | 1ULL << CONFIG_LK_GPIO_BUTTON_UP |
+                                        1ULL << CONFIG_LK_GPIO_BUTTON_DOWN | 1ULL << CONFIG_LK_GPIO_BUTTON_MODE,
+                                    ESP_EXT1_WAKEUP_ANY_LOW);
+}
+
 esp_err_t button_init(uint16_t endpoint_id)
 {
     s_endpoint = endpoint_id;
@@ -205,6 +216,9 @@ esp_err_t button_init(uint16_t endpoint_id)
     if (!on_off || !up || !down || !mode) {
         return ESP_FAIL;
     }
+    button_power_save_config_t power_save = {};
+    power_save.enter_power_save_cb = wake_on_buttons;
+    ESP_ERROR_CHECK(iot_button_register_power_save_cb(&power_save));
     button_event_args_t args = {};
     iot_button_register_cb(on_off, BUTTON_SINGLE_CLICK, nullptr, click_cb, nullptr);
     args.long_press.press_time = 10000;

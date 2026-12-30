@@ -2,9 +2,10 @@
  * Button on GPIO9 (BOOT):
  *   short press  -> chain on/off (via the Matter data model, so Apple Home sees the state)
  *   hold 10 s    -> factory reset (clears the Matter commissioning)
- * The button wakes the chip from light sleep (enable_power_save).
+ * The button wakes the chip from light sleep (enable_power_save and wake_on_button).
  */
 #include <esp_log.h>
+#include <esp_sleep.h>
 #include <esp_matter.h>
 #include <app/icd/server/ICDNotifier.h>
 #include <platform/PlatformManager.h>
@@ -46,6 +47,14 @@ static void reset_cb(void *, void *)
     esp_matter::factory_reset();
 }
 
+/* Called when the button is released and idle again. espressif/button 4.2.3 switches the EXT1 wake-up off at the first
+ * press (a held button would keep waking the chip) and never on again; without the peripheral domain nothing else can
+ * wake the chip. */
+static void wake_on_button(void *)
+{
+    esp_sleep_enable_ext1_wakeup_io(1ULL << CONFIG_LK_GPIO_BUTTON, ESP_EXT1_WAKEUP_ANY_LOW);
+}
+
 esp_err_t button_init(uint16_t endpoint_id)
 {
     s_endpoint = endpoint_id;
@@ -63,5 +72,8 @@ esp_err_t button_init(uint16_t endpoint_id)
     button_event_args_t args = {};
     args.long_press.press_time = 10000;
     iot_button_register_cb(handle, BUTTON_LONG_PRESS_START, &args, reset_cb, nullptr);
+    button_power_save_config_t power_save = {};
+    power_save.enter_power_save_cb = wake_on_button;
+    ESP_ERROR_CHECK(iot_button_register_power_save_cb(&power_save));
     return ESP_OK;
 }

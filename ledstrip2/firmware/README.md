@@ -5,7 +5,7 @@
 
 Matter over Thread firmware for the version 2 board (ESP32-H2). The device is a **Dimmable Light** or, as a build option, a **Colour Temperature Light** (`LK_COLOR_TEMPERATURE_LIGHT=y`), each with a **Power Source** cluster (rechargeable battery). It runs as a Matter ICD, i.e. a sleepy end device.
 
-Version 0.3.6 builds with esp-matter `main` @ `3e14318` (Matter 1.7) and ESP-IDF **v6.0.3**, in both variants (1.74 MB, 89 % of the OTA partition).
+Version 0.3.7 builds with esp-matter `main` @ `3e14318` (Matter 1.7) and ESP-IDF **v6.0.3**, in both variants (1.74 MB, 89 % of the OTA partition).
 
 ## Setup, build & flash
 As in [version 1](../../ledstrip/firmware/README.md), but run `idf.py` in `ledstrip2/firmware`.
