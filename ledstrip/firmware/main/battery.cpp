@@ -42,7 +42,9 @@
  * On battery the percentage and the weak-battery cap use Vbat + R x I; the cut-off uses the raw
  * loaded Vbat (the safe signal). On USB with the chain lit the battery current is unknown (the
  * charger supplies part of it), so the percentage holds the last value measured with the chain off.
- * While lit or on USB, USB is checked every LK_USB_CHECK_INTERVAL_S, so a change shows within seconds.
+ * USB is checked every LK_USB_CHECK_INTERVAL_S, so a change shows within seconds. No pin can do this with an interrupt:
+ * VBUS_SENSE (GPIO4) cannot wake the chip while light sleep powers the peripherals down, only GPIO8..14 can. The check
+ * costs little: its timer never wakes the chip, it runs when the radio poll does (skip_unhandled_events).
  */
 #include <esp_adc/adc_cali.h>
 #include <esp_adc/adc_cali_scheme.h>
@@ -79,8 +81,7 @@ static esp_timer_handle_t s_load_timer = nullptr;   /* debounced recomputation a
 static bool s_sync_off = false;                     /* inhibited at startup: report OnOff = off once Matter runs */
 static esp_pm_lock_handle_t s_usb_pm_lock = nullptr; /* no light sleep while USB power is present */
 static bool s_usb_awake = false;
-static esp_timer_handle_t s_usb_timer = nullptr;    /* USB check while the chain is lit */
-static bool s_usb_timer_on = false;
+static esp_timer_handle_t s_usb_timer = nullptr;    /* USB check between the measurements */
 static bool s_last_usb = false;
 static bool s_charging = false;                     /* at the last measurement */
 
@@ -571,8 +572,8 @@ static esp_err_t IRAM_ATTR usb_pads_after_sleep(int64_t, void *)
     return ESP_OK;
 }
 
-/* Keep the chip awake while USB power is present (see header). Checked at every measurement,
- * so after plugging in it takes up to one interval until the log and esptool work. */
+/* Keep the chip awake while USB power is present (see header). After plugging in it takes up to
+ * LK_USB_CHECK_INTERVAL_S and one radio poll until the log and esptool work. */
 static void keep_awake_on_usb(bool usb)
 {
     if (usb == s_usb_awake || !s_usb_pm_lock) {
@@ -722,18 +723,6 @@ static void measure_and_publish(intptr_t after_load_change)
              s_charge_hold ? " (paused)" : "", level, load / 1000, s_r_mohm, (int)s_estimate.m.chain_ma,
              s_estimate.learned ? "" : " (default)", runtime.is_null() ? 0 : runtime.value() / 60);
 
-    /* While lit: check USB often (usb_check_cb), so the percentage switches mode within seconds.
-     * On USB: so the pads are off soon after unplugging and the next USB-C port accepts the board. */
-    bool check = load > 0 || usb;
-    if (s_usb_timer && check != s_usb_timer_on) {
-        if (check) {
-            esp_timer_start_periodic(s_usb_timer, (uint64_t)CONFIG_LK_USB_CHECK_INTERVAL_S * 1000000ULL);
-        } else {
-            esp_timer_stop(s_usb_timer);
-        }
-        s_usb_timer_on = check;
-    }
-
     store_voltage(vbat);
     /* BatPercentRemaining is in half percent (0..200) */
     update_attr(PowerSource::Attributes::BatPercentRemaining::Id,
@@ -871,6 +860,7 @@ esp_err_t battery_start(uint16_t endpoint_id)
     args.name = "battery_usb";
     args.callback = usb_check_cb;
     ESP_ERROR_CHECK(esp_timer_create(&args, &s_usb_timer));
+    ESP_ERROR_CHECK(esp_timer_start_periodic(s_usb_timer, (uint64_t)CONFIG_LK_USB_CHECK_INTERVAL_S * 1000000ULL));
 
     /* First measurement right away, or when the restored light has faded in (the load timer did not exist yet) */
     double wait_s = s_settled_s - now_s();

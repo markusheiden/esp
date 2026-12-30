@@ -136,15 +136,15 @@ menu "Fairy light driver"
         int "Battery measurement interval (s)"
         default 60
     config LK_USB_CHECK_INTERVAL_S
-        int "USB plug check interval while the chain is lit or USB is connected (s)"
+        int "USB plug check interval (s)"
         range 1 60
         default 5
         help
-            While the chain is lit, USB power is checked this often, so that the battery
-            percentage switches between the corrected value (battery) and the held value (USB)
-            within a few seconds. While USB is connected, so that the USB pads are off soon after
-            unplugging (they would keep a USB-C port from switching its power on again).
-            Attributes are only updated when the USB state changes.
+            USB power is checked this often, so that the serial port and the charge state appear
+            soon after plugging in, and the USB pads are off soon after unplugging (they would
+            keep a USB-C port from switching its power on again). The check does not wake the
+            chip, it waits for the next radio poll (0.5 s). Estimated cost in standby: 2 uA at
+            5 s, 5 uA at 2 s. Attributes are only updated when the USB state changes.
     config LK_BAT_R_DEFAULT_MOHM
         int "Battery path resistance before the first learning (mOhm)"
         range 10 5000

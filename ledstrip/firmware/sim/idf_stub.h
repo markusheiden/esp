@@ -71,7 +71,7 @@ inline esp_err_t ledc_fade_func_install(int) { return ESP_OK; }
 struct usb_serial_jtag_pull_override_vals_t { bool dp_pu, dm_pu, dp_pd, dm_pd; };
 inline void usb_serial_jtag_ll_phy_enable_pull_override(const usb_serial_jtag_pull_override_vals_t *) {}
 inline void usb_serial_jtag_ll_phy_disable_pull_override() {}
-inline void usb_serial_jtag_ll_phy_enable_pad(bool) {}
+void usb_serial_jtag_ll_phy_enable_pad(bool on);
 typedef void *esp_pm_lock_handle_t;
 enum { ESP_PM_NO_LIGHT_SLEEP };
 struct esp_pm_sleep_cbs_register_config_t { esp_err_t (*enter_cb)(int64_t, void *); esp_err_t (*exit_cb)(int64_t, void *); };

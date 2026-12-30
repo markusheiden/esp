@@ -64,6 +64,7 @@ struct World {
     int early_off;         /* switched off with > 35 % left */
     double highest_off;    /* highest real charge at a switch-off, % */
     int during_fade;       /* measured Vbat while the load was changing */
+    double usb_delay;      /* longest time until the USB pads followed plugging in or unplugging, s */
     int level_n, level_wrong; /* charge levels reported on battery; more than 10 points off the possible one */
     double level_sum, level_worst;         /* off what the firmware's voltage curve gives for the unloaded cell */
     double level_real_sum, level_real_worst; /* off the real charge: also the error of that curve and of the ADC */
@@ -227,6 +228,10 @@ esp_err_t ledc_set_fade_time_and_start(int, int, uint32_t duty, uint32_t ms, int
     return ESP_OK;
 }
 
+static bool usb_pads_on = false;
+static double usb_t = 0; /* last plugged in or unplugged */
+void usb_serial_jtag_ll_phy_enable_pad(bool on) { usb_pads_on = on; }
+
 void vTaskDelay(int ms) { advance(w->t + ms / 1000.0); }
 
 struct SimTimer {
@@ -357,8 +362,8 @@ static void press(const Event &e)
             ramp.push_back({w->t + i * 0.05, ON, fmax(1, w->matter_level * i / 10)});
         }
         break;
-    case USB_IN: w->usb = true; break;
-    case USB_OUT: w->usb = false; break;
+    case USB_IN: w->usb = true; usb_t = w->t; break;
+    case USB_OUT: w->usb = false; usb_t = w->t; break;
     case RESET: reset_pressed = true; break;
     case IDENTIFY: identifying = true; light_driver_identify_start(); break;
     case IDENTIFY_END: light_driver_identify_stop(); identifying = false; break;
@@ -391,6 +396,9 @@ static void run_firmware(int start)
         bool event = w->next_event < events.size() && events[w->next_event].t < next;
         next = event ? events[w->next_event].t : next;
         advance(next);
+        if (usb_pads_on != w->usb) {
+            w->usb_delay = fmax(w->usb_delay, w->t - usb_t);
+        }
         if (event) {
             press(events[w->next_event++]);
         } else if (step) {
@@ -460,6 +468,8 @@ static bool level_ok()
 {
     return w->level_sum <= 5 * w->level_n && w->level_wrong <= 0.05 * w->level_n && w->level_real_sum <= 20 * w->level_n;
 }
+
+static bool usb_ok() { return w->usb_delay < CONFIG_LK_USB_CHECK_INTERVAL_S + 0.5; }
 
 /* ---------------------------------------------------------------- Scenarios with limits */
 
@@ -552,7 +562,7 @@ static bool run_scenario(const Scenario &s)
     bool ok = w->bad == 0 && w->last.learned == s.learns && w->highest_off < s.off_charge &&
               w->cap_releases < (s.special == ALWAYS_USB ? 500 : 50) && w->during_fade == 0 &&
               (w->last.r_mohm < 2.5 * 1000 * s.r_ohm || s.special == NEW_BOARD /* only estimated */) && level_ok() &&
-              fabs(w->level_worst) <= 20;
+              fabs(w->level_worst) <= 20 && usb_ok();
     if (s.learns) {
         ok = ok && fabs(log(current)) < log(s.current_off);
     }
@@ -643,7 +653,7 @@ static bool random_boards(int from, int to, bool print)
         random_board(seed);
         double median = runtime_ratio(.5);
         learned += w->last.learned;
-        bad += w->bad > 0;
+        bad += w->bad > 0 || !usb_ok();
         early += w->early_off;
         pumping += w->cap_releases > 100;
         if (median > 0) {
@@ -657,7 +667,7 @@ static bool random_boards(int from, int to, bool print)
                    expected_ma(), w->last.r_mohm, median, runtime_ratio(.05), runtime_ratio(.95), w->stores,
                    w->early_off, w->cap_releases, w->level_sum / fmax(1, w->level_n), w->level_worst,
                    100. * w->level_wrong / fmax(1, w->level_n), w->level_real_sum / fmax(1, w->level_n),
-                   w->level_real_worst, w->bad ? "  BAD" : "");
+                   w->level_real_worst, w->bad || !usb_ok() ? "  BAD" : "");
         }
     }
     if (medians.empty()) {
