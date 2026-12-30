@@ -4,14 +4,14 @@
 
 Matter over Thread firmware for the [version 1 board](../README.md) (ESP32-H2). The device is a **Dimmable Light** with a **Power Source** cluster (rechargeable battery) and runs as a Matter ICD, i.e. a sleepy end device.
 
-Built with esp-matter `main` @ `3e14318` (2026-12-29, Matter 1.7) and ESP-IDF **v6.0.2**.
+Built with esp-matter `main` @ `3e14318` (2026-12-29, Matter 1.7) and ESP-IDF **v6.0.3**.
 
 ## Setup (one-time)
 Locally under `~/esp` (next to a possibly existing ESP-IDF 5.5.x):
 ```bash
 cd ~/esp
-git clone --depth 1 --branch v6.0.2 --recursive --shallow-submodules https://github.com/espressif/esp-idf.git esp-idf-v6.0.2
-cd esp-idf-v6.0.2 && ./install.sh esp32h2 && cd ..
+git clone --depth 1 --branch v6.0.3 --recursive --shallow-submodules https://github.com/espressif/esp-idf.git esp-idf-v6.0.3
+cd esp-idf-v6.0.3 && ./install.sh esp32h2 && cd ..
 
 git clone https://github.com/espressif/esp-matter.git && cd esp-matter
 git checkout 3e14318            # or newer; then check the required IDF version in the README
@@ -23,7 +23,7 @@ cd connectedhomeip/connectedhomeip && ./scripts/checkout_submodules.py --platfor
 
 ## Build & flash
 ```bash
-. ~/esp/esp-idf-v6.0.2/export.sh && . ~/esp/esp-matter/export.sh
+. ~/esp/esp-idf-v6.0.3/export.sh && . ~/esp/esp-matter/export.sh
 # put gn from esp-matter before a gn possibly installed via Homebrew (Homebrew gn is x86_64; without Rosetta the CMake configuration fails otherwise)
 export PATH="$ESP_MATTER_PATH/connectedhomeip/connectedhomeip/.environment/cipd/packages/pigweed:$PATH"
 cd ledstrip/firmware
@@ -33,7 +33,7 @@ idf.py -p /dev/cu.usbmodem* flash monitor     # USB-C directly (USB-Serial-JTAG 
 ```
 If the chip does not enter download mode: hold BOOT, press RESET briefly, release BOOT.
 
-The app is about 1.71 MB, which is 87 % of the OTA partition (1.875 MB) at log level INFO.
+The app is about 1.72 MB, which is 88 % of the OTA partition (1.875 MB) at log level INFO.
 
 > [!IMPORTANT]
 > Each board also needs its own factory partition with the pairing code, flashed once. Without it, the board cannot be paired. See [Factory data and commissioning](../docs/commissioning.md).

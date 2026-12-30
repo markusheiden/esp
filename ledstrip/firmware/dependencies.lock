@@ -82,7 +82,7 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 6.0.2
+    version: 6.0.3
 direct_dependencies:
 - espressif/button
 - espressif/cjson
@@ -90,6 +90,6 @@ direct_dependencies:
 - espressif/esp_encrypted_img
 - espressif/esp_secure_cert_mgr
 - espressif/mdns
-manifest_hash: 3f94da6f3797b159a583775dc56b0956a7d2f1c06f4889b02621528e67476db8
+manifest_hash: 26aa5c08ccebcf0844e1cb9b8f9c78f60b52733286fd41070faef10d27f57152
 target: esp32h2
 version: 3.0.0

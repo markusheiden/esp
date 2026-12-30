@@ -33,7 +33,7 @@ permissions:
 
 env:
   # Keep in sync with ledstrip/firmware/README.md ("Built with ...").
-  IDF_VERSION: v6.0.2
+  IDF_VERSION: v6.0.3
   ESP_MATTER_SHA: 3e143180830c8ded564014b975ec0d278a8f3061
   IDF_PATH: /home/runner/esp/esp-idf
   IDF_TOOLS_PATH: /home/runner/esp/idf-tools
