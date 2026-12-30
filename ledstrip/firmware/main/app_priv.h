@@ -36,8 +36,8 @@ void light_driver_identify_effect(uint8_t effect_id);
 /* ---------- OTA ---------- */
 /* After an OTA update: confirm the new firmware, or roll back after a timeout. */
 void ota_validation_start();
-/* From the Matter event callback: Thread connected or server ready. */
-void ota_validation_on_event(const chip::DeviceLayer::ChipDeviceEvent *event);
+/* From the Matter event callback: trial of a new firmware, faster polling during a download. */
+void ota_on_event(const chip::DeviceLayer::ChipDeviceEvent *event);
 
 /* ---------- Button ---------- */
 esp_err_t button_init(uint16_t endpoint_id);

@@ -63,7 +63,7 @@ static esp_err_t add_root_diagnostics(node_t *node)
 
 static void app_event_cb(const ChipDeviceEvent *event, intptr_t)
 {
-    ota_validation_on_event(event);
+    ota_on_event(event);
     diag_on_event(event);
     switch (event->Type) {
     case chip::DeviceLayer::DeviceEventType::kCommissioningComplete:

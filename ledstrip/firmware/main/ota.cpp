@@ -1,5 +1,5 @@
 /*
- * OTA rollback.
+ * OTA updates: rollback and download speed.
  *
  * The SDK handles Matter OTA (requestor, image download via BDX), but it never confirms a
  * new firmware; with CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE it boots in the "pending verify"
@@ -10,17 +10,26 @@
  * If it is off the network for CONFIG_LK_OTA_VALIDATE_TIMEOUT_S, the new firmware is discarded and the previous one is
  * started. The bootloader does the same after any restart during the trial, a crash or the reset button.
  * Why the trial: 0.4.9 was confirmed on connecting and crashed 60 s later, after every start.
+ *
+ * Download: about 1700 blocks of 1 kB, one after the other, and each waits for the next Thread poll. With the 200 ms of
+ * the ICD's active mode that took about 1 s per block (25 minutes). During a download the board polls every
+ * k_download_poll_ms instead. Nothing has to end that: the ICD manager sets its own interval again whenever the
+ * device goes idle, 5 s after the last message, also after a failed download.
  */
+#include <inttypes.h>
 #include <esp_log.h>
 #include <esp_ota_ops.h>
 #include <esp_timer.h>
 
 #include <esp_matter.h>
 #include <app/server/Server.h>
+#include <platform/ConnectivityManager.h>
 #include <platform/PlatformManager.h>
 #include <app_priv.h>
 
 static const char *TAG = "ota";
+
+static constexpr uint32_t k_download_poll_ms = 20; /* OpenThread's minimum is 10 */
 
 static bool s_pending = false;
 static bool s_good = false; /* on the network, or not commissioned and running */
@@ -75,12 +84,16 @@ void ota_validation_start()
     set_good(false, "started");
 }
 
-void ota_validation_on_event(const chip::DeviceLayer::ChipDeviceEvent *event)
+void ota_on_event(const chip::DeviceLayer::ChipDeviceEvent *event)
 {
+    using namespace chip::DeviceLayer;
+    if (event->Type == DeviceEventType::kOtaStateChanged && event->OtaStateChanged.newState == kOtaDownloadInProgress) {
+        ESP_LOGI(TAG, "Download started, polling every %" PRIu32 " ms", k_download_poll_ms);
+        LogErrorOnFailure(ConnectivityMgr().SetPollingInterval(chip::System::Clock::Milliseconds32(k_download_poll_ms)));
+    }
     if (!s_pending) {
         return;
     }
-    using namespace chip::DeviceLayer;
     switch (event->Type) {
     case DeviceEventType::kServerReady:
         if (chip::Server::GetInstance().GetFabricTable().FabricCount() == 0) {

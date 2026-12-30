@@ -110,7 +110,7 @@ void nfc_update();
 
 /* ---------- OTA ---------- */
 void ota_validation_start();
-void ota_validation_on_event(const chip::DeviceLayer::ChipDeviceEvent *event);
+void ota_on_event(const chip::DeviceLayer::ChipDeviceEvent *event);
 
 /* ---------- Buttons ---------- */
 esp_err_t button_init(uint16_t endpoint_id);

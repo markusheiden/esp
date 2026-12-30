@@ -116,7 +116,8 @@ of each button after a start did, because `espressif/button` 4.2.3 switches the 
 Since firmware 0.3.8 (2026-12-30; builds, never run): while the strip is lit with a switching PWM, the radio's power
 domain stays on in light sleep together with the peripheral domain. Before, only the latter did, and the radio would have
 lost its registers after the first sleep in standby; the same mistake made version 1 restart every minute (0.4.9). A new
-firmware is now confirmed only after 5 minutes on Thread, otherwise the previous one starts again.
+firmware is now confirmed only after 5 minutes on Thread, otherwise the previous one starts again. Since 0.3.9 the board
+polls every 20 ms instead of 200 ms while it downloads an update.
 
 ## Needs a part or a built board
 
