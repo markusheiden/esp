@@ -5,7 +5,7 @@
 
 Matter over Thread firmware for the version 2 board (ESP32-H2). The device is a **Dimmable Light** or, as a build option, a **Colour Temperature Light** (`LK_COLOR_TEMPERATURE_LIGHT=y`), each with a **Power Source** cluster (rechargeable battery). It runs as a Matter ICD, i.e. a sleepy end device.
 
-Version 0.3.4 builds with esp-matter `main` @ `3e14318` (Matter 1.7) and ESP-IDF **v6.0.3**, in both variants (1.74 MB, 89 % of the OTA partition).
+Version 0.3.6 builds with esp-matter `main` @ `3e14318` (Matter 1.7) and ESP-IDF **v6.0.3**, in both variants (1.74 MB, 89 % of the OTA partition).
 
 ## Setup, build & flash
 As in [version 1](../../ledstrip/firmware/README.md), but run `idf.py` in `ledstrip2/firmware`.
@@ -23,7 +23,7 @@ Changeable via `idf.py menuconfig` → *Fairy light driver (version 2)*.
 | 12 | Button mode: short = next mode, hold 3 s = charge to 100 % once |
 | 8 | INT_N: interrupt of charger and fuel gauge (open drain, 10k pull-up) |
 | 2 / 3 | CC1_SENSE / CC2_SENSE (ADC): the USB-C CC lines behind 47 kΩ, Rd 5.1 kΩ on the board |
-| 22 / 23 | I2C SDA / SCL, 400 kHz: BQ25895 0x6A, MAX17260 0x36, MCP4725A1 0x62, NT3H2111 0x55 |
+| 22 / 23 | I2C SDA / SCL, 400 kHz (charger 100 kHz): BQ25628E 0x6A, MAX17260 0x36, MCP4725A1 0x62, NT3H2111 0x55 |
 | 13 | NFC_VCC: supply of the NFC tag, high only while `nfc.cpp` writes it at start-up, otherwise high impedance |
 | 14 | LED_EN: LED converter TPS63802 (and its forced PWM mode), current-sense amplifier INA190, supply of the H-bridge DRV8837 |
 | 5 / 0 | HB_A / HB_B: H-bridge direction A (OUT_A → OUT_B) / direction B |
@@ -41,7 +41,7 @@ Changeable via `idf.py menuconfig` → *Fairy light driver (version 2)*.
 - `main/app_main.cpp`: Matter node, light endpoint (Dimmable or Colour Temperature), attribute and identify callbacks
 - `main/light_driver.cpp`: strip task (converter, DAC, current regulation, H-bridge, polarity test, fades), brightness cap, identify effects
 - `main/battery.cpp`: measurement task, charging rules, Power Source cluster, brightness cap and deep-discharge protection
-- `main/charger.cpp`, `main/gauge.cpp`, `main/usbc.cpp`, `main/i2c_bus.cpp`: BQ25895, MAX17260, CC lines on the ADC, I2C bus
+- `main/charger.cpp`, `main/gauge.cpp`, `main/usbc.cpp`, `main/i2c_bus.cpp`: BQ25628E, MAX17260, CC lines on the ADC, I2C bus
 - `main/button.cpp`: four buttons
 - `main/ota.cpp`, `main/diag.cpp`: as in version 1
 - `sim/`: runs the polarity test and the regulation on a computer against a simple strip model (usage in `gen.py`)

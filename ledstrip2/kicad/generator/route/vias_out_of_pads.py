@@ -16,7 +16,7 @@ import sys
 import pcbnew
 from pcbnew import FromMM, ToMM, VECTOR2I
 
-KEEP = {("U2", "25"), ("U8", "15")}  # exposed pads of charger and fuel gauge with their thermal vias
+KEEP = {("U8", "15")}  # exposed pad of the fuel gauge with its thermal vias
 CLEARANCE = 0.2  # to foreign copper (project rule 0.15 mm)
 PAD_GAP = 0.1  # new via position: copper gap to every SMD pad (solder mask web)
 HOLE_GAP = 0.25  # via to other holes

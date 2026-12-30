@@ -96,8 +96,8 @@ menu "Fairy light driver (version 2)"
         range 20000 23437
         default 23437
         help
-            Above the audible range (requirement: the board makes no noise). 23437 Hz is the maximum for
-            12 bit resolution (LEDC clock 96 MHz / 4096). Until 0.1.0: 500 Hz.
+            Above the audible range (requirement: the board makes no noise). 10 bit resolution from the
+            32 MHz crystal, which can keep running in light sleep (until 0.3.5: 12 bit from 96 MHz).
     config LK_STRIP_MIN_PULSE_NS
         int "Shortest on-time while chopping (ns)"
         range 100 2000
@@ -148,24 +148,28 @@ menu "Fairy light driver (version 2)"
             Design capacity for the fuel gauge, reported as BatCapacity.
     config LK_CHARGE_MA
         int "Charge current (mA), at most 0.5C of the cell"
-        range 64 2048
+        range 40 2000
         default 1750
         help
             Keeppower P1835J: standard charge 1750 mA. Use the datasheet of the purchased batch.
+            The charger has steps of 40 mA and the firmware rounds down: 1750 becomes 1720 mA.
     config LK_CHARGE_TERM_MA
         int "Charge termination current (mA)"
-        range 64 512
-        default 64
+        range 5 310
+        default 60
+        help
+            Steps of 5 mA. According to its datasheet the charger ends 10 to 20 mA above the setting.
     config LK_CHARGE_MV
         int "Charge voltage for daily use (mV)"
-        range 3840 4208
-        default 4096
+        range 3800 4200
+        default 4100
         help
+            Steps of 10 mV.
             4.0-4.1 V keeps the cell at 80-90 % and extends its life when the device stays on USB.
     config LK_CHARGE_FULL_MV
         int "Charge voltage for a full charge on request (mV)"
-        range 3840 4208
-        default 4208
+        range 3800 4200
+        default 4200
     config LK_FULL_CHARGE_MAX_H
         int "A requested full charge ends after (h)"
         range 4 720
@@ -242,15 +246,17 @@ menu "Fairy light driver (version 2)"
         range 0 96
         default 0
         help
-            The chip stays awake while the strip is lit or USB is present. At 96 MHz it then draws
-            6-13 mA when idle, at 32 MHz 3-7 mA (module datasheet v1.6). 32 lets the clock drop to the
-            crystal frequency between the regulation ticks; the H-bridge timer then runs from the
-            crystal. Not tried on hardware (Thread timing, ADC, I2C): 0 keeps the fixed frequency.
+            Awake and idle the chip draws 6-13 mA at 96 MHz and 3-7 mA at 32 MHz (module datasheet
+            v1.6). 32 lets the clock drop to the crystal frequency when nothing needs the full speed.
+            Since 0.3.6 the chip sleeps while the strip is lit, too, so only fades, the half second
+            after them and operation on USB are left to gain. Not tried on hardware (Thread timing,
+            ADC, I2C): 0 keeps the fixed frequency.
     config LK_BASE_CURRENT_MA
         int "Board current besides the strip while it is lit (mA)"
-        default 15
+        default 6
         help
-            Added to the strip current for the remaining runtime at full brightness.
+            Added to the strip current for the remaining runtime at full brightness. Estimate: 15 until
+            0.3.5, of which about 9 for the chip that stayed awake.
     config LK_CONVERTER_EFFICIENCY_PCT
         int "LED converter efficiency (%)"
         range 50 100

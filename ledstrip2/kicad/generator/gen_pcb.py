@@ -45,7 +45,7 @@ TH1_Y, TH2_Y = Y0 + 70.0, Y0 + 76.0
 # ---------------------------------------------------------------- placement
 # Fixed parts: ref: (x, y, rot), absolute mm, rot in degrees (KiCad CCW). Everything else is packed into ZONES.
 U4X, U4Y = 112.2, 131.2     # LED converter
-U2X, U2Y = 112.8, 170.5     # charger, rotated 90
+U2X, U2Y = 112.0, 170.8     # charger, rotated 90
 BTN_X = X0 + 1.75           # side-actuated buttons on the left edge, actuator 0.35 mm beyond the edge
 YB = Y0 + H                 # bottom edge
 J1X = 117.3                 # USB-C socket, 5.8 mm right of the centre line
@@ -68,17 +68,14 @@ FIXED = {
     # (0.2 mm lower than before: the placement variant of 2026-12-19 that routed completely)
     "SW2": (XC, YM + 9.6, 0),
     # charger
-    # (L1 1.5 mm higher than on the board of 2026-12-18: its courtyard then leaves the rows beside the charger's
-    # left pins free. There, in pin order: C16 boot capacitor beside BTST and under the inductor's switch pad,
-    # C17 beside REGN, then the two PMID capacitors C2/C15 upright below, PMID pads up: 1.6 mm from the pin
-    # instead of 4.8 and 9.6 mm; TI's layout rule puts the PMID capacitor first)
-    "U2": (U2X, U2Y, 90), "L1": (U2X - 6.3, U2Y - 4.0, 90),
-    "C16": (U2X - 4.2, U2Y - 0.75, 180), "C17": (U2X - 4.5, U2Y + 0.83, 180),
-    "C2": (U2X - 3.75, U2Y + 3.36, 270), "C15": (U2X - 5.85, U2Y + 3.36, 270),
-    # VBUS capacitor directly below the VBUS pin (pin 1), the via to the bottom-layer VBUS track below its pad
-    "C1": (U2X - 0.475, U2Y + 3.7, 0),
-    "C18": (U2X - 1.0, U2Y - 4.1, 180), "C19": (U2X - 1.0, U2Y - 6.2, 180), "C20": (U2X + 3.2, U2Y - 4.1, 0),
-    "R4": (U2X + 4.7, U2Y + 0.1, 0), "R20": (U2X + 4.7, U2Y - 1.5, 0),
+    # (BQ25628E since 2026-12-30, positions of the shipped board. SW, PMID and VBUS face left: C2 lies directly
+    # beside the chip with its pads at the PMID and GND pins, the switch node passes between its two pads to the
+    # inductor; C15 below it, C1 at the VBUS pin, C16 beside the switch node, C17/R4/R5 below REGN, ILIM and TS)
+    "U2": (U2X, U2Y, 90), "L1": (U2X - 5.5, U2Y - 4.5, 90),
+    "C2": (108.975, 170.525, 90), "C15": (108.38, 173.93, 270), "C1": (110.1, 174.475, 270),
+    "C16": (106.65, 171.325, 90), "C17": (112.55, 174.23, 270), "R4": (114.02, 174.28, 270), "R5": (115.55, 172.4, 90),
+    "C18": (111.8, 166.4, 180), "C19": (111.8, 164.3, 180), "C20": (116.0, 166.4, 0),
+    "R20": (117.5, 169.0, 0),
     # bottom edge (owner request 2026-12-18): strip connector left, USB-C socket right. Side by side they need
     # 19.8 of the 23 mm, so the socket cannot stay centred. 2.4 mm between the courtyards for the two plugs.
     "J1": (J1X, YB - 3.675, 0), "J3": (105.0, YB - 5.1, 0),
@@ -116,7 +113,7 @@ ZONES = [
     # NFC tag below its coil pads (pins 1 and 8 face them), right of the reset button
     ((116.4, YM + 5.0, 122.6, YM + 13.4), [("U11", 0), ("R30", 90), ("C28", 90), ("C27", 90)], 0.4),
     # around the charger
-    ((100.4, 170.0, 122.6, 177.8), [("R5", 90), ("TP3", 0)], 0.4),
+    ((100.4, 170.0, 122.6, 177.8), [("TP3", 0)], 0.4),
     # fuel gauge with its sense resistor left of the plus pin, sensors right of it
     # (U8 kept 1.6 mm off the board edge: its left pin row has to escape towards the edge)
     ((102.0, 177.6, 109.4, 188.4), [("U8", 0), ("RS1", 0), ("C21", 0)], 0.6),

@@ -21,17 +21,20 @@ run did not reach is listed in `../open.md`.
 discrete H-bridge is replaced by a DRV8837 (U12), the LED converter runs in forced PWM while the strip is on,
 the USB ESD array no longer connects to VBUS, and four capacitors sit at their pins. Details in *Layout*.
 
+**2026-12-30: charger BQ25628E, smaller sense resistor, by script on the routed board:** less loss in standby and
+at full load. Details in *Layout*.
+
 ## Parts by function
 | Block | Parts |
 | --- | --- |
 | MCU | ESP32-H2-MINI-1-H4S (U1), antenna overhangs the top edge |
 | USB-C in | GCT USB4105 (J1), USBLC6-2SC6 on the data lines (U6, its VBUS pin 5 open since 2026-12-29, see *Layout*), two TVS diodes ESDA5V3L on the CC lines (U7), Rd 5.1 kΩ on CC1/CC2 (R1, R2), each CC line through 47 kΩ/10 nF (R3/C13, R31/C14) to an ADC pin (GPIO2, GPIO3) |
-| Charger / power path | BQ25895 (U2, I2C 0x6A), L1, input limit set by firmware from the CC voltage, 2.96 A hardware limit |
+| Charger / power path | BQ25628E (U2, I2C 0x6A; BQ25895 until 2026-12-30), L1 1 µH, input limit set by firmware from the CC voltage, 2.69 A hardware limit (R4 931 Ω; 2.98 A at most) |
 | Charge LEDs | top side at the socket end, 2 mm from the edge, symmetric to the board's centre line (owner request 2026-12-20; on the button edge before): red D2 (left, x 107.8, seen from the top with the socket end down) = charging, green D3 (right, x 115.2) = USB present and charging finished (Q11 inverts the charger's STAT pin); both fed from the charger's REGN, so dark and without drain on battery; alternating at 1 Hz = charger fault |
 | Fuel gauge | MAX17260 (U8, I2C 0x36), 10 mΩ high-side sense RS1 |
 | Cell | protected 18650 in MPD BH-18650-PC (BT1, bottom side), fuse F1 4 A, reverse-polarity FET Q3, S-8261 + 2 × DMN1019USN (trip ≈ 6 A) |
 | 3.3 V | TPS62840 (U5) |
-| LED supply | TPS63802 buck-boost (U4), set by MCP4725 DAC (U9, 0x62) and INA190 current sense (U10, RS2 50 mΩ): VLED = 4.99 V − V(DAC) − 0.383 · V(ISENSE); forced PWM while on (MODE = LED_EN) |
+| LED supply | TPS63802 buck-boost (U4), set by MCP4725 DAC (U9, 0x62) and INA190A2 current sense (U10, gain 50, RS2 25 mΩ): VLED = 4.99 V − V(DAC) − 0.383 · V(ISENSE); forced PWM while on (MODE = LED_EN) |
 | Output | H-bridge DRV8837 (U12, 1.8 A, 0.28 Ω, supplied from LED_EN so that it draws nothing while the strip is off), strip connector J3 at the bottom edge left of the USB-C socket (owner request 2026-12-18), both on the bottom side since 2026-12-20 |
 | NFC | NT3H2111 tag (U11, I2C 0x55) holding the Matter pairing code, supplied from GPIO13 only while the firmware writes it; read by a phone from the field alone. Stick-on coil soldered to the pads TP8/TP9 (2 × 2 mm, right edge at mid-length), tuning parts C28/R30 |
 | Controls | on/off (SW1, also BOOT), + (SW3), − (SW4), mode (SW5) on the left edge, 12 mm apart and symmetric to the middle of that edge: C&K PTS845 with pegs, PTS845VM20PSMTR41M (owner request 2026-12-18: sturdier than version 1's Panasonic EVQ-P7C; 4.5 × 3.4 × 3.3 mm, a metal bracket soldered to two pads with two pegs in unplated 0.9 mm holes takes the push force, 2 mm round stem 1.7 mm above the board, 1 million cycles, −40…+90 °C; the stem ends 0.1 mm outside the board edge). Reset SW2 centred between the long edges |
@@ -127,11 +130,21 @@ the USB ESD array no longer connects to VBUS, and four capacitors sit at their p
   breaks down at 6 V or more at 1 mA (ST DS4260 rev. 7). (d) C21, C22, C24 and C25 moved to their pins; C22 was
   connected through about 17 mm of track although it sat 2.7 mm away; RS1 moved 1 mm down for C21; a VBAT via no
   longer sits in a solder pad. (e) LED_ISENSE rerouted on In2.Cu; both strip outputs start with 3 and 4 vias at U12.
-- **Checks (kicad-cli 10.0.9, 2026-12-29, with zones refilled):** ERC 0. DRC 0 errors, 0 unconnected, schematic parity 0. Three
+- **Charger and sense resistor, 2026-12-30 (by script; schematic, BOM, `design.py` and the placement list in
+  `gen_pcb.py` agree, the routing exists only in the board file):** (a) U2 is the BQ25628E (WQFN-HR 2.5 × 3 mm, 18 pins,
+  0.4 mm pitch, no exposed pad; footprint `Texas_RYK0018A` drawn from TI's land pattern) at (112.0, 170.8), turned by
+  90°. Its supply pins do not lie where the BQ25895 had them, so L1, C1, C2, C15, C16, C17, R4 and R5 moved around it
+  and everything between them was routed again. L1 is 1 µH (TI's value for 1.5 MHz), R4 931 Ω; R5 hangs on the
+  charger's TS bias pin instead of REGN. L1 moved up by 0.2 mm to make room for C2. Ground of the charger: two vias
+  under the chip. (b) RS2 25 mΩ and U10 INA190A2 on the old footprints. (c) The discharge path widened on the
+  occasion: VSYS on B.Cu 1.2–2.8 mm, VBAT_CHG 1.3–2.0 mm, VBAT 1.2–2.0 mm, feeds of U4 on F.Cu 0.8–1.3 mm. The
+  copper from the cell to the LED converter has 47 instead of 58 mΩ. (d) References of C1, C2, C16, C17 and R4
+  hidden, there is no room for them. 143 added pieces of copper were checked to keep their nets after reload.
+- **Checks (kicad-cli 10.0.9, 2026-12-30, with zones refilled):** ERC 0. DRC 0 errors, 0 unconnected, schematic parity 0. Three
   `silk_edge_clearance` warnings (outline of U1 at the top edge, intended) and two `lib_footprint_mismatch` warnings (TH1, TH2: their courtyards are removed on the board because they lie inside the holder's). Two rules are switched off in the
   project file: `npth_inside_courtyard` and `pth_inside_courtyard` (the side buttons' unplated peg holes lie under the
   courtyard of the cell holder on the other side; the pegs are 0.45 mm long according to the data sheet revision of 07/24/26,
-  so shorter than the 1.6 mm board). `generator/verify.py` (run on the generated board before routing; it cannot read the routed file): nets of
+  so shorter than the 1.6 mm board). `generator/verify.py` (run on the generated board of 2026-12-30 before routing; it cannot read the routed file): nets of
   schematic and board equal `design.py`. The module pads, GPIO
   numbers and the firmware's pin defaults were compared one by one: they agree.
 - **The rules live in `ledstrip2.kicad_pro`** (clearance, net classes, the switched-off check). The generator does
@@ -146,15 +159,15 @@ boards from their community forum, to be confirmed; `--inner-um 18` recounts In1
 
 | Path | Resistance | Loss | Narrowest piece |
 | --- | --- | --- | --- |
-| VBUS, socket J1 → charger U2 | 15 mΩ | 136 mW at 3 A | 0.25 mm for 1.7 mm (pin exits) |
-| Charger U2 → inductor L1 (switch node) | 4 mΩ | 36 mW at 3 A | 0.25 mm for 1.5 mm (pin exits) |
-| Inductor L1 → charger (VSYS) | 5 mΩ | 47 mW at 3 A | 0.8 mm |
-| Charger pin PMID → C2, C15 | 5 and 6 mΩ | ripple only | 0.25 mm for 2.8 mm (pin exit) |
-| Charger U2 → sense resistor RS1 | 19 mΩ | 174 mW at 3 A | 0.25 mm for 2.3 mm (pin exits) |
-| RS1 → reverse-polarity FET Q3 | 11 mΩ | 103 mW at 3 A | 0.4 mm |
+| VBUS, socket J1 → charger U2 | 17 mΩ | 152 mW at 3 A | 0.20 mm for 0.8 mm (pin exit) |
+| Charger U2 → inductor L1 (switch node) | 6 mΩ | 53 mW at 3 A | 0.25 mm for 1.5 mm (pin exit) |
+| Inductor L1 → charger (VSYS) | 10 mΩ | 93 mW at 3 A | 0.25 mm for 1.3 mm (pin exit) |
+| Charger pin PMID → C2, C15 | 4 and 5 mΩ | ripple only | pin exit |
+| Charger U2 → sense resistor RS1 | 16 mΩ | 142 mW at 3 A | 0.25 mm for 1.1 mm (pin exit) |
+| RS1 → reverse-polarity FET Q3 | 7 mΩ | 59 mW at 3 A | 0.8 mm |
 | Q3 → fuse F1 → cell plus | 1 + 3 mΩ | 38 mW at 3 A | 1.0 mm |
 | Cell minus → protection FETs | 2 + 4 mΩ | 55 mW at 3 A | 0.6 mm |
-| Charger → LED converter U4 (VSYS) | 27 mΩ | 79 mW at 1.7 A | 0.4 mm |
+| Charger → LED converter U4 (VSYS) | 25 mΩ | 72 mW at 1.7 A | 0.4 mm |
 | Charger → 3.3 V regulator U5 (VSYS) | 41 mΩ (through two pieces of the In2.Cu pour, counted as zero; their narrowest necks are 0.4–0.6 mm wide) | 4 mV at 0.1 A | 0.2 mm for 2.3 mm (U5's pin exits: 0.25 mm pads at 0.5 mm pitch, 0.3 mm does not clear the ground pins) |
 | LED converter U4 ↔ inductor L2 | 5.5 mΩ each | 22 mW at 2 A | 0.25 mm for 2.8 mm (pin width) |
 | LED converter → H-bridge U12 (VLED) | 9 mΩ | 9 mW at 1 A | 0.4 mm |
@@ -163,17 +176,17 @@ boards from their community forum, to be confirmed; `--inner-um 18` recounts In1
 | For comparison: inside U12 (both switches) | 280 mΩ typical, 330 mΩ maximum at 25 °C | 280 mW at 1 A, 3 mW at 100 mA | |
 
 The currents are the worst case of each path (3 A = charger input limit and the charger's supplement mode; the
-charge current itself is 1.75 A). Before the script edits of 2026-12-19 the same method gave 39.9–44.6 mΩ per
+charge current itself is 1.72 A). Before the script edits of 2026-12-19 the same method gave 39.9–44.6 mΩ per
 strip output leg, 14.8 mΩ with a 0.2 mm neck for Q6's bridge ground and 113 mΩ for the feed of U5.
 
-### Distances (measured on the routed board, 2026-12-19, capacitors 2026-12-29)
+### Distances (measured on the routed board, 2026-12-19, capacitors 2026-12-29, charger 2026-12-30)
 
 | Item | Value |
 | --- | --- |
-| Charger capacitors to their pins (pad edge to pad edge) | C1 0.8 mm, C2 1.2 mm, C15 2.9 mm, C16 0.6 mm, C17 0.9 mm |
+| Charger capacitors to their pins (pad edge to pad edge) | C1 1.7 mm, C2 0.9 mm (its ground side as well), C15 2.1 mm, C16 3.4 mm (both sides), C17 0.7 mm |
 | LED converter capacitors | C4 1.2 mm, C5 1.2 mm; ground vias 1.0 mm beside C4, C5 and C12 |
 | Other supply capacitors (2026-12-29) | C7 1.3 mm (U5), C21 0.8 mm and C22 1.6 mm (U8), C24 0.8 mm (U9), C25 0.8 mm (U10), C29 0.7 mm and C30 0.6 mm (U12) |
 | USB data lines | D+ 94.0 mm (F.Cu 12.5, B.Cu 81.5), D− 91.1 mm (F.Cu 9.4, B.Cu 81.8), 3 vias each, 2.8 mm apart in length (about 18 ps). Socket end (2026-12-20, socket on the bottom side): one via per line inside the VBUS loop to F.Cu, into U6's lower pins, out of its upper pins to the B.Cu pair to the module. Side by side (0.17–0.48 mm) for 83 % of the length; not paired: the socket pads (they interleave) and the F.Cu pieces from the socket into U6 (about 4 mm, D+ passes below D−'s via), and about 2 mm at the module |
-| Sense taps | Fuel gauge: both sense pins on own tracks to the pads of RS1. Strip amplifier U10: its input shares 0.85 mm of 1.0 mm track with the bridge current before RS2 (about 0.4 mΩ of 50 mΩ, under 1 %) |
+| Sense taps | Fuel gauge: both sense pins on own tracks to the pads of RS1. Strip amplifier U10: its input shares 0.85 mm of 1.0 mm track with the bridge current before RS2 (about 0.4 mΩ of 25 mΩ, under 2 %) |
 | Holder holes | nearest copper not on ground 1.9 mm (plus end) and 2.0 mm (minus end, the new VSYS via) from the centre; hole radius 1.6 mm |
 | Smallest copper spacing / track width | 0.15 mm (rule) / 0.2 mm |

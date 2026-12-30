@@ -30,14 +30,15 @@ static constexpr int k_3000_mv = 1235;    /* middle of the gap 1.16 .. 1.31 V */
 static constexpr int k_samples = 5;
 static constexpr int k_sample_gap_ms = 15;
 
-static adc_oneshot_unit_handle_t s_adc = nullptr;
+static constexpr adc_atten_t k_atten = ADC_ATTEN_DB_12; /* up to 2.04 V, 5 V behind 47 k with a faulty cable */
+static bool s_ready = false;
 static adc_channel_t s_ch[2];
 static adc_cali_handle_t s_cali[2] = {};
 static uint32_t s_last_ma = 0, s_reported_ma = 0;
 
 static int line_mv(int i)
 {
-    return light_driver_adc_mv(s_ch[i], s_cali[i]);
+    return light_driver_adc_mv(s_ch[i], k_atten, s_cali[i]);
 }
 
 /* Higher of the two CC lines in mV, median of several samples each */
@@ -60,7 +61,7 @@ static int cc_mv()
 /* Offered current in mA; 0 = nothing attached or not yet confirmed. Blocks for 60 ms. */
 uint32_t usbc_source_ma()
 {
-    if (!s_adc) {
+    if (!s_ready) {
         return 0;
     }
     const int mv = cc_mv();
@@ -81,19 +82,14 @@ uint32_t usbc_source_ma()
 
 void usbc_init()
 {
-    adc_oneshot_unit_handle_t adc = light_driver_adc();
     const int gpio[2] = {CONFIG_LK_GPIO_CC1, CONFIG_LK_GPIO_CC2};
-    adc_oneshot_chan_cfg_t cfg = {};
-    cfg.bitwidth = ADC_BITWIDTH_DEFAULT;
-    cfg.atten = ADC_ATTEN_DB_12; /* up to 2.04 V, 5 V behind 47 k with a faulty cable */
     for (int i = 0; i < 2; i++) {
         adc_unit_t unit;
-        if (!adc || adc_oneshot_io_to_channel(gpio[i], &unit, &s_ch[i]) != ESP_OK || unit != ADC_UNIT_1 ||
-            adc_oneshot_config_channel(adc, s_ch[i], &cfg) != ESP_OK) {
+        if (adc_oneshot_io_to_channel(gpio[i], &unit, &s_ch[i]) != ESP_OK || unit != ADC_UNIT_1) {
             ESP_LOGE(TAG, "CC%d on GPIO%d: no ADC channel, the input limit stays at the default", i + 1, gpio[i]);
             return;
         }
-        s_cali[i] = light_driver_adc_cali(s_ch[i], ADC_ATTEN_DB_12);
+        s_cali[i] = light_driver_adc_cali(s_ch[i], k_atten);
     }
-    s_adc = adc;
+    s_ready = true;
 }

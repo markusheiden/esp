@@ -15,7 +15,7 @@ The planned successor to [version 1](../ledstrip/README.md): a battery-powered M
 |---|---|---|
 | Output | fixed 4.5 V, dimmed by PWM | regulated current, up to 1 A and about 5 V |
 | Lights | 4.5 V, correct polarity | two-wire strings, either way round, also anti-parallel with two colour groups |
-| Charging | 590 mA, linear | up to 1.75 A, switching, lights run from USB while charging |
+| Charging | 590 mA, linear | up to 1.7 A, switching, lights run from USB while charging |
 | Battery level | estimated from the voltage | fuel gauge |
 | Buttons | on/off | on/off, brighter, darker, mode |
 | NFC | – | tag with the pairing code |
@@ -29,7 +29,7 @@ Which lights should work: [Supported strips](docs/supported-strips.md).
 |---|---|
 | Requirements | [written](requirements.md) |
 | Schematic and board | drawn and routed, KiCad's checks pass; **not reviewed, not ordered** |
-| Firmware | version 0.3.4 builds; **never run on hardware** |
+| Firmware | version 0.3.6 builds; **never run on hardware** |
 | Case | designed; **not printed** |
 
 Next steps: work through [Before ordering](docs/before-ordering.md) and the [open issues](open.md), order a first board, then follow the [bring-up](docs/bring-up.md) list.

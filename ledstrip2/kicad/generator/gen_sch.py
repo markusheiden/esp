@@ -357,9 +357,9 @@ def emit(out_path):
         "NOTES",
         "Wake-capable pins: GPIO9 on/off + BOOT, GPIO10 brightness +, GPIO11 brightness -, GPIO12 mode, GPIO8 INT_N, GPIO14 LED_EN",
         "GPIO5 = HB_A, GPIO0 = HB_B (H-bridge, both low = off), GPIO1 = LED_ISENSE (1.25 V/A), GPIO4 = VLED_SENSE (x 0.32)",
-        "I2C: GPIO22 SDA, GPIO23 SCL. BQ25895 0x6A, MAX17260 0x36, MCP4725A1 0x62, NT3H2111 0x55",
+        "I2C: GPIO22 SDA, GPIO23 SCL. BQ25628E 0x6A, MAX17260 0x36, MCP4725A1 0x62, NT3H2111 0x55",
         "VLED = 4.99 V - V(DAC) - 0.383 x V(ISENSE) (4.5 V at 1 A); open load: 5.0 V; converter and sense amplifier on with LED_EN",
-        "Charger: ILIM 120R = 2.96 A input limit in hardware; charge current/voltage set by the firmware (max. 1.75 A)",
+        "Charger: ILIM 931R = 2.69 A input limit in hardware; charge current/voltage set by the firmware (max. 1.76 A)",
         "TH1 (charger) and TH2 (gauge) sit on the bottom side under the cell holder; GPIO25 (strapping) is open",
         "GPIO2/3 = CC1/CC2 (ADC: 0.25-0.61 V default, 0.70-1.16 V 1.5 A, 1.31-2.04 V 3 A); GPIO13 = NFC_VCC, high only for writing",
         "No audible noise: U4 MODE = LED_EN (forced PWM while on), bridge PWM above 20 kHz",
@@ -370,7 +370,7 @@ def emit(out_path):
 
     out = (f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "{ROOT}") (paper "User" 594 470)'
            f'(title_block (title "Matter driver for LED fairy lights, version 2") (date "2026-12-17") (rev "A")'
-           f' (comment 1 "ESP32-H2 Thread/Matter, 1S Li-ion, BQ25895, MAX17260, TPS63802, H-bridge") (comment 2 "Generated - run ERC/DRC before ordering"))'
+           f' (comment 1 "ESP32-H2 Thread/Matter, 1S Li-ion, BQ25628E, MAX17260, TPS63802, H-bridge") (comment 2 "Generated - run ERC/DRC before ordering"))'
            f'(lib_symbols {" ".join(libs)})\n' + "\n".join(body) +
            f'\n(sheet_instances (path "/" (page "1"))))\n')
     open(out_path, "w").write(out)

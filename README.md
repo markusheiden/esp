@@ -20,7 +20,7 @@ There are two versions. **To build one, use version 1.**
 | **Status** | ✅ Built and running | 🚧 **Work in progress**, never built |
 | **Lights** | 4.5 V fairy lights | almost any two-wire LED fairy lights |
 | **Output** | fixed 4.5 V, dimmed by PWM | regulated current, up to 1 A |
-| **Charging** | about 590 mA | up to 1.75 A, lights run from USB meanwhile |
+| **Charging** | about 590 mA | up to 1.7 A, lights run from USB meanwhile |
 | **Extras** | one button | four buttons, fuel gauge, NFC tag for pairing |
 | **Board** | <a href="ledstrip/README.md"><img src="ledstrip/kicad/preview_pcb.png" height="360" alt="Version 1 board, both sides"></a> | <a href="ledstrip2/README.md"><img src="ledstrip2/kicad/preview_pcb.png" height="360" alt="Version 2 board, top and bottom"></a> |
 

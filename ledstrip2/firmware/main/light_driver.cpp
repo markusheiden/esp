@@ -1,7 +1,7 @@
 /*
  * LED strip output stage of version 2:
- *   TPS63802 buck-boost (LED_EN) -> VLED -> H-bridge DRV8837 (HB_A, HB_B) -> strip -> RS2 50 mOhm -> GND
- *   MCP4725 DAC into the converter's feedback node, INA190 (x25) on RS2 -> LED_ISENSE (1.25 V/A)
+ *   TPS63802 buck-boost (LED_EN) -> VLED -> H-bridge DRV8837 (HB_A, HB_B) -> strip -> RS2 25 mOhm -> GND
+ *   MCP4725 DAC into the converter's feedback node, INA190A2 (x50) on RS2 -> LED_ISENSE (1.25 V/A)
  *
  *   VLED = 4.99 V - V(DAC) - 0.383 x V(ISENSE)       (R8 180k, R9 23k7, R22 180k, R23 470k, VFB 0.5 V)
  *
@@ -33,8 +33,13 @@
  * test runs again.
  *
  * Threads: the public functions run in the Matter thread and only set the target (brightness, fade
- * time, mix). The strip task owns the hardware (DAC, ADC, LEDC, LED_EN) and does the fades. While the
- * converter is on, a PM lock blocks light sleep. With the converter off the DAC is in power-down.
+ * time, mix). The strip task owns the hardware (DAC, ADC, LEDC, LED_EN) and does the fades.
+ *
+ * Light sleep while lit: during a fade and until the current has settled a PM lock keeps the chip awake and the
+ * task looks at the strip every 20 ms. After that nothing needs the CPU: the task looks every 250 ms and the chip
+ * sleeps in between, see rest(). From 10 % brightness an ordinary strip gets a steady current, so the pins of the
+ * bridge are simply held; chopped or anti-parallel strips need the PWM in sleep, i.e. the crystal and the
+ * peripheral domain stay on. With the converter off the DAC is in power-down.
  *
  * NOT TESTED ON HARDWARE: loop gain, thresholds and timings are first estimates for bring-up.
  */
@@ -45,12 +50,15 @@
 #include <esp_adc/adc_oneshot.h>
 #include <esp_log.h>
 #include <esp_pm.h>
+#include <esp_private/esp_sleep_internal.h>
 #include <esp_rom_sys.h>
+#include <esp_sleep.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 #include <atomic>
+#include <cstdlib>
 #include <inttypes.h>
 #include <nvs.h>
 
@@ -68,8 +76,8 @@ static const char *TAG = "light";
 static constexpr ledc_mode_t k_mode = LEDC_LOW_SPEED_MODE;
 static constexpr ledc_timer_t k_timer = LEDC_TIMER_0;
 static constexpr ledc_channel_t k_ch_a = LEDC_CHANNEL_0, k_ch_b = LEDC_CHANNEL_1;
-/* 23.4 kHz: 96 MHz / 4096, or with the 32 MHz crystal clock (CPU frequency scaling) at most 10 bit */
-static constexpr ledc_timer_bit_t k_res = CONFIG_LK_CPU_MIN_FREQ_MHZ ? LEDC_TIMER_10_BIT : LEDC_TIMER_12_BIT;
+/* 23.4 kHz from the 32 MHz crystal, the only fast clock that can stay on in light sleep: at most 10 bit */
+static constexpr ledc_timer_bit_t k_res = LEDC_TIMER_10_BIT;
 static constexpr uint32_t k_period = 1u << k_res; /* LEDC counts per period */
 static constexpr uint32_t ns_to_counts(uint32_t ns)
 {
@@ -82,6 +90,10 @@ static constexpr uint32_t k_duty_full = 10000;   /* scale of the on-time, 1/100 
 static constexpr uint32_t k_b_max = 65535;       /* brightness scale: share of Imax */
 static constexpr int k_tick_ms = 20;             /* regulation period */
 static constexpr int k_settle_ms = 5;            /* from a new setting to the measurement: 5 x R24 x C26 */
+static constexpr int k_rest_ms = 250;            /* ... and between the looks at the strip once it has settled */
+static constexpr int k_rest_after = 25;          /* settled: 0.5 s in a row ... */
+static constexpr int k_steady_mv = 2;            /* ... without a larger step of the setting */
+static constexpr int k_wake_mv = 5;              /* a larger step ends the rest */
 static constexpr int k_vref_mv = 4990;           /* VLED with DAC = 0 V and no current */
 static constexpr int k_dac_max_mv = 3300;        /* DAC reference = 3V3 */
 static constexpr int k_vset_min_mv = 1800;       /* lowest setting: TPS63802 output range 1.8..5.2 V (the DAC
@@ -91,7 +103,7 @@ static constexpr int k_droop_mohm = 479;         /* analogue current feedback: V
  * i.e. droop, bridge and tracks (0.87 Ohm) plus the slope of the LEDs (about 40 mV / I). */
 static inline int gain_mohm(int ma) { return 350 + 16000 / (ma > 1 ? ma : 1); }
 static constexpr int k_step_max_mv = 100;        /* slew limit per tick */
-static constexpr int k_isense_uv_per_ma = 1250;  /* 50 mOhm x 25 */
+static constexpr int k_isense_uv_per_ma = 1250;  /* 25 mOhm x 50 */
 static constexpr int k_vled_div_num = 1470, k_vled_div_den = 470; /* R14 1M, R15 470k */
 
 static constexpr int k_ilimit_ma = CONFIG_LK_STRIP_LIMIT_MA; /* what the board may deliver */
@@ -164,10 +176,10 @@ static esp_timer_handle_t s_id_timer = nullptr;
 #if CONFIG_PM_ENABLE
 static esp_pm_lock_handle_t s_pm_lock = nullptr;
 #endif
+static std::atomic<bool> s_hold_pins{false}; /* rest() -> sleep callbacks: hold the bridge pins in light sleep */
 
 /* ---------------------------------------------------------------- hardware (strip task only) */
 
-static adc_oneshot_unit_handle_t s_adc = nullptr;
 static SemaphoreHandle_t s_adc_lock = nullptr;
 static adc_channel_t s_ch_i, s_ch_v;
 static constexpr adc_atten_t k_attens[] = {ADC_ATTEN_DB_0, ADC_ATTEN_DB_2_5, ADC_ATTEN_DB_6, ADC_ATTEN_DB_12};
@@ -201,64 +213,66 @@ static adc_cali_handle_t make_cali(adc_channel_t ch, adc_atten_t atten)
     return h;
 }
 
-/* The one ADC unit of the chip, shared with usbc.cpp (valid after light_driver_init()) */
-adc_oneshot_unit_handle_t light_driver_adc()
-{
-    return s_adc;
-}
-
 adc_cali_handle_t light_driver_adc_cali(adc_channel_t ch, adc_atten_t atten)
 {
     return make_cali(ch, atten);
 }
 
-/* One conversion. The driver refuses a read while another task converts (it only tries its lock), and the
- * strip task and the battery task (CC lines) both measure: the lock here makes them wait instead. */
-static int adc_mv(adc_channel_t ch, adc_cali_handle_t cali)
+/* Average of several conversions in uV, 0 if the ADC fails. The unit exists only during the measurement: as long
+ * as there is one, ESP-IDF keeps the peripheral and the radio domain powered in every light sleep (85 instead of
+ * 25 uA, ESP32-H2 datasheet), with the strip off as well. The strip task and the battery task (CC lines) both
+ * measure: the lock makes them wait for each other. */
+static int adc_uv(adc_channel_t ch, adc_atten_t atten, adc_cali_handle_t cali, int samples)
 {
-    int raw = 0, mv = 0;
-    if (s_adc_lock) {
-        xSemaphoreTake(s_adc_lock, portMAX_DELAY);
+    adc_oneshot_unit_handle_t unit = nullptr;
+    adc_oneshot_unit_init_cfg_t ucfg = {};
+    ucfg.unit_id = ADC_UNIT_1;
+    adc_oneshot_chan_cfg_t ccfg = {};
+    ccfg.bitwidth = ADC_BITWIDTH_DEFAULT;
+    ccfg.atten = atten;
+    int acc = 0, raw = 0;
+    xSemaphoreTake(s_adc_lock, portMAX_DELAY);
+    esp_err_t err = adc_oneshot_new_unit(&ucfg, &unit);
+    if (err == ESP_OK) {
+        err = adc_oneshot_config_channel(unit, ch, &ccfg);
+        if (err == ESP_OK) {
+            err = adc_oneshot_read(unit, ch, &raw); /* first conversion after power-on: not used */
+        }
+        for (int i = 0; i < samples && err == ESP_OK; i++) {
+            esp_rom_delay_us(30);
+            err = adc_oneshot_read(unit, ch, &raw);
+            int mv = 0;
+            if (!cali || adc_cali_raw_to_voltage(cali, raw, &mv) != ESP_OK) {
+                mv = raw * 3300 / 4095; /* rough approximation without calibration, 12 dB range only */
+            }
+            acc += mv;
+        }
+        adc_oneshot_del_unit(unit);
     }
-    adc_oneshot_read(s_adc, ch, &raw);
-    if (s_adc_lock) {
-        xSemaphoreGive(s_adc_lock);
+    xSemaphoreGive(s_adc_lock);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "ADC channel %d: %s", ch, esp_err_to_name(err));
+        return 0;
     }
-    if (cali && adc_cali_raw_to_voltage(cali, raw, &mv) == ESP_OK) {
-        return mv;
-    }
-    return raw * 3300 / 4095; /* rough approximation without calibration */
+    return acc * 1000 / samples;
 }
 
-int light_driver_adc_mv(adc_channel_t ch, adc_cali_handle_t cali)
+int light_driver_adc_mv(adc_channel_t ch, adc_atten_t atten, adc_cali_handle_t cali)
 {
-    return adc_mv(ch, cali);
+    return adc_uv(ch, atten, cali, 1) / 1000;
 }
 
-/* Range of LED_ISENSE. The driver applies range and calibration with every conversion. */
+/* Range of LED_ISENSE for the following measurements */
 static void isense_set_atten(adc_atten_t atten)
 {
-    if (!s_cali_i[atten]) {
-        atten = ADC_ATTEN_DB_12; /* the rough conversion in adc_mv() is meant for this range */
-    }
-    adc_oneshot_chan_cfg_t cfg = {};
-    cfg.bitwidth = ADC_BITWIDTH_DEFAULT;
-    cfg.atten = atten;
-    if (adc_oneshot_config_channel(s_adc, s_ch_i, &cfg) == ESP_OK) {
-        s_atten_i = atten;
-    }
+    s_atten_i = s_cali_i[atten] ? atten : ADC_ATTEN_DB_12; /* the rough conversion in adc_uv() is meant for 12 dB */
 }
 
 /* LED_ISENSE in uV. R24/C26 (1 ms) already average the 23 kHz switching down to less than 1 % ripple; several
  * samples only reduce the noise of the ADC. After a change of the setting wait k_settle_ms first. */
 static int isense_uv(int n = 8)
 {
-    int acc = 0;
-    for (int i = 0; i < n; i++) {
-        acc += adc_mv(s_ch_i, s_cali_i[s_atten_i]);
-        esp_rom_delay_us(30);
-    }
-    return acc * 1000 / n;
+    return adc_uv(s_ch_i, s_atten_i, s_cali_i[s_atten_i], n);
 }
 
 static int strip_ua(int samples = 8)
@@ -269,11 +283,7 @@ static int strip_ua(int samples = 8)
 
 static int vled_mv()
 {
-    int acc = 0;
-    for (int i = 0; i < 4; i++) {
-        acc += adc_mv(s_ch_v, s_cali_v);
-    }
-    return acc / 4 * k_vled_div_num / k_vled_div_den;
+    return adc_uv(s_ch_v, ADC_ATTEN_DB_12, s_cali_v, 4) / 1000 * k_vled_div_num / k_vled_div_den;
 }
 
 /* MCP4725 fast write: 0 0 PD1 PD0 D11..D8, D7..D0 */
@@ -342,8 +352,11 @@ static void trim_vset(int step_uv, int vmax_mv)
     set_vset(mv > vmax_mv ? vmax_mv : mv);
 }
 
+static bool s_chopping = false; /* at least one bridge input switches; otherwise both are constant */
+
 static void bridge_set(uint32_t on_a, uint32_t hp_a, uint32_t on_b, uint32_t hp_b)
 {
+    s_chopping = (on_a > 0 && on_a < k_period) || (on_b > 0 && on_b < k_period);
     ledc_set_duty_with_hpoint(k_mode, k_ch_a, on_a, hp_a);
     ledc_update_duty(k_mode, k_ch_a);
     ledc_set_duty_with_hpoint(k_mode, k_ch_b, on_b, hp_b);
@@ -388,6 +401,47 @@ static void bridge_drive(int dirs, uint32_t duty, uint32_t mix_a)
         pa = k_period - pmin;
     }
     bridge_set(on_counts(pa - k_gap, duty), 0, on_counts(k_period - pa - k_gap, duty), pa);
+}
+
+#if CONFIG_PM_ENABLE
+/* Keeps the bridge PWM running through light sleep: its clock (crystal), the clock gates and the power domain. This
+ * is what LEDC_SLEEP_MODE_KEEP_ALIVE does, but that cannot be switched off again and would cost its current in
+ * standby too. */
+static void pwm_in_sleep(bool keep)
+{
+    const auto gate = keep ? ESP_SLEEP_CLOCK_OPTION_UNGATE : ESP_SLEEP_CLOCK_OPTION_GATE;
+    esp_sleep_sub_mode_config(ESP_SLEEP_DIG_USE_XTAL_MODE, keep);
+    esp_sleep_clock_config(ESP_SLEEP_CLOCK_LEDC, gate);
+    esp_sleep_clock_config(ESP_SLEEP_CLOCK_IOMUX, gate);
+    /* counted, like the calls of the ADC driver */
+    esp_sleep_pd_config(ESP_PD_DOMAIN_TOP, keep ? ESP_PD_OPTION_ON : ESP_PD_OPTION_OFF);
+}
+#endif
+
+/* The strip has settled: allows light sleep until the next look at it. true = woken by a command. */
+static bool rest()
+{
+#if CONFIG_PM_ENABLE
+#if CONFIG_PM_LIGHT_SLEEP_CALLBACKS
+    const bool pwm = s_chopping;
+#else
+    const bool pwm = true; /* nothing would hold the pins */
+#endif
+    if (pwm) {
+        pwm_in_sleep(true);
+    }
+    s_hold_pins = !pwm;
+    esp_pm_lock_release(s_pm_lock);
+#endif
+    const bool command = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(k_rest_ms)) > 0;
+#if CONFIG_PM_ENABLE
+    esp_pm_lock_acquire(s_pm_lock);
+    s_hold_pins = false;
+    if (pwm) {
+        pwm_in_sleep(false);
+    }
+#endif
+    return command;
 }
 
 static void power_down()
@@ -560,6 +614,7 @@ static void strip_task(void *)
     int64_t cur = 0, from = 0, goal = 0; /* brightness 0..k_b_max */
     int step = 0, steps = 1;
     int over = 0, lost = 0;
+    int quiet = 0;                       /* ticks in a row without a change, up to k_rest_after */
     int i_best = 0;                      /* highest current since switch-on or the last change of the mix */
     uint32_t last_mix = 0;
     bool on = false;
@@ -578,7 +633,7 @@ static void strip_task(void *)
             }
             on = true;
             cur = 0;
-            over = lost = 0;
+            over = lost = quiet = 0;
             i_best = 0;
             gen = s_cmd_gen.load() - 1; /* take the pending command below */
         }
@@ -638,7 +693,9 @@ static void strip_task(void *)
             }
         }
         bridge_drive(kind, duty, mix);
-        vTaskDelay(pdMS_TO_TICKS(k_settle_ms));
+        if (quiet < k_rest_after) {
+            vTaskDelay(pdMS_TO_TICKS(k_settle_ms));
+        } /* else nothing has changed since the last look */
 
         const int i_ua = strip_ua(), i_meas = i_ua / 1000; /* average, including the pauses while chopping */
         int v = vled_mv();
@@ -661,6 +718,7 @@ static void strip_task(void *)
 
         /* Integrating regulator on the converter setting. With a chopped current the same error in the
          * average needs a larger voltage step. Too small to measure: setting from above. */
+        bool steady = step >= steps && !over;
         if (i_set >= i_floor) {
             const int err_ua = (int)((int64_t)(i_set_ua - i_ua) * k_duty_full / duty);
             const int step_uv = trim_step_uv(err_ua, i_set > ireg_min ? i_set : ireg_min);
@@ -680,13 +738,20 @@ static void strip_task(void *)
             if (i_meas > i_best) {
                 i_best = i_meas;
             }
+            const int before = s_vset_mv;
             trim_vset(step_uv, vmax);
+            steady = steady && !lost && abs(s_vset_mv - before) <= (quiet < k_rest_after ? k_steady_mv : k_wake_mv);
             if (duty < k_duty_full && err_ua > -ireg_min * 100 && err_ua < ireg_min * 100) { /* 10 % */
                 s_v_at_min_mv = s_vset_mv; /* settled while chopping: the setting for the lowest regulated current */
                 s_v_at_min_imax = imax;
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(k_tick_ms - k_settle_ms));
+        quiet = !steady ? 0 : quiet < k_rest_after ? quiet + 1 : quiet;
+        if (quiet < k_rest_after) {
+            vTaskDelay(pdMS_TO_TICKS(k_tick_ms - k_settle_ms));
+        } else if (rest()) {
+            quiet = 0;
+        }
     }
 }
 
@@ -704,15 +769,20 @@ static uint32_t level_to_b(uint8_t level)
     return b ? b : 1;
 }
 
+static void wake_task()
+{
+    if (s_task) {
+        xTaskNotifyGive(s_task);
+    }
+}
+
 static void fade_to(uint32_t b, uint32_t ms)
 {
     s_cmd_target = b;
     s_cmd_fade_ms = ms;
     s_cmd_gen++;
     s_lit = b > 0;
-    if (s_task) {
-        xTaskNotifyGive(s_task);
-    }
+    wake_task();
 }
 
 static void apply(uint32_t fade_ms, uint32_t off_fade_ms)
@@ -839,6 +909,34 @@ void light_driver_identify_effect(uint8_t effect_id)
 
 /* ---------------------------------------------------------------- API */
 
+#if CONFIG_PM_ENABLE && CONFIG_PM_LIGHT_SLEEP_CALLBACKS
+/* Called by the idle task with interrupts off, right before and after light sleep (or its attempt). A held pin keeps
+ * its level although the peripheral domain loses its power; on the way back ESP-IDF has restored the registers of
+ * LEDC and GPIO before the hold ends. Not held while awake, so that a reset switches the strip off (R10). */
+static constexpr gpio_num_t k_strip_pins[] = {(gpio_num_t)CONFIG_LK_GPIO_LED_EN, (gpio_num_t)CONFIG_LK_GPIO_HB_A,
+                                              (gpio_num_t)CONFIG_LK_GPIO_HB_B};
+
+static esp_err_t sleep_enter_cb(int64_t, void *)
+{
+    if (s_hold_pins) {
+        for (auto pin : k_strip_pins) {
+            gpio_hold_en(pin);
+        }
+    }
+    return ESP_OK;
+}
+
+static esp_err_t sleep_exit_cb(int64_t, void *)
+{
+    if (s_hold_pins) {
+        for (auto pin : k_strip_pins) {
+            gpio_hold_dis(pin);
+        }
+    }
+    return ESP_OK;
+}
+#endif
+
 esp_err_t light_driver_init()
 {
     gpio_config_t io = {};
@@ -846,14 +944,16 @@ esp_err_t light_driver_init()
     io.mode = GPIO_MODE_OUTPUT;
     ESP_ERROR_CHECK(gpio_config(&io)); /* R10 pulls LED_EN low on the board */
     gpio_set_level((gpio_num_t)CONFIG_LK_GPIO_LED_EN, 0);
+    for (int pin : {CONFIG_LK_GPIO_LED_EN, CONFIG_LK_GPIO_HB_A, CONFIG_LK_GPIO_HB_B}) {
+        gpio_hold_dis((gpio_num_t)pin); /* survives a reset during light sleep */
+    }
 
     ledc_timer_config_t t = {};
     t.speed_mode = k_mode;
     t.duty_resolution = k_res;
     t.timer_num = k_timer;
     t.freq_hz = CONFIG_LK_STRIP_PWM_HZ;
-    /* With CPU frequency scaling the bridge timing must not hang on the PLL: crystal clock then */
-    t.clk_cfg = CONFIG_LK_CPU_MIN_FREQ_MHZ ? LEDC_USE_XTAL_CLK : LEDC_AUTO_CLK;
+    t.clk_cfg = LEDC_USE_XTAL_CLK; /* see k_res */
     ESP_ERROR_CHECK(ledc_timer_config(&t));
     const struct { ledc_channel_t ch; int gpio; } chans[] = {{k_ch_a, CONFIG_LK_GPIO_HB_A}, {k_ch_b, CONFIG_LK_GPIO_HB_B}};
     for (auto &x : chans) {
@@ -864,21 +964,18 @@ esp_err_t light_driver_init()
         c.timer_sel = k_timer;
         c.duty = 0;
         c.hpoint = 0;
+        /* The default (NO_ALIVE_NO_PD) keeps the peripheral domain powered in standby. rest() decides while lit.
+         * For the second channel the driver logs "create retention module failed": the first one has created it. */
+        c.sleep_mode = LEDC_SLEEP_MODE_NO_ALIVE_ALLOW_PD;
         ESP_ERROR_CHECK(ledc_channel_config(&c));
+        gpio_sleep_sel_dis((gpio_num_t)x.gpio); /* no separate pin setting for sleep: see rest() */
     }
+    gpio_sleep_sel_dis((gpio_num_t)CONFIG_LK_GPIO_LED_EN);
 
-    adc_oneshot_unit_init_cfg_t ucfg = {};
-    ucfg.unit_id = ADC_UNIT_1;
-    ESP_ERROR_CHECK(adc_oneshot_new_unit(&ucfg, &s_adc));
     s_adc_lock = xSemaphoreCreateMutex();
     adc_unit_t unit;
     ESP_ERROR_CHECK(adc_oneshot_io_to_channel(CONFIG_LK_GPIO_ISENSE, &unit, &s_ch_i));
     ESP_ERROR_CHECK(adc_oneshot_io_to_channel(CONFIG_LK_GPIO_VLED_SENSE, &unit, &s_ch_v));
-    adc_oneshot_chan_cfg_t ccfg = {};
-    ccfg.bitwidth = ADC_BITWIDTH_DEFAULT;
-    ccfg.atten = ADC_ATTEN_DB_12;
-    ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc, s_ch_i, &ccfg)); /* range follows Imax: isense_set_atten() */
-    ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc, s_ch_v, &ccfg));
     for (auto atten : k_attens) {
         s_cali_i[atten] = make_cali(s_ch_i, atten);
     }
@@ -910,8 +1007,14 @@ esp_err_t light_driver_init()
 
 #if CONFIG_PM_ENABLE
     ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "strip", &s_pm_lock));
+#if CONFIG_PM_LIGHT_SLEEP_CALLBACKS
+    esp_pm_sleep_cbs_register_config_t cbs = {};
+    cbs.enter_cb = sleep_enter_cb;
+    cbs.exit_cb = sleep_exit_cb;
+    ESP_ERROR_CHECK(esp_pm_light_sleep_register_cbs(&cbs));
 #endif
-    if (xTaskCreate(strip_task, "strip", 3584, nullptr, 6, &s_task) != pdPASS) {
+#endif
+    if (xTaskCreate(strip_task, "strip", 4096, nullptr, 6, &s_task) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
@@ -939,6 +1042,7 @@ esp_err_t light_driver_set_level(uint8_t matter_level)
 void light_driver_set_mix(uint16_t a_permille)
 {
     s_cmd_mix = a_permille > 1000 ? 1000 : a_permille;
+    wake_task();
 }
 
 uint16_t light_driver_get_mix()
@@ -1020,6 +1124,7 @@ int light_driver_adjust_max(int dir)
     ma += dir > 0 ? step : -step;
     ma = ma < k_imax_floor_ma ? k_imax_floor_ma : ma > k_ilimit_ma ? k_ilimit_ma : ma;
     s_imax_ma = ma;
+    wake_task();
     if (!s_adjusting) {
         s_adjusting = true; /* the effect is only visible at full brightness */
         apply(CONFIG_LK_FADE_LEVEL_MS, CONFIG_LK_FADE_OFF_MS);

@@ -1,23 +1,20 @@
 """Single source of truth for version 2: parts, symbols, footprints, nets.
 Schematic and PCB are both generated from this file. Pin numbers were taken from the manufacturers' datasheets
-(2026-12-17): BQ25895 SLUSC88C, MAX17260 (TDFN-14), TPS63802 SLVSEU9D, TPS62840 SLVSEC6D (DLC),
+(2026-12-17): BQ25628E SLUSFA4C (2026-12-30), MAX17260 (TDFN-14), TPS63802 SLVSEU9D, TPS62840 SLVSEC6D (DLC),
 INA190 SBOS863D (DDF), MCP4725 DS22039D, DMP1005UFDF DS38752, DMN1019USN DS36999, DRV8837 SLVSBA4F (DSG)."""
 
 # ---------------------------------------------------------------- symbols
 # side lists: (pin_number, pin_name, electrical_type)
 SYMBOLS = {
-    # Charger with power path TI BQ25895 (WQFN-24 RTW). D+/D-/DSEL/QON stay open (see requirements, charger rules).
-    "BQ25895": dict(ref="U", w=25.4,
-                    left=[("1", "VBUS", "power_in"), ("23", "PMID", "passive"), ("22", "REGN", "passive"),
-                          ("11", "TS", "input"), ("10", "ILIM", "passive"), ("9", "~{CE}", "input"),
-                          ("8", "OTG", "input"), ("2", "D+", "passive"), ("3", "D-", "passive"),
-                          ("12", "~{QON}", "passive"), ("24", "DSEL", "passive")],
-                    right=[("21", "BTST", "passive"), ("19", "SW", "passive"), ("20", "SW", "passive"),
-                           ("15", "SYS", "power_out"), ("16", "SYS", "passive"),
-                           ("13", "BAT", "passive"), ("14", "BAT", "passive"),
-                           ("4", "STAT", "open_collector"), ("7", "~{INT}", "open_collector"),
-                           ("5", "SCL", "input"), ("6", "SDA", "bidirectional")],
-                    bottom=[("17", "PGND", "power_in"), ("18", "PGND", "passive"), ("25", "EP", "passive")]),
+    # Charger with power path TI BQ25628E (WQFN-HR-18 RYK, no exposed pad). ~PG and ~QON stay open.
+    "BQ25628E": dict(ref="U", w=25.4,
+                     left=[("18", "VBUS", "power_in"), ("17", "PMID", "passive"), ("2", "REGN", "passive"),
+                           ("5", "TS_BIAS", "passive"), ("6", "TS", "input"), ("4", "ILIM", "passive"),
+                           ("14", "~{CE}", "input"), ("7", "~{QON}", "passive"), ("3", "~{PG}", "open_collector")],
+                     right=[("1", "BTST", "passive"), ("16", "SW", "passive"), ("9", "SYS", "power_out"),
+                            ("8", "BAT", "passive"), ("10", "STAT", "open_collector"),
+                            ("11", "~{INT}", "open_collector"), ("13", "SCL", "input"), ("12", "SDA", "bidirectional")],
+                     bottom=[("15", "GND", "power_in")]),
     # Fuel gauge ADI MAX17260SETD+ (TDFN-14), high-side current sensing: CSN = cell side, CSPH = system side
     "MAX17260": dict(ref="U", w=20.32,
                      left=[("6", "BATT", "power_in"), ("7", "CSN", "input"), ("10", "CSPH", "input"),
@@ -39,7 +36,7 @@ SYMBOLS = {
                      left=[("2", "VIN", "power_in"), ("4", "EN", "input"), ("3", "MODE", "input"), ("6", "STOP", "input")],
                      right=[("7", "SW", "passive"), ("8", "VOS", "passive"), ("5", "VSET", "passive")],
                      bottom=[("1", "GND", "power_in")]),
-    # Current-sense amplifier TI INA190A1IDDF (SOT-23-8 thin), gain 25
+    # Current-sense amplifier TI INA190A2IDDF (SOT-23-8 thin), gain 50
     "INA190": dict(ref="U", w=17.78,
                    left=[("7", "IN+", "input"), ("8", "IN-", "input"), ("3", "REF", "input"), ("2", "ENABLE", "input")],
                    right=[("1", "VS", "power_in"), ("5", "OUT", "output"), ("6", "NC", "passive")],
@@ -111,7 +108,7 @@ FP_SRC = {
     "L_Coilcraft_XAL4020-XXX": "kicad/Inductor_SMD",
     "SC-59": "kicad/Package_TO_SOT_SMD", "TSOT-23-8": "kicad/Package_TO_SOT_SMD",
     "Diodes_UDFN2020-6_Type-F": "kicad/Package_DFN_QFN",
-    "Texas_RTW_WQFN-24-1EP_4x4mm_P0.5mm_EP2.7x2.7mm": "kicad/Package_DFN_QFN",
+    "Texas_RYK0018A_WQFN-HR-18_2.5x3mm_P0.4mm": "own",
     "TDFN-14-1EP_3x3mm_P0.4mm_EP1.78x2.35mm": "kicad/Package_DFN_QFN",
     "Texas_VSON-HR-8_1.5x2mm_P0.5mm": "kicad/Package_SON",
     "TestPoint_Pad_D1.0mm": "kicad/TestPoint", "TestPoint_Pad_2.0x2.0mm": "kicad/TestPoint",
@@ -161,31 +158,34 @@ part("R3", "R", "47k", R0603, "", {"1": "CC1", "2": "CC1_SENSE"}, "usb")
 part("R31", "R", "47k", R0603, "", {"1": "CC2", "2": "CC2_SENSE"}, "usb")
 part("C13", "C", "10n", C0603, "", {"1": "CC1_SENSE", "2": "GND"}, "usb")
 part("C14", "C", "10n", C0603, "", {"1": "CC2_SENSE", "2": "GND"}, "usb")
-# Charger BQ25895: NVDC power path, VSYS feeds the board, the cell is charged with what is left.
-# D+/D-/DSEL open: source detection ends in "unknown adapter" = 500 mA until the firmware sets the limit from the
-# CC lines. ILIM 120R caps the input current in hardware: 355 A*Ohm / 120 Ohm = 2.96 A. ~CE low = charging allowed
-# (the firmware uses the register). OTG low: no boost to VBUS. ~QON open (internal pull-up).
-part("U2", "BQ25895", "BQ25895RTW", "Texas_RTW_WQFN-24-1EP_4x4mm_P0.5mm_EP2.7x2.7mm", "TI BQ25895RTWR",
-     {"1": "VBUS", "2": None, "3": None, "4": "CHG_STAT", "5": "I2C_SCL", "6": "I2C_SDA", "7": "INT_N",
-      "8": "GND", "9": "GND", "10": "CHG_ILIM", "11": "CHG_TS", "12": None, "13": "VBAT_CHG", "14": "VBAT_CHG",
-      "15": "VSYS", "16": "VSYS", "17": "GND", "18": "GND", "19": "CHG_SW", "20": "CHG_SW", "21": "CHG_BTST",
-      "22": "CHG_REGN", "23": "CHG_PMID", "24": None, "25": "GND"}, "usb")
+# Charger BQ25628E: NVDC power path, VSYS feeds the board, the cell is charged with what is left. Since 2026-12-30
+# instead of the BQ25895: 1.5 uA instead of 32 uA from the cell in standby (typical, both datasheets), at the price
+# of an 18-pin package without exposed pad.
+# Without the firmware it charges with 320 mA to 4.2 V and ends at 20 mA. ILIM 931R caps the input current in
+# hardware: 2500 A*Ohm / 931 Ohm = 2.69 A (2.42 to 2.95 A over the tolerance of K). ~CE low = charging allowed (the
+# firmware uses the register). ~QON open (internal pull-up), ~PG open: the firmware reads the state over I2C.
+part("U2", "BQ25628E", "BQ25628E", "Texas_RYK0018A_WQFN-HR-18_2.5x3mm_P0.4mm", "TI BQ25628ERYKR",
+     {"1": "CHG_BTST", "2": "CHG_REGN", "3": None, "4": "CHG_ILIM", "5": "CHG_TS_BIAS", "6": "CHG_TS", "7": None,
+      "8": "VBAT_CHG", "9": "VSYS", "10": "CHG_STAT", "11": "INT_N", "12": "I2C_SDA", "13": "I2C_SCL", "14": "GND",
+      "15": "GND", "16": "CHG_SW", "17": "CHG_PMID", "18": "VBUS"}, "usb")
 part("C1", "C", "1u 25V", C0603, "", {"1": "VBUS", "2": "GND"}, "usb")
 part("C2", "C", "10u 25V", C0805, "", {"1": "CHG_PMID", "2": "GND"}, "usb")
 part("C15", "C", "10u 25V", C0805, "", {"1": "CHG_PMID", "2": "GND"}, "usb")
 part("C16", "C", "47n", C0603, "", {"1": "CHG_BTST", "2": "CHG_SW"}, "usb")
 part("C17", "C", "4u7 10V", C0603, "", {"1": "CHG_REGN", "2": "GND"}, "usb")
-# L1: land pattern of the Coilcraft XAL4020 (no longer at DigiKey). CODACA CSEB0420H-2R2M: 21/23.5 mOhm, Isat 6.3 A,
-# terminals 0.88 x 3.5 mm with a 1.6 mm gap land on these pads (0.98 x 3.4 mm, 2.37 mm apart); body up to 4.5 mm.
-part("L1", "L", "2u2", "L_Coilcraft_XAL4020-XXX", "CODACA CSEB0420H-2R2M", {"1": "CHG_SW", "2": "VSYS"}, "usb")
+# L1: 1 uH since 2026-12-30: with 2.2 uH and an ILIM setting above 2 A the BQ25628E needs an RC filter at ILIM; the
+# datasheet's circuit uses 1 uH too. Land pattern of the Coilcraft XAL4020 (no longer at DigiKey). CODACA
+# CSEB0420H-1R0M: 11.5/13.5 mOhm, Isat 11.7 A, same case as the 2.2 uH before: terminals 0.88 x 3.5 mm with a 1.6 mm
+# gap land on these pads (0.98 x 3.4 mm, 2.37 mm apart); body up to 4.5 mm.
+part("L1", "L", "1u", "L_Coilcraft_XAL4020-XXX", "CODACA CSEB0420H-1R0M", {"1": "CHG_SW", "2": "VSYS"}, "usb")
 part("C18", "C", "10u", C0805, "", {"1": "VSYS", "2": "GND"}, "usb")
 part("C19", "C", "10u", C0805, "", {"1": "VSYS", "2": "GND"}, "usb")
 part("C20", "C", "10u", C0805, "", {"1": "VBAT_CHG", "2": "GND"}, "usb")
-part("R4", "R", "120R 1%", R0603, "", {"1": "CHG_ILIM", "2": "GND"}, "usb")
-# TS window per datasheet section 8.2.2.4 for a 10k NTC: RT1 5.23k from REGN, RT2 30.1k to GND, NTC parallel to RT2.
-# REGN is only on with VBUS, so the divider draws nothing on battery. TH1 sits on the bottom side
+part("R4", "R", "931R 1%", R0603, "", {"1": "CHG_ILIM", "2": "GND"}, "usb")
+# TS window per datasheet section 8.3.5.4.2 for a 10k NTC: RT1 5.23k from TS_BIAS, RT2 30.1k to GND, NTC parallel to
+# RT2. TS_BIAS is only on while the chip charges or measures, so the divider draws nothing on battery. TH1 sits on the bottom side
 # under the cell holder, 7 mm beside the cell axis (since 2026-12-19; position along the board: open.md).
-part("R5", "R", "5k23 1%", R0603, "", {"1": "CHG_REGN", "2": "CHG_TS"}, "usb")
+part("R5", "R", "5k23 1%", R0603, "", {"1": "CHG_TS_BIAS", "2": "CHG_TS"}, "usb")
 part("R20", "R", "30k1 1%", R0603, "", {"1": "CHG_TS", "2": "GND"}, "usb")
 part("TH1", "R", "10k NTC B3380", R0603, "Murata NCU18XH103F6SRB", {"1": "CHG_TS", "2": "GND"}, "usb")
 # Charge LEDs next to the USB-C socket, both fed from REGN (only on with VBUS: nothing lit and no drain on battery).
@@ -256,9 +256,10 @@ part("R10", "R", "100k", R0603, "", {"1": "LED_EN", "2": "GND"}, "led")
 part("U9", "MCP4725", "MCP4725A1", "SOT-23-6", "Microchip MCP4725A1T-E/CH",
      {"1": "DAC_OUT", "2": "GND", "3": "+3V3", "4": "I2C_SDA", "5": "I2C_SCL", "6": "GND"}, "led")
 part("C24", "C", "100n", C0603, "", {"1": "+3V3", "2": "GND"}, "led")
-# Strip current: 50 mOhm in the bridge's ground return, INA190A1 (gain 25) -> 1.25 V/A. Enabled with the converter.
-part("RS2", "R", "50m 1%", "R_0805_2012Metric", "Vishay WSLP0805R0500FEA", {"1": "HB_GND", "2": "GND"}, "led")
-part("U10", "INA190", "INA190A1", "TSOT-23-8", "TI INA190A1IDDFR",
+# Strip current: 25 mOhm in the bridge's ground return, INA190A2 (gain 50) -> 1.25 V/A. Enabled with the converter.
+# (Until 2026-12-30 50 mOhm with the A1, gain 25: same signal, twice the loss.)
+part("RS2", "R", "25m 1%", "R_0805_2012Metric", "Vishay WSL0805R0250FEA18", {"1": "HB_GND", "2": "GND"}, "led")
+part("U10", "INA190", "INA190A2", "TSOT-23-8", "TI INA190A2IDDFR",
      {"7": "HB_GND", "8": "GND", "3": "GND", "2": "LED_EN", "1": "+3V3", "5": "ISENSE_RAW", "6": None, "4": "GND"}, "led")
 part("C25", "C", "100n", C0603, "", {"1": "+3V3", "2": "GND"}, "led")
 part("R24", "R", "10k", R0603, "", {"1": "ISENSE_RAW", "2": "LED_ISENSE"}, "led")
@@ -357,7 +358,7 @@ for ref, net in [("TP1", "UART_TX"), ("TP2", "VBAT"), ("TP3", "VSYS"), ("TP4", "
 PWR_FLAGS = ["VBUS", "GND", "DW_VCC", "BAT_N", "VBAT", "+3V3"]
 
 BLOCK_TITLES = {
-    "usb": "USB-C + ESD + CC lines to the ADC + charger with power path (BQ25895, 5 V / 3 A)",
+    "usb": "USB-C + ESD + CC lines to the ADC + charger with power path (BQ25628E, 5 V / 3 A)",
     "bat": "18650 + fuse + reverse polarity + protection (S-8261) + fuel gauge (MAX17260)",
     "led": "LED driver: buck-boost TPS63802 + DAC setpoint + current sense + H-bridge DRV8837",
     "mcu": "ESP32-H2 (Thread / Matter) + 3.3 V buck TPS62840 + buttons + test points",

@@ -2,7 +2,7 @@
  * Battery monitoring, charging rules and the Matter Power Source cluster (Battery + Rechargeable).
  *
  * Sources: fuel gauge MAX17260 (cell voltage, current, state of charge, time to empty/full, cell
- * temperature), charger BQ25895 (USB present, charge phase, faults), USB-C CC lines (how
+ * temperature), charger BQ25628E (USB present, charge phase, faults), USB-C CC lines (how
  * much current the source offers; read with the ADC, polled every second while USB is present). Gauge and
  * charger share the open-drain interrupt line INT_N.
  *
@@ -401,7 +401,7 @@ static void IRAM_ATTR int_isr(void *)
 }
 
 #if CONFIG_PM_LIGHT_SLEEP_CALLBACKS
-/* The charger's interrupt is a single 256 us low pulse (BQ25895 datasheet). It wakes the chip, but is over
+/* The charger's interrupt is a single 256 us low pulse (BQ25628E datasheet). It wakes the chip, but is over
  * before the GPIO interrupt works again, so int_isr() never runs: ask the wake-up logic, which remembers the
  * pin. Called from the idle task with interrupts off, must not block. ESP-IDF also calls it when it skipped
  * the sleep (slept_us = 0); the pin of the previous wake-up would then count again. */

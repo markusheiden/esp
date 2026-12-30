@@ -19,9 +19,11 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   R21, R29, Q11) moved to the freed top side at the socket end and their nets rerouted by Freerouting alone; `gen_pcb.py` not updated (still
   97.5 mm, connectors on top). **2026-12-29, by script:** H-bridge DRV8837 (U12) instead of Q4–Q9, U4 MODE on LED_EN,
   U6 pin 5 open, C21/C22/C24/C25 at their pins; DRC 0/0/0, OUT_A 33 mΩ, OUT_B 27 mΩ. Not reached: U5's pin exits 0.2 mm (`open.md`).
+  **2026-12-30, by script:** charger BQ25628E (U2) with its parts re-placed and re-routed, RS2 25 mΩ + INA190A2, discharge
+  path widened (cell → LED converter 47 instead of 58 mΩ); DRC 0/0/0.
   **Not reviewed by a person and not ready to order**; no fab data. Open points: `docs/before-ordering.md`.
 - Owner decisions 2026-12-17: parts from **DigiKey** (`kicad/order_list.csv`, codes read on digikey.de that day;
-  delivery by early January 2027 is acceptable; L1 → CODACA CSEB0420H-2R2M, U7 → TUSB320LIRWBR (−40–85 °C, I2C 0x47; dropped 2026-12-19), U5 due
+  delivery by early January 2027 is acceptable; L1 → CODACA CSEB0420H (2.2 µH, since 2026-12-30 1 µH), U7 → TUSB320LIRWBR (−40–85 °C, I2C 0x47; dropped 2026-12-19), U5 due
   2027-01-04), boards from **AISLER** 4-layer; board as short as possible;
   buttons symmetric to the middle of the left edge (must not move); reset switch centred;
   2026-12-18: strip connector J3 at the USB-C end (socket therefore 5.8 mm right of centre), charge LEDs centred
@@ -29,8 +31,8 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   the holder's two mounting holes removed (MPD drawing: optional screw holes, no pegs; held by its pins; back on the board since 2026-12-19); the owner does not want to route by hand,
   so the generated board must come out complete.
   0.2 mm clearance was asked for and tried, but is not routable with U7/U8 (0.4 mm pitch): stays 0.15 mm.
-- `firmware/`: written from the datasheets, builds as Dimmable Light (0x1a81a0 bytes) and as Colour Temperature
-  Light (0x1a9870 bytes; 11 % of the OTA partition free; version 0.3.4, 2026-12-30). Open points of the review: `open.md`. **Never run on hardware.** Bring-up order:
+- `firmware/`: written from the datasheets, builds as Dimmable Light (0x1a8890 bytes) and as Colour Temperature
+  Light (0x1a9f50 bytes; 11 % of the OTA partition free; version 0.3.6, 2026-12-30). Open points of the review: `open.md`. **Never run on hardware.** Bring-up order:
   `docs/bring-up.md`.
 - The owner will not measure a strip (2026-12-17): the device has to work with the usual two-wire strings sold in
   Germany. Envelope and sources: `requirements.md`, *Strip envelope*. Consequence in firmware: the
@@ -44,16 +46,26 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   the ADC (median of 5 samples against Power Delivery messages, polled every second while USB is present); U7 is
   now an ESDA5V3L (two TVS diodes to ground, used as in ST's datasheet; a USBLC6 with pin 5 open was dropped as
   undocumented, and on VBUS its pin 5 would pull CC low before VBUS is on).
-  BQ25895 power path: the strip
-  runs while charging and the cell gets the rest. Charge current 1.75 A (0.5 C), 4.096 V by default, full charge
-  (4.208 V) on request by holding the mode button 3 s, ends at unplug.
-- MAX17260 fuel gauge replaces the voltage table and the sag correction of version 1.
+  BQ25628E power path (since 2026-12-30, BQ25895 before: 32 µA standby against 1.5 µA): the strip
+  runs while charging and the cell gets the rest. Charge current 1.72 A (0.5 C), 4.10 V by default, full charge
+  (4.20 V) on request by holding the mode button 3 s, ends at unplug. The chip has no "charging done" status:
+  `charger.cpp` infers it from the cell voltage. It resets IINDPM to 3.2 A when the adapter is removed, so the
+  firmware leaves 500 mA / 320 mA in it on battery.
+- MAX17260 fuel gauge replaces the voltage table and the sag correction of version 1. analog.com does not answer
+  scripts; Farnell has the datasheet (farnell.com/datasheets/2619451.pdf) and the register guide UG6597 (2707377.pdf).
 - LED supply TPS63802 buck-boost; the current loop is closed in firmware (DAC into the feedback node plus an
-  analogue droop from the INA190). Below 10 % brightness the H-bridge chops at
+  analogue droop from the INA190A2, RS2 25 mΩ). Below 10 % brightness the H-bridge chops at
   23.4 kHz (500 Hz until 2026-12-29).
 - **No audible noise** (owner requirement 2026-12-28): nothing switches the strip current between 20 Hz and 20 kHz.
   Hence the integrated bridge DRV8837 despite its 0.28 Ω (the discrete one was too slow above 20 kHz) and forced PWM
   of the TPS63802 while the strip is on.
+- **Light sleep while lit** (0.3.6, `rest()` in `light_driver.cpp`): PM lock only until the current has settled, then a
+  look every 250 ms. Steady current: LED_EN/HB_A/HB_B held by sleep callbacks, peripheral domain off. Chopped or
+  anti-parallel: crystal, LEDC/IOMUX clock gates and TOP domain kept on by hand (LEDC's KEEP_ALIVE cannot be undone and
+  would cost standby current); hence the PWM from the 32 MHz crystal, 10 bit.
+- **The ADC unit exists only during a measurement** (`adc_uv()`): ESP-IDF keeps the TOP and modem domains on in light
+  sleep as long as a unit exists (`adc_oneshot.c`), and LEDC does so with its default sleep mode: 85 instead of 25 µA.
+  Do not create a permanent unit again. Version 1 had the same loss until its 0.4.8.
 - U6 (USBLC6) pin 5 stays open: on VBUS it lets the D+ pull-up feed VBUS, and USB-C ports then keep their power off
   (version 1 has this fault).
 - H-bridge output for normal and anti-parallel strips; polarity and kind are probed at each switch-on.
@@ -117,6 +129,9 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   own (after `b.Remove`, pcbnew returns bare `SwigPyObject`s), then add and route in a second one.
   `route/place_refs.py <board> REF ...` places only the named references and leaves the others. Update `design.py`,
   regenerate schematic and symbol library, then DRC with parity in a folder that holds both.
+- Charger swap of 2026-12-30: all nets around U2 taken out and routed again by script (one process deletes, a second
+  one adds), DRC after every step. What took the iterations: C2/L1 courtyards (L1 0.2 mm up), an isolated ground
+  island (via at 103.65, 172.75), no room for five references. Scripts in the session scratchpad only.
 - `verify.py` reads only the generated board (kiutils fails on the file pcbnew saves after routing); the routed
   board is covered by DRC with `--schematic-parity`.
 - A footprint changed by removing pads must be written to the project library as text (`gen_pcb.py`, holder):
@@ -136,6 +151,6 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   board. Always check in a folder with both.
 - `dsn_ses.py prepare` must run once on a freshly generated board (twice = duplicate vias). `place_refs.py` takes
   about 3 minutes. Import post-steps: `widen_power`, `widen_necks`, `narrow_violators`, `fix_rounded_widths`
-  (Freerouting writes 0.2 mm as 0.1998), then `stitch_vias.py`, `vias_out_of_pads.py` (thermal vias of U2/U8 kept).
+  (Freerouting writes 0.2 mm as 0.1998), then `stitch_vias.py`, `vias_out_of_pads.py` (thermal vias of U8 kept).
 - The generator's working files (venv with kiutils, Freerouting jar, intermediate boards) were in a session
   scratchpad and are gone; recreate as described in version 1's notes.

@@ -66,14 +66,14 @@ Priorities (owner, 2026-12-17): efficiency and features before price. Review fin
 | Function | Part | Key data | Status |
 |---|---|---|---|
 | MCU | ESP32-H2-MINI-1-H4S | Thread, 4 MB flash (no H2 module has more, DS) | as v1 |
-| Charger with power path | TI BQ25895 | battery switch 11 mΩ, input limit to 3.25 A, battery-only current 32 µA typ./60 µA max., I2C, ADC (all DS) | decided |
+| Charger with power path | TI BQ25628E (since 2026-12-30; before: BQ25895) | battery switch 15 mΩ, 2 A charge current, input limit to 3.2 A, battery-only current 1.5 µA typ./3 µA max., I2C, ADC (all DS). BQ25895: 11 mΩ, but 32 µA typ./60 µA max., about 8 % of a cell per year | decided |
 | USB-C current detection | Rd 5.1 kΩ on CC1/CC2, read by the ESP's ADC (GPIO2/3) | owner decision 2026-12-19, replaces the TI TUSB320 (I2C; 100 µA enabled, 1.7 µA disabled): 0.25–0.61 V default, 0.70–1.16 V 1.5 A, 1.31–2.04 V 3 A; no current without a source; ESD array on the CC lines | decided |
 | Fuel gauge | ADI MAX17260 | ~5 µA, coulomb counter on a 5–10 mΩ shunt | decided (see evaluation) |
 | Board protection | ABLIC S-8261 + dual N-MOSFET, 2 × 15–20 mΩ | 0.15 V overcurrent threshold → trips at ~4–5 A | as v1, MOSFET to select |
 | LED converter | TI TPS63802 (≤ 2 A) or TPS63020 (larger) | buck-boost; feedback 500 mV; 11 µA on, 45 nA off (DS, TPS63802) | choice after current measurement |
-| LED current sensing | 10 mΩ shunt + TI INA190A1 (gain 25) | 2 A → 20 mV loss → 0.5 V at the feedback pin; 50 µA on, 0.1 µA off via enable pin (DS) | decided |
+| LED current sensing | 25 mΩ shunt + TI INA190A2 (gain 50) since 2026-12-30; before: 50 mΩ + INA190A1 (gain 25), same signal | 1 A → 25 mV loss → 1.25 V; 50 µA on, 0.1 µA off via enable pin (DS) | decided |
 | LED current setpoint | I2C DAC (e.g. TI DAC53401) | injects into the feedback node | part to confirm |
-| H-bridge | TI DRV8837 (since 2026-12-29; before: 2 × P-channel + 2 × N-channel MOSFET) | 280 mΩ both switches, 1.8 A, up to 250 kHz, WSON-8 2 × 2 mm (DS) | Pin-compatible: DRV8212P (DSG) |
+| H-bridge | TI DRV8837 (since 2026-12-29; before: 2 × P-channel + 2 × N-channel MOSFET) | 280 mΩ both switches, 1.8 A, up to 250 kHz, WSON-8 2 × 2 mm (DS) | Pin-compatible: DRV8212P (DSG), but 6 mA supply current (DS): no good substitute |
 | Reverse-polarity protection | Diodes DMP1005UFDF | replaces AO3401A (85 mΩ) | to confirm |
 | 3.3 V regulator | TI TPS62840 | 60 nA quiescent, 750 mA, 1.8–6.5 V in, 100 % duty mode (DS) | decided, stock to check |
 | NFC tag (optional) | NXP NT3H2111 | I2C, field detect | footprint only |
@@ -82,11 +82,11 @@ Rough parts cost ~€20–28 per board (v1 ~€5), 4-layer board extra.
 
 ## Charger rules (cell limits must hold without the ESP)
 
-BQ25895 (DS): after power-on reset and after a watchdog timeout (default 40 s without I2C traffic) it runs on defaults, 2.048 A charge current and 4.208 V; the watchdog resets all registers except the input current limit.
+BQ25628E (DS): after power-on reset and after a watchdog timeout (default 50 s without I2C traffic) it runs on defaults, 320 mA charge current and 4.20 V. It has no source detection; its input limit goes back to 3.2 A whenever the adapter is removed.
 
-- The charger's D+/D− pins stay unconnected. Its source detection then ends in "unknown adapter" = 500 mA input limit (DS), which bounds the charge current to ~0.75 A until the ESP has configured it. Verify on the first board.
-- At every boot and every USB plug-in the firmware writes charge current (≤ 1.75 A), charge voltage (4.0–4.1 V or 4.2 V) and input limit (from the CC lines; until 2026-12-19: TUSB320), then disables the watchdog, so the values survive an ESP hang and light sleep. It re-reads and corrects them at every battery measurement.
-- A resistor on the ILIM pin (DS: I = 355 A·Ω / R) caps the input current at 3 A in hardware.
+- On battery the firmware leaves 500 mA input limit and 320 mA charge current in the charger, so that the next source is not loaded with more before the CC lines are read.
+- At every boot and every USB plug-in the firmware writes charge current (≤ 1.72 A), charge voltage (4.0–4.1 V or 4.2 V) and input limit (from the CC lines; until 2026-12-19: TUSB320), then disables the watchdog, so the values survive an ESP hang and light sleep. It re-reads and corrects them at every battery measurement.
+- A resistor on the ILIM pin (DS: I = 2500 A·Ω / R) caps the input current in hardware: 931 Ω = 2.69 A typical, 2.98 A at most.
 - The charger's input-voltage regulation backs off on weak supplies and cables.
 
 ## Design rules
@@ -115,7 +115,7 @@ BQ25895 (DS): after power-on reset and after a watchdog timeout (default 40 s wi
 
 | Part | DigiKey | Note |
 |---|---|---|
-| TI BQ25895RTWR | in stock (~1,000–4,000), ~$3.4 | 24-WQFN 4 × 4 |
+| TI BQ25895RTWR | in stock (~1,000–4,000), ~$3.4 | 24-WQFN 4 × 4; replaced 2026-12-30 by the BQ25628ERYKR (4,135 in stock, €3.45) |
 | ADI MAX17260SETD+ | in stock (~3,900–7,600), ~$3.3 | 14-TDFN 3 × 3 |
 | TI TPS63802DLAR | in stock (~5,000–22,000), ~$2.75 | 2 A output |
 | TI TPS63020DSJR | mixed (0 on the US site, ~27,000 on the Canadian site) | needed above ~1.5 A strip current |
@@ -151,9 +151,10 @@ Not checked: INA190A1, I2C DAC, N-channel MOSFETs, NTCs, fuse.
   - **Owner 2026-12-19:** the majority of the strings on sale should work, 1 A preferred. A second search that day found no measurements of long USB strings either (seller pages give 0.1–1 A for 100 LEDs and about 0.6 A per 200 LEDs, methods not stated), so 1 A stays an estimate of the upper end.
   - **Design:** output up to 5.0 V − 0.48 V/A × I, at most 1 A (4.5 V at 1 A; about 1.7 A from a cell at 3.0 V, 2.5 h from a full cell). Until 2026-12-19: 1 V/A and 0.5 A. The board has 33 and 27 mΩ in the output legs since 2026-12-29 (36 and 28 mΩ if the inner copper is 18 µm instead of 35 µm), a 27 mΩ feed and 9 mΩ from the converter to the bridge (`docs/board-design.md`, *Supply paths*); the bridge chip takes another 0.3 V at 1 A. H-bridge for either polarity and anti-parallel strings at 23.4 kHz. Full-brightness current: 100 mA by default, set by eye with the buttons between 10 mA and the limit and stored. Covers the battery strings and, as far as the estimates go, USB strings up to 200–300 LEDs; a string that needs more than 4.5 V at 1 A is dimmer than on its plug.
 - **LED current regulation:** not the pure analogue current loop (SLVA419). The TPS63802 runs in its normal voltage loop; the feedback node sums the output divider, the DAC and the current-sense signal: VLED = 4.99 V − V(DAC) − 0.383 × V(ISENSE) (R9 23.7 kΩ, R23 470 kΩ since 2026-12-19). The firmware closes the current loop by trimming the DAC every 20 ms. The analogue current term (0.48 V/A) only softens load steps. Open-load voltage is limited to 5.0 V by the divider.
-- **Parts chosen:** DAC MCP4725A1 (0x62; the A0 address 0x60 could collide with the TUSB320), sense amplifier INA190A1 (gain 25) on 50 mΩ low side, H-bridge DRV8837 (since 2026-12-29), P-MOSFET DMP1005UFDF (reverse polarity), N-MOSFETs DMN1019USN (protection), BSS138 (charge LED inverter), fuse 4 A fast 1206, 3.3 V regulator TPS62840DLC, fuel gauge MAX17260 with high-side sensing on 10 mΩ.
+- **Parts chosen:** DAC MCP4725A1 (0x62; the A0 address 0x60 could collide with the TUSB320), sense amplifier INA190A2 (gain 50) on 25 mΩ low side (until 2026-12-30: A1, gain 25, on 50 mΩ), H-bridge DRV8837 (since 2026-12-29), P-MOSFET DMP1005UFDF (reverse polarity), N-MOSFETs DMN1019USN (protection), BSS138 (charge LED inverter), fuse 4 A fast 1206, 3.3 V regulator TPS62840DLC, fuel gauge MAX17260 with high-side sensing on 10 mΩ.
 - **Noise: requirement of 2026-12-28 met on paper since 2026-12-29.** The bridge (DRV8837) chops and alternates at 23.4 kHz, the TPS63802's MODE pin follows LED_EN (forced PWM while the strip is on). To be confirmed by ear on a built board (`open.md`).
 - **USB-C port detection (2026-12-29):** nothing on the board may feed VBUS while no cable supplies it: a USB-C port only switches its power on while VBUS is below 0.8 V. So the data line protection U6 has no connection to VBUS (in version 1 the pull-up on D+ reaches VBUS through it, about 2.5 V).
+- **Losses reduced (2026-12-30):** charger BQ25628E instead of BQ25895 (standby), half the sense resistor, and since firmware 0.3.6 light sleep while the strip is lit and a powered-down peripheral domain in standby (`open.md`, *Notes on the changes of 2026-12-30*).
 - **Protection trip current ≈ 6 A** (S-8261 0.15 V across 2 × DMN1019USN), not 4–5 A; the 4 A fuse and the protected cell's own circuit act earlier on sustained overloads.
 - **Wake-up pins:** the MINI module does not bond GPIO7, so 7 low-power pins remain (GPIO8–14): 4 buttons, INT_N, LED_EN; GPIO13 supplies the NFC tag (no pin left for its field-detect line).
 - **Outdoor use (owner question 2026-12-18):** every part is rated to −20 °C or colder, so U7 is the cold-rated TUSB320LIRWBR (−40–85 °C, I2C 0x47) rather than the 0–70 °C TUSB320RWBR. Limits: reset button −20…+70 °C (the four side buttons are C&K PTS845 with bracket pegs, −40…+90 °C, 1 million cycles, chosen 2026-12-19 because the Panasonic EVQ-P7C of version 1 proved fragile); cell discharge −10/−20 °C depending on the cell, charging only at 0–45 °C; no moisture protection on the board (sealed enclosure needed).

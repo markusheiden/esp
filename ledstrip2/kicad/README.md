@@ -21,11 +21,11 @@ KiCad 10 project of the [version 2 board](../README.md): ESP32-H2, one 18650 cel
 |---|---|
 | MCU | ESP32-H2-MINI-1-H4S (U1), antenna over the top edge |
 | USB-C | GCT USB4105 (J1), ESD protection U6 and U7, 5 V / 3 A without Power Delivery |
-| Charger and power path | TI BQ25895 (U2) |
+| Charger and power path | TI BQ25628E (U2) |
 | Fuel gauge | ADI MAX17260 (U8) |
 | Cell | protected 18650 in an MPD BH-18650-PC holder, 4 A fuse, reverse-polarity FET, ABLIC S-8261 protection |
 | 3.3 V | TI TPS62840 (U5) |
-| LED supply | TI TPS63802 buck-boost (U4), set by an MCP4725 DAC (U9), current sensed by an INA190 (U10) |
+| LED supply | TI TPS63802 buck-boost (U4), set by an MCP4725 DAC (U9), current sensed by an INA190A2 (U10) |
 | Output | TI DRV8837 H-bridge (U12), strip connector J3 |
 | NFC | NXP NT3H2111 tag (U11) with a stick-on coil |
 | Controls | on/off, +, −, mode on the left edge, reset button, two charge LEDs |

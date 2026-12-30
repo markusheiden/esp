@@ -57,8 +57,8 @@ def edge_keepouts(b):
 
 
 # Thermal vias in exposed pads (heat into the ground plane): (part, pad, via offsets from the pad centre in mm)
-THERMAL = [("U2", "25", [(dx, dy) for dx in (-0.85, 0.0, 0.85) for dy in (-0.85, 0.0, 0.85)]),  # BQ25895, 2.7 x 2.7 mm
-           ("U8", "15", [(dx, dy) for dx in (-0.4, 0.4) for dy in (-0.65, 0.65)])]             # MAX17260, 1.78 x 2.35 mm
+# (the charger BQ25628E has no exposed pad: it cools through its GND, SW, SYS and BAT pins and the copper there)
+THERMAL = [("U8", "15", [(dx, dy) for dx in (-0.4, 0.4) for dy in (-0.65, 0.65)])]             # MAX17260, 1.78 x 2.35 mm
 
 
 def thermal_vias(b):
@@ -288,40 +288,21 @@ def power_routes(b):
         b.Add(v)
 
     F, B = pcbnew.F_Cu, pcbnew.B_Cu
-    # VBUS: USB-C socket -> charger pin 1 (3 A). Both VBUS pad pairs of J1 get a via just above the pads.
-    u2 = P("U2", "1")
+    # VBUS: USB-C socket -> charger pin 18 (3 A). Both VBUS pad pairs of J1 get a via just above the pads.
+    u2 = P("U2", "18")
     c1 = P("C1", "1")
     a4, a9 = P("J1", "A4"), P("J1", "A9")
     vy = a4[1] - 1.25                      # via row above the J1 pads
-    vc1 = (c1[0], c1[1] + 1.3)             # via below C1 pad 1 (clear of the holder's mounting hole below it)
+    vc1 = (111.3, 175.5)                   # via right of C1 (clear of the holder's mounting hole below it)
     xr = 113.9                             # vertical run right of the plus pin (0.4 mm from its pad)
     xe = a4[0] if abs(a4[0] - xr) > abs(a9[0] - xr) else a9[0]   # the VBUS pad pair farther from the run
-    track("VBUS", F, 0.25, [u2, (u2[0], c1[1])])
-    track("VBUS", F, 0.8, [c1, vc1])
+    track("VBUS", F, 0.2, [u2, (c1[0], u2[1])])
+    track("VBUS", F, 0.55, [(c1[0], u2[1] + 0.2), c1])
+    track("VBUS", F, 0.6, [c1, (vc1[0] - 0.15, c1[1]), vc1])
     via("VBUS", *vc1)
     track("VBUS", B, 1.0, [vc1, (xr, vc1[1]), (xr, vy), (xe, vy)])
-    # Charger, left pin column (top to bottom SW, SW, BTST, REGN, PMID): capacitors directly beside their pins.
-    # SW: both pins up and across to the inductor pad, the boot capacitor's other end straight up into that pad.
-    sw19, sw20, bt, rg, pm = P("U2", "19"), P("U2", "20"), P("U2", "21"), P("U2", "22"), P("U2", "23")
-    l1 = P("L1", "1")
-    xs = sw19[0] - 0.64                    # 0.2 mm right of the boot capacitor's pad, 0.05 mm left of the pin pads
-    ys = l1[1] + 0.75                      # level of the cross track, in the lower half of the inductor pad...
-    ys = min(ys, sw19[1] - 0.65)
-    track("CHG_SW", F, 0.25, [sw19, (xs, sw19[1])])
-    track("CHG_SW", F, 0.25, [sw20, (xs, sw20[1])])
-    track("CHG_SW", F, 0.35, [(xs, sw20[1]), (xs, ys)])
-    track("CHG_SW", F, 0.8, [(xs, ys), (l1[0] + 1.2, ys)])
-    c16a, c16b = P("C16", "1"), P("C16", "2")
-    track("CHG_SW", F, 0.5, [c16b, (c16b[0], ys)])
-    track("CHG_BTST", F, 0.2, [bt, (c16a[0] + 0.5, bt[1]), (c16a[0] + 0.2, c16a[1] + 0.25)])
-    c17a = P("C17", "1")
-    track("CHG_REGN", F, 0.2, [rg, (c17a[0] + 0.85, rg[1]), (c17a[0] + 0.35, c17a[1] - 0.2)])
-    # PMID (input ripple, about 1.2 A RMS at 3 A): down past the REGN capacitor into C2, on to C15
-    c2a, c15a = P("C2", "1"), P("C15", "1")
-    xp = pm[0] - 0.74
-    track("CHG_PMID", F, 0.25, [pm, (xp, pm[1])])
-    track("CHG_PMID", F, 0.3, [(xp, pm[1]), (xp, c2a[1] - 0.2), (c2a[0] + 0.5, c2a[1])])
-    track("CHG_PMID", F, 0.9, [c2a, c15a])
+    # Charger: the copper around the BQ25628E (switch node, PMID, bootstrap, REGN, ILIM, TS, VSYS, BAT) was laid by
+    # script on the shipped board on 2026-12-30 (docs/board-design.md); a fresh run leaves it to the router.
     # VSYS: charger output capacitors -> LED converter input capacitor (up to 1.7 A at 1 A strip current). The
     # inner VSYS pour is cut up by signal tracks; this is the one low-resistance path. B.Cu, under the cell.
     c19, c4 = P("C19", "1"), P("C4", "1")
@@ -353,14 +334,16 @@ def power_routes(b):
     for p in (a4, a9):
         via("VBUS", p[0], vy)
         track("VBUS", F, 0.6, [p, (p[0], vy)])
-    # VBAT_CHG: charger BAT pins (via C20) -> sense resistor RS1 (charge 1.75 A, discharge up to ~3 A)
+    # VBAT_CHG: charger BAT pins (via C20) -> sense resistor RS1 (charge 1.72 A, discharge up to ~3 A)
     c20 = P("C20", "1")
     rs2 = P("RS1", "2")
     yt = c20[1] - 1.75
     xl = 107.9                             # vertical run between the fuel gauge and the fuse
     vc = (rs2[0] + 1.4, rs2[1])            # via right of RS1 pad 2, clear of the fuse pad
-    track("VBAT_CHG", F, 0.25, [P("U2", "14"), (P("U2", "14")[0], c20[1] + 0.5), (c20[0], c20[1] + 0.5)])
-    track("VBAT_CHG", F, 0.25, [P("U2", "13"), (P("U2", "13")[0], c20[1] + 0.9), (c20[0], c20[1] + 0.5)])
+    bat = P("U2", "8")
+    track("VBAT_CHG", F, 0.25, [bat, (bat[0] + 0.6, bat[1])])
+    track("VBAT_CHG", F, 0.6, [(bat[0] + 1.0, bat[1] + 0.17), (c20[0], bat[1] + 0.17)])
+    track("VBAT_CHG", F, 1.0, [(c20[0], bat[1]), c20])
     track("VBAT_CHG", F, 0.8, [c20, (c20[0], yt)])
     via("VBAT_CHG", c20[0], yt)
     track("VBAT_CHG", B, 1.0, [(c20[0], yt), (xl, yt), (xl, vc[1] - 1.2), vc])

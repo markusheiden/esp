@@ -29,14 +29,15 @@ esp_err_t i2c_read8(i2c_dev_t dev, uint8_t reg, uint8_t *val);
 esp_err_t i2c_update8(i2c_dev_t dev, uint8_t reg, uint8_t mask, uint8_t val);
 esp_err_t i2c_write16(i2c_dev_t dev, uint8_t reg, uint16_t val);
 esp_err_t i2c_read16(i2c_dev_t dev, uint8_t reg, uint16_t *val);
+esp_err_t i2c_update16(i2c_dev_t dev, uint8_t reg, uint16_t mask, uint16_t val);
 
-/* ---------- Charger BQ25895 (charger.cpp) ---------- */
+/* ---------- Charger BQ25628E (charger.cpp) ---------- */
 typedef enum { CHARGE_OFF = 0, CHARGE_PRE = 1, CHARGE_FAST = 2, CHARGE_DONE = 3 } charger_phase_t;
 typedef struct {
     bool usb;                /* input power good */
     charger_phase_t charge;
-    uint8_t fault;           /* REG0C, 0 = none */
-    uint8_t ntc_fault;       /* 0 = normal, 1/5 = cold, 2/6 = hot */
+    uint8_t fault;           /* fault bits of register 0x1F, 0 = none */
+    uint8_t ntc_fault;       /* 0 = normal, 1 = cold, 2 = hot, 4 = warm (no charging), 7 = no bias */
     bool thermal_regulation;
     bool input_limited;      /* input voltage or current limit active */
     int vbat_mv, vsys_mv, vbus_mv, charge_ma, input_limit_ma; /* only with convert = true */
@@ -45,7 +46,8 @@ esp_err_t charger_init();
 bool charger_present();
 /* Writes charge current, charge voltage, termination and input limit, then disables the watchdog. */
 esp_err_t charger_apply(uint32_t input_limit_ma);
-/* convert = true also runs the chip's ADC once (blocks up to about 1 s). */
+/* convert = true also runs the chip's ADC once (blocks for about 100 ms, up to 400 ms). Otherwise only the
+ * cell voltage is converted, and only to confirm a finished charge. */
 esp_err_t charger_read(charger_status_t *st, bool convert);
 bool charger_usb_present();
 /* Charge to LK_CHARGE_FULL_MV instead of LK_CHARGE_MV; takes effect with the next charger_apply(). */
@@ -53,7 +55,7 @@ void charger_set_full_charge(bool full);
 bool charger_full_charge();
 
 /* ---------- USB-C source current from the CC lines (usbc.cpp) ---------- */
-void usbc_init();          /* after light_driver_init(): uses its ADC unit */
+void usbc_init();          /* after light_driver_init(): uses its ADC functions */
 uint32_t usbc_source_ma(); /* blocks for 60 ms */
 
 /* ---------- Fuel gauge MAX17260 (gauge.cpp) ---------- */
@@ -70,9 +72,9 @@ uint32_t gauge_time_at_rate_s(uint32_t discharge_ma);
 
 /* ---------- LED strip (light_driver.cpp) ---------- */
 esp_err_t light_driver_init();
-adc_oneshot_unit_handle_t light_driver_adc(); /* the chip's one ADC unit, for usbc.cpp */
 adc_cali_handle_t light_driver_adc_cali(adc_channel_t ch, adc_atten_t atten);
-int light_driver_adc_mv(adc_channel_t ch, adc_cali_handle_t cali); /* one conversion in mV, safe from any task */
+/* one conversion in mV, safe from any task after light_driver_init(), for usbc.cpp */
+int light_driver_adc_mv(adc_channel_t ch, adc_atten_t atten, adc_cali_handle_t cali);
 /* Sets the target state; the hardware only follows if the battery allows it. */
 esp_err_t light_driver_set_power(bool on);
 esp_err_t light_driver_set_level(uint8_t matter_level); /* 1..254 */

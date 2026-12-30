@@ -13,7 +13,7 @@ LED green 0603 (WL-SMCD, diffused, true green 525 nm, same part as version 1);D3
 Fuse 4 A 32 V fast 1206 (466 series);F1;Littelfuse 0466004.NRHF;1;5;F6018CT-ND;1.21;verified
 USB-C receptacle;J1;GCT USB4105-GF-A;1;5;2073-USB4105-GF-ACT-ND;0.74;verified
 JST PH 2-pin side entry;J3;JST S2B-PH-SM4-TB(LF)(SN);1;5;455-S2B-PH-SM4-TBCT-ND;0.45;verified
-Inductor 2u2 4x4 mm (charger), replaces Coilcraft XAL4020-222ME on the same pads, 21 mOhm typ, Isat 6.3 A, 1009 in stock on 2026-12-17;L1;CODACA CSEB0420H-2R2M;1;4;4044-CSEB0420H-2R2MCT-ND;1.47;verified
+Inductor 1u 4x4 mm (charger), land pattern of the Coilcraft XAL4020, 11.5 mOhm typ, Isat 11.7 A, 354 in stock on 2026-12-30;L1;CODACA CSEB0420H-1R0M;1;4;4044-CSEB0420H-1R0MCT-ND;0.75;code by pattern (only the reel code was read)
 Inductor 470n 2520 (LED converter);L2;Murata DFE252012F-R47M=P2;1;5;490-13049-1-ND;0.25;verified
 Inductor 2u2 2016 (3.3 V buck, part is 2.0 x 1.6 mm, BOM footprint is 0805/2012);L3;Murata DFE201612E-2R2M=P2;1;5;490-DFE201612E-2R2M=P2CT-ND;0.23;verified
 N-MOSFET 12 V SC-59;Q1 Q2;Diodes DMN1019USN-7;2;8;DMN1019USN-7DICT-ND;0.402;verified
@@ -22,7 +22,7 @@ N-MOSFET 50 V SOT-23;Q11;onsemi BSS138;1;5;BSS138CT-ND;0.184;verified
 R 0603 5k1 1 % (USB-C Rd);R1 R2;Yageo RC0603FR-075K1L;2;16;311-5.10KHRCT-ND;0.09;code found on digikey.de 2026-12-19, stock not read
 R 0603 1M 1 %;R14;Yageo RC0603FR-071ML;1;13;311-1.00MHRCT-ND;0.026;verified
 R 0603 47k 1 % (CC lines to the ADC);R3 R31;Yageo RC0603FR-0747KL;2;16;311-47.0KHRCT-ND;0.09;code found on digikey.de 2026-12-19, stock not read
-R 0603 120R 1 %;R4;Yageo RC0603FR-07120RL;1;13;311-120HRCT-ND;0.026;verified
+R 0603 931R 1 % (input current limit of the charger);R4;Yageo RC0603FR-07931RL;1;13;311-931HRCT-ND;0.026;code by pattern, not read
 R 0603 5k23 1 %;R5;Yageo RC0603FR-075K23L;1;13;311-5.23KHRCT-ND;0.026;verified
 R 0603 470R 1 %;R6;Yageo RC0603FR-07470RL;1;13;311-470HRCT-ND;0.026;verified
 R 0603 2k 1 %;R7;Stackpole RMCF0603FT2K00;1;13;RMCF0603FT2K00CT-ND;0.019;verified
@@ -38,12 +38,12 @@ R 0603 470k 1 % (1 A feedback, 2026-12-19);R23;Yageo RC0603FR-07470KL;1;13;311-4
 R 0603 267k 1 %;R27;Yageo RC0603FR-07267KL;1;13;311-267KHRCT-ND;0.026;verified
 R 0603 1k 1 % (Yageo RC0603FR-071KL is out of stock);R29;Stackpole RMCF0603FT1K00;1;13;RMCF0603FT1K00CT-ND;0.019;verified
 Current sense 10 mOhm 1 % 1206 1 W metal element 75 ppm/K;RS1;Vishay WSLP1206R0100FEA;1;5;WSLP-.01CT-ND;0.71;verified
-Current sense 50 mOhm 1 % 0805 0.5 W metal element 75 ppm/K;RS2;Vishay WSLP0805R0500FEA;1;5;541-10040-1-ND;1.01;verified
+Current sense 25 mOhm 1 % 0805 0.25 W, 34442 in stock on 2026-12-30;RS2;Vishay WSL0805R0250FEA18;1;5;WSLB-.025CT-ND;1.05;verified
 Side-actuated button with metal bracket and pegs, 160 gf, 1 million cycles, -40..90 degC, 1247 in stock on 2026-12-18;SW1 SW3 SW4 SW5;C&K PTS845VM20PSMTR41M LFS;4;14;108-PTS845VM20PSMTR41MLFSCT-ND;0.50;read on digikey.de 2026-12-18, not re-checked
 RESET button;SW2;E-Switch TL3342F160QG;1;5;EG2531CT-ND;0.54;verified
 NTC 10k 0603 B3380;TH1 TH2;Murata NCU18XH103F6SRB;2;16;490-18139-1-ND;0.108;verified
 ESP32-H2 module (only 71 in stock on 2026-12-17);U1;Espressif ESP32-H2-MINI-1-H4S;1;4;1965-ESP32-H2-MINI-1-H4SCT-ND;3.72;verified
-Charger with power path WQFN-24;U2;TI BQ25895RTWR;1;4;296-44345-1-ND;3.26;verified
+Charger with power path WQFN-HR-18 (2.5 x 3 mm), 4135 in stock on 2026-12-30;U2;TI BQ25628ERYKR;1;4;296-BQ25628ERYKRCT-ND;3.45;verified
 Battery protection SOT-23-6;U3;ABLIC S-8261AAJMD-G2JT2G;1;4;1662-S-8261AAJMD-G2JT2GCT-ND;1.07;verified
 Buck-boost 2 A VSON-HR-10;U4;TI TPS63802DLAR;1;4;296-TPS63802DLARCT-ND;3.12;verified
 3.3 V buck VSON-HR-8 (0 in stock on 2026-12-17, 1162 expected 2027-01-04);U5;TI TPS62840DLCR;1;4;296-TPS62840DLCRCT-ND;1.98;verified
@@ -51,8 +51,8 @@ USB ESD protection SOT-23-6 (data lines);U6;ST USBLC6-2SC6;1;4;497-5235-1-ND;0.5
 TVS diodes 2 x 5.3 V SOT-23 (CC lines);U7;ST ESDA5V3L;1;4;497-6632-1-ND;0.38;read on digikey.de 2026-12-19: 225,151 in stock
 Fuel gauge TDFN-14;U8;ADI MAX17260SETD+T;1;4;175-MAX17260SETD+TCT-ND;3.94;verified
 12-bit DAC SOT-23-6;U9;Microchip MCP4725A1T-E/CH;1;4;MCP4725A1T-E/CHCT-ND;1.17;verified
-Current-sense amplifier TSOT-23-8;U10;TI INA190A1IDDFR;1;4;296-INA190A1IDDFRCT-ND;2.15;verified
-H-bridge driver WSON-8 2 x 2 mm, 1.8 A (since 2026-12-29);U12;TI DRV8837DSGR;1;5;296-34806-1-ND;1.30;code from a web search 2026-12-29, not read on digikey.de; stock figures contradict each other (0 or 6,541): check. TI lists the DRV8212P (DSG) as pin-compatible
+Current-sense amplifier TSOT-23-8, gain 50 (A2), about 3700 in stock according to a web search;U10;TI INA190A2IDDFR;1;4;296-INA190A2IDDFRCT-ND;2.2;code by pattern, not read
+H-bridge driver WSON-8 2 x 2 mm, 1.8 A (since 2026-12-29);U12;TI DRV8837DSGR;1;5;296-34806-1-ND;1.30;code from a web search 2026-12-29, not read on digikey.de, stock figures contradict each other (0 or 6,541): check. The pin-compatible DRV8212P is no good substitute: 6 mA supply current
 NFC tag NTAG I2C plus 1k, TSSOP-8, -40..105 degC, 5900 in stock on 2026-12-18;U11;NXP NT3H2111W0FTTJ;1;4;568-12902-1-ND;1.26;verified
 NFC coil 15 x 15 mm with ferrite, 2.1 uH, self-adhesive, soldered to TP8/TP9 (not on the BOM, alternative 15 x 25 mm 3.1 uH: 1462360101, then R30 = 390 pF and C28 open);-;Molex 1462360151;1;4;900-1462360151-ND;1.86;verified
 C 0603 15p C0G 50 V (coil tuning, value to trim);C28;Murata GRM1885C1H150JA01D;1;10;490-1407-1-ND;0.10;part and code NOT read on digikey.de: check
