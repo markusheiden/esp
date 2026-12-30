@@ -14,7 +14,7 @@
 #define CHIP_DEVICE_CONFIG_ENABLE_THREAD 0
 #define IRAM_ATTR
 typedef int esp_err_t;
-enum { ESP_OK = 0, ESP_FAIL = -1, ESP_ERR_INVALID_ARG = 0x102, ESP_ERR_NOT_FINISHED = 0x10c };
+enum { ESP_OK = 0, ESP_FAIL = -1, ESP_ERR_INVALID_ARG = 0x102, ESP_ERR_INVALID_STATE = 0x103, ESP_ERR_NOT_FINISHED = 0x10c };
 #define ESP_ERROR_CHECK(x) do { if ((x) != ESP_OK) { puts("ESP_ERROR_CHECK failed: " #x); abort(); } } while (0)
 
 /* Log */
@@ -149,7 +149,15 @@ inline esp_matter_attr_val_t esp_matter_enum8(uint8_t x) { esp_matter_attr_val_t
 inline esp_matter_attr_val_t esp_matter_nullable_uint8(nullable<uint8_t> x) { esp_matter_attr_val_t v = {}; v.type = SIM_VAL_TYPE; v.val.u8 = x.v; v.null = x.null; return v; }
 inline esp_matter_attr_val_t esp_matter_nullable_uint32(nullable<uint32_t> x) { esp_matter_attr_val_t v = {}; v.type = SIM_VAL_TYPE; v.val.u32 = x.v; v.null = x.null; return v; }
 
+extern int sim_stack_locks;
+#define portMAX_DELAY 0xffffffffu
 namespace esp_matter {
+namespace lock {
+struct ScopedChipStackLock {
+    ScopedChipStackLock(uint32_t) { sim_stack_locks++; }
+    ~ScopedChipStackLock() { sim_stack_locks--; }
+};
+} // namespace lock
 struct endpoint_t;
 struct cluster_t;
 struct attribute_t;

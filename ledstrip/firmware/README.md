@@ -65,7 +65,7 @@ Changeable via `idf.py menuconfig` → *Fairy light driver*.
 - `main/light_driver.cpp`: boost and PWM with switch-on sequence, hardware fades, PM lock, brightness cap, identify effects
 - `main/battery.cpp`: ADC, Power Source cluster, remaining runtime, brightness cap and deep-discharge protection
 - `main/battery_model.h`: current model, learning of the chain and base current from the discharge
-- `sim/`: runs the real `battery.cpp` and `light_driver.cpp` on a computer against a simulated board (cell, charger, strip, user, restarts) and checks what they learn, report and switch off. `sim/run.sh`, about 20 s; run it after every change to these files
+- `sim/`: runs the real `battery.cpp` and `light_driver.cpp` on a computer against a simulated board (cell, charger, strip, user, restarts) and checks what they learn and report (runtime, charge level) and when they dim or switch off. `sim/run.sh`, about 20 s; run it after every change to these files
 - `main/ota.cpp`: confirmation or rollback after an OTA update
 - `main/button.cpp`: button (on/off, factory reset)
 - `main/diag.cpp`: reset reasons, Thread detaches and previous uptime in RTC memory, printed at startup

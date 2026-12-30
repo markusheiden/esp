@@ -82,6 +82,7 @@ static bool s_usb_awake = false;
 static esp_timer_handle_t s_usb_timer = nullptr;    /* USB check while the chain is lit */
 static bool s_usb_timer_on = false;
 static bool s_last_usb = false;
+static bool s_charging = false;                     /* at the last measurement */
 
 /* Charge hold (see header) */
 static bool s_therm_wired = false;  /* DONE_STAT is connected to the charger's THERM pin */
@@ -96,6 +97,11 @@ static constexpr int k_recharge_mv = 4000; /* a full cell is recharged at 4.05 V
 static battery_model::Sag s_sag;    /* learned voltage drop */
 static int32_t s_r_mohm = CONFIG_LK_BAT_R_DEFAULT_MOHM; /* follows from s_sag and s_estimate */
 static bool s_sag_fresh = false;    /* s_sag was measured during the present discharge */
+static bool s_sag_rough = false;    /* s_sag is only an estimate, see estimate_sag() */
+static int s_off_mv = 0;            /* last Vbat with the chain off, without the lift by the charge current, 0 = none */
+static double s_off_s = 0;
+static constexpr double k_off_max_s = 2 * 3600; /* so long it still says something about the cell */
+static constexpr int k_charge_lift_mv = 100;    /* 590 mA through cell and holder, roughly */
 static int s_learn_rest_mv = 0;     /* unloaded Vbat at the last switch-on on battery, 0 = nothing to learn */
 static int64_t s_learn_at_us = 0;
 static int s_rest_pct = -1;         /* last percentage with the chain off */
@@ -122,6 +128,8 @@ static double s_capped_s = 0;
 static constexpr double k_cap_min_s = 30 * 60;
 static constexpr int k_cap_lit_extra_mv = 100;
 static constexpr int k_cap_raw_extra_mv = 100; /* dim a strong strip before its sag reaches the cut-off */
+static constexpr int k_cap_full_extra_mv = 150; /* the cap only ends if full brightness would stay above that */
+static constexpr int k_lit_min_mv = 3000;      /* below, switch off at once without trying the cap first */
 
 /* Power Source enums (Matter specification) */
 enum : uint8_t { kStatusActive = 1 };
@@ -234,7 +242,7 @@ struct stored_t {
 static void store_learned()
 {
     const battery_model::Estimate &e = s_estimate;
-    stored_t v = {1, (float)s_sag.drop_mv, (float)s_sag.load_ppm, (float)s_sag.vbat_mv,
+    stored_t v = {1, s_sag_rough ? 0.0f : (float)s_sag.drop_mv, (float)s_sag.load_ppm, (float)s_sag.vbat_mv,
                   (float)e.m.base_ma, (float)e.m.chain_ma, (float)e.var_base, (float)e.cov,
                   e.learned ? (float)e.var_chain : 0.0f,
                   CONFIG_LK_BATTERY_CAPACITY_MAH, CONFIG_LK_BOOST_EFFICIENCY_PCT};
@@ -292,6 +300,11 @@ static void load_learned()
              (int)s_estimate.chain_err_ma(), s_estimate.learned ? "learned" : "default", (int)s_estimate.m.base_ma);
 }
 
+static double now_s()
+{
+    return esp_timer_get_time() / 1e6;
+}
+
 /* Called with the loaded Vbat when a load change has settled; learns R if a switch-on on battery preceded it */
 static void learn_r(int vload_mv, bool usb)
 {
@@ -319,23 +332,45 @@ static void learn_r(int vload_mv, bool usb)
     r = r < k_r_min_mohm ? k_r_min_mohm : r > k_r_max_mohm ? k_r_max_mohm : r;
     int32_t old = s_r_mohm;
     /* Average with the earlier value, or replace it if it does not fit at all (another strip or cell contact) */
-    bool replace = s_sag.drop_mv <= 0 ||
+    bool replace = s_sag.drop_mv <= 0 || s_sag_rough ||
                    ((r > old * 1.5 || r * 1.5 < old) && abs(drop - expected) > k_learn_min_drop_mv);
+    bool first = s_sag.drop_mv <= 0 || s_sag_rough;
     s_sag.load_ppm = load;
     s_sag.vbat_mv = vload_mv;
     s_sag.set_r(replace ? r : (old + r) / 2, s_estimate.m);
     s_sag_fresh = true;
+    s_sag_rough = false;
     set_learned_r();
     ESP_LOGI(TAG, "Sag: %d -> %d mV at %" PRId32 " mA = %d mOhm, now %" PRId32 " mOhm", rest, vload_mv, i_ma, (int)r,
              s_r_mohm);
-    if (s_r_mohm * 20 < old * 19 || s_r_mohm * 20 > old * 21) { /* store only changes > 5 % (flash wear) */
+    if (first || s_r_mohm * 20 < old * 19 || s_r_mohm * 20 > old * 21) { /* only changes > 5 % (flash wear) */
         store_learned();
     }
 }
 
-static double now_s()
+/* A new board that was only ever switched on brightly while on USB has no measured drop when USB is unplugged, and
+ * the chain current is hardly known either. Take the last voltage with the chain off instead, until learn_r() can
+ * measure. Every measurement passes here. */
+static void estimate_sag(int vbat_mv, bool usb, bool charging)
 {
-    return esp_timer_get_time() / 1e6;
+    uint32_t load = light_driver_load_ppm();
+    if (load == 0) {
+        s_off_mv = vbat_mv - (usb && charging ? k_charge_lift_mv : 0);
+        s_off_s = now_s();
+    } else if (!usb && s_off_mv > 0) {
+        int drop = s_off_mv - vbat_mv;
+        if (s_sag.drop_mv <= 0 && load >= k_learn_min_load_ppm && now_s() - s_off_s < k_off_max_s &&
+            drop >= k_learn_min_drop_mv && drop <= k_learn_max_drop_mv) {
+            s_sag.load_ppm = load;
+            s_sag.vbat_mv = vbat_mv;
+            s_sag.drop_mv = drop;
+            s_sag_rough = true;
+            set_learned_r();
+            ESP_LOGI(TAG, "Sag: about %d mV below the last voltage with the chain off, R %" PRId32 " mOhm", drop,
+                     s_r_mohm);
+        }
+        s_off_mv = 0;
+    }
 }
 
 /* Learns the chain current from the discharge, see battery_model.h. Every measurement passes here. */
@@ -552,6 +587,15 @@ static void keep_awake_on_usb(bool usb)
     ESP_LOGI(TAG, "USB power %s: light sleep %s", usb ? "present" : "gone", usb ? "off" : "on");
 }
 
+/* Loaded Vbat without the cap, from the present one */
+static double uncapped_mv(uint32_t load_ppm, int vbat_mv)
+{
+    uint32_t full = (uint32_t)((uint64_t)load_ppm * 100 / CONFIG_LK_LOWBAT_MAX_PCT);
+    full = full < CONFIG_LK_MAX_DUTY_PCT * 10000 ? full : CONFIG_LK_MAX_DUTY_PCT * 10000;
+    const battery_model::Model &m = s_estimate.m;
+    return vbat_mv - s_r_mohm * (m.battery_ma(full, CONFIG_LK_VBAT_CUTOFF_MV) - m.battery_ma(load_ppm, vbat_mv)) / 1000;
+}
+
 static void cap_brightness(bool cap)
 {
     if (cap && !s_capped) {
@@ -581,6 +625,7 @@ static void measure_and_publish(intptr_t after_load_change)
     if (after_load_change) {
         learn_r(vbat, usb);
     }
+    estimate_sag(vbat, usb, s_charging);
     learn_chain(vbat, usb);
     bool fed = usb && !s_charge_hold; /* the charger supplies the cell or the chain */
 
@@ -602,11 +647,13 @@ static void measure_and_publish(intptr_t after_load_change)
 
     /* Weak battery: cap the brightness (reduces the load, extends the runtime).
      * Uses the corrected voltage, and the loaded one shortly before the cut-off. */
+    bool dimmed = s_capped && now_s() - s_capped_s >= CONFIG_LK_LOWBAT_CAP_FADE_MS / 1000.0;
     if (vrest < CONFIG_LK_VBAT_WARN_MV || (load > 0 && vbat < CONFIG_LK_VBAT_CUTOFF_MV + k_cap_raw_extra_mv)) {
         cap_brightness(true);
     } else if (load == 0 ? vrest > CONFIG_LK_VBAT_WARN_RELEASE_MV
                          : vrest > CONFIG_LK_VBAT_WARN_RELEASE_MV + k_cap_lit_extra_mv &&
-                           now_s() - s_capped_s > k_cap_min_s) {
+                           now_s() - s_capped_s > k_cap_min_s &&
+                           uncapped_mv(load, vbat) > CONFIG_LK_VBAT_CUTOFF_MV + k_cap_full_extra_mv) {
         cap_brightness(false);
     }
 
@@ -614,6 +661,12 @@ static void measure_and_publish(intptr_t after_load_change)
      * The chain fades out slowly (light_driver_set_inhibit) instead of switching off hard. */
     bool blocked = light_driver_is_inhibited();
     bool empty = empty_wanted(blocked, fed, vbat, pct);
+    if (empty && !blocked && load > 0 && !dimmed && vbat >= k_lit_min_mv) {
+        /* A strong strip can pull a half full cell below the cut-off: dim first (above, or now) and measure again when
+         * the fade is over. */
+        cap_brightness(true);
+        empty = false;
+    }
     if (empty != blocked) {
         light_driver_set_inhibit(empty);
         if (empty) {
@@ -657,6 +710,7 @@ static void measure_and_publish(intptr_t after_load_change)
                         hold_wanted(s_charge_hold, now - s_usb_since_us, now - s_charge_since_us, vbat, vrest));
     }
     uint8_t state = charger_state(usb, vbat);
+    s_charging = state == kStateCharging;
 
     nullable<uint32_t> runtime;
     if (!usb) {
@@ -803,6 +857,8 @@ esp_err_t battery_init()
 esp_err_t battery_start(uint16_t endpoint_id)
 {
     s_endpoint = endpoint_id;
+    /* Matter is running already: no command may change the load (and start s_load_timer) in between */
+    lock::ScopedChipStackLock lock(portMAX_DELAY);
     esp_timer_create_args_t args = {};
     args.callback = timer_cb;
     args.name = "battery";

@@ -1,6 +1,6 @@
 /* Simulated board for the real battery.cpp and light_driver.cpp: cell, charger, boost converter, strip, ADC noise, a
  * user with habits, USB, restarts. It checks what the firmware learns (chain current, resistance), the remaining
- * runtime it reports, and when it dims or switches off. Start it with run.sh.
+ * runtime and charge level it reports, and when it dims or switches off. Start it with run.sh.
  *
  * The cells are plausible guesses, not measured ones: the simulation shows that the calculation is right and stays
  * sane, not how exact a real board gets. */
@@ -64,6 +64,9 @@ struct World {
     int early_off;         /* switched off with > 35 % left */
     double highest_off;    /* highest real charge at a switch-off, % */
     int during_fade;       /* measured Vbat while the load was changing */
+    int level_n, level_wrong; /* charge levels reported on battery; more than 10 points off the possible one */
+    double level_sum, level_worst;         /* off what the firmware's voltage curve gives for the unloaded cell */
+    double level_real_sum, level_real_worst; /* off the real charge: also the error of that curve and of the ADC */
     Report report[8000];
 };
 static World *w;
@@ -233,14 +236,30 @@ struct SimTimer {
 };
 static std::vector<SimTimer *> timers;
 int64_t esp_timer_get_time() { return (int64_t)((w->t - t_boot) * 1e6) + 1; }
+int sim_stack_locks = 0;
+static bool matter_running = false;
 esp_err_t esp_timer_create(const esp_timer_create_args_t *a, esp_timer_handle_t *h)
 {
     *h = new SimTimer{a->callback, 0, 0, false};
     timers.push_back(*h);
+    if (matter_running && !sim_stack_locks) { /* the worst moment for a command in the Matter thread */
+        light_driver_set_level(w->matter_level > 1 ? w->matter_level - 1 : 2);
+        light_driver_set_level(w->matter_level);
+    }
     return ESP_OK;
 }
-esp_err_t esp_timer_start_once(esp_timer_handle_t h, uint64_t us) { h->period = 0; h->next = w->t + us / 1e6; h->active = true; return ESP_OK; }
-esp_err_t esp_timer_start_periodic(esp_timer_handle_t h, uint64_t us) { h->period = us / 1e6; h->next = w->t + us / 1e6; h->active = true; return ESP_OK; }
+static esp_err_t start_timer(esp_timer_handle_t h, uint64_t us, bool periodic)
+{
+    if (h->active) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    h->period = periodic ? us / 1e6 : 0;
+    h->next = w->t + (us + 20) / 1e6; /* never early */
+    h->active = true;
+    return ESP_OK;
+}
+esp_err_t esp_timer_start_once(esp_timer_handle_t h, uint64_t us) { return start_timer(h, us, false); }
+esp_err_t esp_timer_start_periodic(esp_timer_handle_t h, uint64_t us) { return start_timer(h, us, true); }
 esp_err_t esp_timer_stop(esp_timer_handle_t h) { h->active = false; return ESP_OK; }
 
 esp_err_t nvs_get_i32(nvs_handle_t, const char *, int32_t *) { return ESP_FAIL; }
@@ -287,6 +306,15 @@ esp_err_t esp_matter::attribute::update(uint16_t, uint32_t cluster, uint32_t id,
     if (cluster == OnOff::Id) {
         w->matter_on = v->val.b;
         light_driver_set_power(v->val.b);
+    } else if (cluster == PowerSource::Id && id == PowerSource::Attributes::BatPercentRemaining::Id && !w->usb) {
+        double off = v->val.u8 / 2.0 - probe_percent(0, cell_mv(w->charge) * hw.gain + hw.offset_mv);
+        double real = v->val.u8 / 2.0 - 100 * w->charge;
+        w->level_n++;
+        w->level_sum += fabs(off);
+        w->level_wrong += fabs(off) > 10;
+        w->level_worst = fabs(off) > fabs(w->level_worst) ? off : w->level_worst;
+        w->level_real_sum += fabs(real);
+        w->level_real_worst = fabs(real) > fabs(w->level_real_worst) ? real : w->level_real_worst;
     } else if (cluster == PowerSource::Id && id == PowerSource::Attributes::BatTimeRemaining::Id && !v->null &&
                light_driver_load_ppm() > 0 && !identifying && w->t >= fade_t1 && w->t >= next_report &&
                probe().learned && w->reports < 8000) {
@@ -345,6 +373,7 @@ static void run_firmware(int start)
     ESP_ERROR_CHECK(light_driver_init()); /* same order as app_main() */
     advance(w->t + 1.4);
     ESP_ERROR_CHECK(battery_init());
+    matter_running = true;
     light_driver_apply_from_matter(1);
     ESP_ERROR_CHECK(battery_start(1));
     run_work();
@@ -427,10 +456,16 @@ static double expected_ma()
            hw.efficiency;
 }
 
+static bool level_ok()
+{
+    return w->level_sum <= 5 * w->level_n && w->level_wrong <= 0.05 * w->level_n && w->level_real_sum <= 20 * w->level_n;
+}
+
 /* ---------------------------------------------------------------- Scenarios with limits */
 
 enum Special { NONE, EVENINGS_FIRST /* 10 days with bright evenings before the rest */, ALWAYS_USB,
-               CELL_OUT /* the other strip while lit, with the cell taken out */ };
+               CELL_OUT, /* the other strip while lit, with the cell taken out */
+               NEW_BOARD /* first use dimmed, then switched on on USB and unplugged while lit */ };
 struct Scenario {
     const char *name;
     double chain_ma, r_ohm, base_ma;
@@ -461,6 +496,9 @@ static const Scenario k_scenarios[] = {
     {"weaker-strip-dim", 700, .15, 17, 10, {{0, ON, 80}, {4, OFF}}, 24, 200, NONE, 1.7, 1.3, 25},
     {"weakest-strip", 1800, .15, 17, 5, {{0, ON, 128}, {4, OFF}}, 24, 60, NONE, 1.7, 1.3, 25},
     {"strip-and-cell-out", 200, .25, 17, 20, {{0, ON, 180}, {5, OFF}}, 24, 1500, CELL_OUT, 1.4, 1, 25},
+    {"very-strong-strip", 1800, .35, 17, 3, {{0, ON, 254}, {2, OFF}}, 24, 0, NONE, 1.5, 1.4, 25},
+    {"strong-strip-all-day", 1800, .45, 17, 2, {{0, ON, 254}}, 48, 0, NONE, 1.5, 1.4, 35},
+    {"new-board", 1800, .15, 17, 40, {}, 240, 0, NEW_BOARD, 2, 1, 30},
     {"weak-cell-on-usb", 1100, .30, 17, 40, {{0, ON, 254}}, 1, 0, ALWAYS_USB, 1, 1, 60, false},
     {"stronger-strip", 200, .15, 17, 5, {{0, ON, 128}, {4, OFF}}, 24, 700, NONE, 1.4, 1.3, 25},
 };
@@ -472,8 +510,11 @@ static bool run_scenario(const Scenario &s)
     hw.r_ohm = s.r_ohm;
     hw.base_ma = s.base_ma;
     events.clear();
-    const double days = 40, h = 3600;
-    for (int d = 0; d < days; d += s.charge_every_d) {
+    const double days = s.special == NEW_BOARD ? 3 : 40, h = 3600;
+    if (s.special == NEW_BOARD) {
+        events = {{600, ON, 10}, {28 * h, OFF}, {29 * h, USB_IN}, {37 * h, ON, 227}, {38 * h, USB_OUT}};
+    }
+    for (int d = 0; d < days && s.special != NEW_BOARD; d += s.charge_every_d) {
         double t0 = d * 86400 + 600;
         events.push_back({t0, OFF});
         events.push_back({t0 + 1, USB_IN});
@@ -498,7 +539,7 @@ static bool run_scenario(const Scenario &s)
         }
         events.push_back({t, OTHER_STRIP, s.other_strip_ma});
     }
-    simulate(days, s.special == ALWAYS_USB ? 0.1 : 0.5);
+    simulate(days, s.special == ALWAYS_USB ? 0.1 : s.special == NEW_BOARD ? 0.9 : 0.5);
     /* after a change of the strip only the last quarter counts */
     std::vector<double> r;
     for (int i = 0; i < w->reports; i++) {
@@ -509,16 +550,20 @@ static bool run_scenario(const Scenario &s)
     std::sort(r.begin(), r.end());
     double runtime = r.empty() ? 0 : r[r.size() / 2], current = w->last.chain_ma / expected_ma();
     bool ok = w->bad == 0 && w->last.learned == s.learns && w->highest_off < s.off_charge &&
-              w->cap_releases < (s.special == ALWAYS_USB ? 500 : 100) && w->during_fade == 0 &&
-              w->last.r_mohm < 2.5 * 1000 * s.r_ohm;
+              w->cap_releases < (s.special == ALWAYS_USB ? 500 : 50) && w->during_fade == 0 &&
+              (w->last.r_mohm < 2.5 * 1000 * s.r_ohm || s.special == NEW_BOARD /* only estimated */) && level_ok() &&
+              fabs(w->level_worst) <= 20;
     if (s.learns) {
         ok = ok && fabs(log(current)) < log(s.current_off);
     }
-    if (s.learns && s.special != CELL_OUT) { /* there: empty before the last quarter */
+    if (s.learns && s.special != CELL_OUT && s.special != NEW_BOARD) { /* there: empty before the last quarter */
         ok = ok && runtime > 0 && fabs(log(runtime)) < log(s.runtime_off);
     }
-    printf("%-22s current %4.0f mA (expected %4.0f)  R %3.0f mOhm  runtime x%.2f  off at <= %2.0f %%  dimming ended %2d times  %s\n",
-           s.name, w->last.chain_ma, expected_ma(), (double)w->last.r_mohm, runtime, w->highest_off, w->cap_releases, ok ? "ok" : "FAILED");
+    printf("%-22s current %4.0f mA (expected %4.0f)  R %3.0f mOhm  runtime x%.2f  off at <= %2.0f %%  dimming ended %2d "
+           "times  charge level off by %.1f (%+3.0f), real %2.0f (%+3.0f)  %s\n", s.name, w->last.chain_ma,
+           expected_ma(), w->last.r_mohm, runtime, w->highest_off, w->cap_releases,
+           w->level_sum / fmax(1, w->level_n), w->level_worst, w->level_real_sum / fmax(1, w->level_n),
+           w->level_real_worst, ok ? "ok" : "FAILED");
     return ok;
 }
 
@@ -593,7 +638,7 @@ static void random_board(int seed)
 static bool random_boards(int from, int to, bool print)
 {
     std::vector<double> medians;
-    int n = 0, learned = 0, bad = 0, early = 0, pumping = 0;
+    int n = 0, learned = 0, bad = 0, early = 0, pumping = 0, level_wrong = 0;
     for (int seed = from; seed <= to; seed++, n++) {
         random_board(seed);
         double median = runtime_ratio(.5);
@@ -604,11 +649,15 @@ static bool random_boards(int from, int to, bool print)
         if (median > 0) {
             medians.push_back(median);
         }
+        level_wrong += !level_ok();
         if (print) {
             printf("board %3d  strip %4.0f mA, learned %4.0f (expected %4.0f)  R %4.0f  runtime x%.2f (%.2f..%.2f)  stored "
-                   "%d times  early off %d  dimming ended %d times%s\n", seed, w->strip_ma, w->last.chain_ma,
+                   "%d times  early off %d  dimming ended %d times  level off by %.1f (%+.0f, > 10 points %.0f %%), "
+                   "real %.0f (%+.0f)%s\n", seed, w->strip_ma, w->last.chain_ma,
                    expected_ma(), w->last.r_mohm, median, runtime_ratio(.05), runtime_ratio(.95), w->stores,
-                   w->early_off, w->cap_releases, w->bad ? "  BAD" : "");
+                   w->early_off, w->cap_releases, w->level_sum / fmax(1, w->level_n), w->level_worst,
+                   100. * w->level_wrong / fmax(1, w->level_n), w->level_real_sum / fmax(1, w->level_n),
+                   w->level_real_worst, w->bad ? "  BAD" : "");
         }
     }
     if (medians.empty()) {
@@ -617,9 +666,11 @@ static bool random_boards(int from, int to, bool print)
     std::sort(medians.begin(), medians.end());
     auto p = [&](double x) { return medians[std::min(medians.size() - 1, (size_t)(x * medians.size()))]; };
     bool ok = bad == 0 && learned > 0.95 * n && p(.05) > 0.72 && p(.95) < 1.35 && fabs(log(p(.5))) < log(1.07) &&
-              early < 0.4 * n && pumping <= 0.02 * n;
+              early <= 0.025 * n && pumping <= 0.02 * n &&
+              level_wrong <= 0.02 * n;
     printf("%d random boards: %d learned, runtime x%.2f (90 %% of the boards x%.2f..x%.2f), %d early switch-offs, "
-           "%d with pumping brightness, %d bad  %s\n", n, learned, p(.5), p(.05), p(.95), early, pumping, bad,
+           "%d with pumping brightness, %d with a wrong charge level, %d bad  %s\n", n, learned, p(.5), p(.05), p(.95),
+           early, pumping, level_wrong, bad,
            ok ? "ok" : "FAILED");
     return ok;
 }
