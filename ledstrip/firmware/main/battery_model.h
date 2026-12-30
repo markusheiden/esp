@@ -82,9 +82,11 @@ struct Sag {
 /* The model and how sure it is: variances of the base and chain current and their covariance, in mA^2 */
 struct Estimate {
     static constexpr double k_base_min_ma = 5, k_base_max_ma = 50, k_chain_min_ma = 10, k_chain_max_ma = 4000;
+    static constexpr double k_var_base = 5 * 5;       /* how sure the configured base current is */
+    static constexpr double k_var_base_max = 30 * 30; /* and when the discharges contradict it */
 
     Model m;
-    double var_base = 5 * 5, cov = 0, var_chain = 200 * 200;
+    double var_base = k_var_base, cov = 0, var_chain = 200 * 200;
     bool learned = false; /* false: only the configured values */
 
     double chain_err_ma() const { return sqrt(var_chain); }
@@ -92,7 +94,9 @@ struct Estimate {
     /* Between two discharges: the cell ages, and all discharges share the errors of the voltage curve */
     void loosen()
     {
-        var_base += 2;
+        if (var_base < k_var_base) {
+            var_base = var_base + 2 < k_var_base ? var_base + 2 : k_var_base;
+        }
         if (learned) {
             var_chain += 0.05 * 0.05 * m.chain_ma * m.chain_ma;
         }
@@ -103,11 +107,12 @@ struct Estimate {
         double mah = 0, err_mah = 0, lit_h = 0, x = 0;
     };
 
-    /* The discharge does not fit the values so far (2 sigma; the configured chain current is only a guess: 1 sigma) */
+    /* The discharge does not fit the values so far (2 sigma; 1 sigma while the chain current is little more than a
+     * guess, because its uncertainty is one, too) */
     bool misfit(const Discharge &d) const
     {
         double off = d.mah - (d.lit_h * m.base_ma + d.x * m.chain_ma);
-        return off * off > (learned ? 4 : 1) * variance(d);
+        return off * off > (known(0.5) ? 4 : 1) * variance(d);
     }
 
     /* True: the earlier discharges had another strip */
@@ -115,27 +120,41 @@ struct Estimate {
     {
         const double lit_h = d.lit_h, x = d.x;
         double off = d.mah - (lit_h * m.base_ma + x * m.chain_ma), var = variance(d);
-        double pb = var_base * lit_h + cov * x, pc = cov * lit_h + var_chain * x;
-        bool wrong = misfit(d);
-        if (wrong) { /* the chain current was not as sure as it seemed */
-            var_chain += (off * off - var) / (x * x);
-            pc = cov * lit_h + var_chain * x;
-            var = off * off;
+        bool wrong = misfit(d), was_known = known(0.35);
+        if (wrong && off * off > var) {
+            /* The values were less sure than they seemed: first both in the same proportion, so that a long dimmed
+             * discharge mainly corrects the base current and a bright one the chain current. The base current is
+             * roughly known, the rest is the chain (another strip). */
+            double err2 = d.err_mah * d.err_mah;
+            double k = (off * off - err2) / (var - err2), k_max = k_var_base_max / var_base;
+            k = k < k_max ? k : k_max > 1 ? k_max : 1;
+            var_base *= k;
+            cov *= k;
+            var_chain *= k;
+            var = variance(d);
+            if (off * off > var) {
+                var_chain += (off * off - var) / (x * x);
+                var = off * off;
+            }
         }
-        double old = m.chain_ma;
-        m.base_ma = limit(m.base_ma + pb / var * off, k_base_min_ma, k_base_max_ma);
-        m.chain_ma = limit(m.chain_ma + pc / var * off, k_chain_min_ma, k_chain_max_ma);
+        double pb = var_base * lit_h + cov * x, pc = cov * lit_h + var_chain * x;
+        double old = m.chain_ma, base = m.base_ma + pb / var * off;
+        m.chain_ma += pc / var * off;
         var_base -= pb * pb / var;
         cov -= pb * pc / var;
         var_chain -= pc * pc / var;
         var_base = var_base > 0.01 ? var_base : 0.01; /* rounding */
         var_chain = var_chain > 1 ? var_chain : 1;
-        bool other = learned && wrong && (m.chain_ma > old * 1.5 || m.chain_ma * 1.5 < old);
+        m.base_ma = limit(base, k_base_min_ma, k_base_max_ma);
+        m.chain_ma += cov / var_base * (m.base_ma - base); /* what the base current cannot be is the chain's */
+        m.chain_ma = limit(m.chain_ma, k_chain_min_ma, k_chain_max_ma);
+        bool other = was_known && wrong && (m.chain_ma > old * 1.5 || m.chain_ma * 1.5 < old);
         learned = true;
         return other;
     }
 
 private:
+    bool known(double rel_err) const { return learned && chain_err_ma() < rel_err * m.chain_ma; }
     double variance(const Discharge &d) const
     {
         return var_base * d.lit_h * d.lit_h + 2 * cov * d.lit_h * d.x + var_chain * d.x * d.x + d.err_mah * d.err_mah;
@@ -148,9 +167,9 @@ class ChainLearner {
 public:
     static constexpr double k_calm_s = 20 * 60;       /* load unchanged for so long before a sample counts */
     static constexpr int k_samples = 10;              /* samples before the average counts */
-    static constexpr double k_soc_max = 970;          /* above, the curve ends: no starting point */
-    static constexpr double k_min_permille = 150;     /* first result after this much discharge, unless it shows that
-                                                       * the present values are wrong */
+    static constexpr double k_soc_max = 970;          /* above, the curve ends: only a rough starting point */
+    static constexpr double k_useful = 10;            /* a result counts if its error is at most so many times that of
+                                                       * the present value, or if it shows that this value is wrong */
     static constexpr double k_better = 0.85;          /* next result when its error is so much smaller */
 
     /* before: result of the earlier discharges */
@@ -221,13 +240,19 @@ public:
                 best = r;
             }
         }
+        /* A cell that is charged every day may never leave the end of the curve: start there as well, but replace
+         * that point by the first good one. */
         Point &own = m_start[band(m_load)];
-        if (!own.valid && soc_permille(model.rest_mv(m_avg.load, m_avg.vbat, r_mohm)) <= k_soc_max) {
-            own = m_avg;
-            own.valid = true;
+        if (!own.valid || own.rough) {
+            bool rough = soc_permille(model.rest_mv(m_avg.load, m_avg.vbat, r_mohm)) > k_soc_max;
+            if (!own.valid || !rough) {
+                own = m_avg;
+                own.valid = true;
+                own.rough = rough;
+            }
         }
         if (best.err_ma <= 0 || (m_result.err_ma > 0 && best.err_ma > k_better * m_result.err_ma) ||
-            (best.permille < k_min_permille && !m_before.misfit(best.d))) {
+            (best.err_ma > k_useful * m_before.chain_err_ma() && !m_before.misfit(best.d))) {
             return false;
         }
         /* The better result replaces the last one of this discharge: always calculated from the state before it */
@@ -245,7 +270,7 @@ private:
     struct Point {
         double vbat = 0, lit_h = 0, off_h = 0, x = 0;
         uint32_t load = 0;
-        bool valid = false;
+        bool valid = false, rough = false;
         void approach(const Point &p, double a)
         {
             vbat += (p.vbat - vbat) * a;
@@ -280,7 +305,7 @@ private:
         }
         const double cap = CONFIG_LK_BATTERY_CAPACITY_MAH;
         double v = model.rest_mv(m_avg.load, m_avg.vbat, r_mohm);
-        double d = soc_permille(model.rest_mv(s.load, s.vbat, r_mohm)) - soc_permille(v);
+        double start = soc_permille(model.rest_mv(s.load, s.vbat, r_mohm)), d = start - soc_permille(v);
         double off_h = m_avg.off_h - s.off_h;
         r.d.lit_h = m_avg.lit_h - s.lit_h;
         r.d.x = m_avg.x - s.x;
@@ -299,8 +324,10 @@ private:
         double i1 = seen.battery_ma(s.load, s.vbat), i2 = seen.battery_ma(m_avg.load, m_avg.vbat);
         double slow_mv = 0.10 * fabs(i1 - i2) + 0.03 * i1;
         double per_mv = (soc_permille(v + 25) - soc_permille(v - 25)) / 50;
-        /* Error: charge level 2 % of the capacity and 10 % of the difference, slow sag, 1 mA more in standby */
-        r.d.err_mah = cap * (20 + 0.1 * fabs(d) + per_mv * slow_mv) / 1000 + 1.0 * off_h;
+        /* Error: charge level 2 % of the capacity and 10 % of the difference, slow sag, end of the curve, 1 mA more
+         * in standby */
+        double end = s.rough && start > k_soc_max ? start - k_soc_max : 0;
+        r.d.err_mah = cap * (20 + 0.1 * fabs(d) + per_mv * slow_mv + end) / 1000 + 1.0 * off_h;
         r.err_ma = r.d.err_mah / r.d.x;
         return r;
     }

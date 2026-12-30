@@ -348,7 +348,6 @@ static void learn_chain(int vbat_mv, bool usb)
     }
     if (!s_learner.running()) {
         s_learner.start(now_s(), load, vbat_mv, s_estimate);
-        s_sag_fresh = false;
         return;
     }
     s_learner.account(now_s(), load);
@@ -576,6 +575,9 @@ static void measure_and_publish(intptr_t after_load_change)
     s_last_usb = usb;
     usb_pads(usb);
     keep_awake_on_usb(usb);
+    if (!s_learner.running()) {
+        s_sag_fresh = false; /* a new discharge begins, possibly with learn_r() */
+    }
     if (after_load_change) {
         learn_r(vbat, usb);
     }

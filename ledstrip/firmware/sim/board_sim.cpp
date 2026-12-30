@@ -429,7 +429,8 @@ static double expected_ma()
 
 /* ---------------------------------------------------------------- Scenarios with limits */
 
-enum Special { NONE, EVENINGS_FIRST /* 10 days with bright evenings before the rest */, ALWAYS_USB };
+enum Special { NONE, EVENINGS_FIRST /* 10 days with bright evenings before the rest */, ALWAYS_USB,
+               CELL_OUT /* the other strip while lit, with the cell taken out */ };
 struct Scenario {
     const char *name;
     double chain_ma, r_ohm, base_ma;
@@ -452,10 +453,14 @@ static const Scenario k_scenarios[] = {
     {"always-dim", 200, .15, 17, 5, {{0, ON, 50}}, 120, 0, NONE, 1.5, 1.2, 25},
     {"evenings-then-dim", 200, .15, 17, 5, {{0, ON, 50}}, 120, 0, EVENINGS_FIRST, 1.3, 1.2, 25},
     {"evenings-then-dimmer", 700, .15, 25, 5, {{0, ON, 40}}, 120, 0, EVENINGS_FIRST, 1.5, 1.25, 25},
+    {"high-base-current", 200, .15, 40, 5, {{0, ON, 25}}, 120, 0, EVENINGS_FIRST, 2.1, 1.25, 25},
+    {"one-hour-a-day", 700, .15, 17, 1, {{0, ON, 160}, {1, OFF}}, 24, 0, NONE, 1.3, 1.35, 25},
+    {"weak-hour-a-day", 60, .15, 17, 1, {{0, ON, 160}, {1, OFF}}, 24, 0, NONE, 2.2, 1.5, 25}, /* 1 % a day: hardly visible */
     {"dim-then-bright", 700, .15, 17, 1, {{0, ON, 80}, {3, ON, 254}, {7, OFF}}, 24, 0, NONE, 1.3, 1.25, 25},
     {"bright-then-dim", 700, .15, 17, 1, {{0, ON, 254}, {1, ON, 80}, {11, OFF}}, 24, 0, NONE, 1.3, 1.3, 25},
     {"weaker-strip-dim", 700, .15, 17, 10, {{0, ON, 80}, {4, OFF}}, 24, 200, NONE, 1.7, 1.3, 25},
     {"weakest-strip", 1800, .15, 17, 5, {{0, ON, 128}, {4, OFF}}, 24, 60, NONE, 1.7, 1.3, 25},
+    {"strip-and-cell-out", 200, .25, 17, 20, {{0, ON, 180}, {5, OFF}}, 24, 1500, CELL_OUT, 1.4, 1, 25},
     {"weak-cell-on-usb", 1100, .30, 17, 40, {{0, ON, 254}}, 1, 0, ALWAYS_USB, 1, 1, 60, false},
     {"stronger-strip", 200, .15, 17, 5, {{0, ON, 128}, {4, OFF}}, 24, 700, NONE, 1.4, 1.3, 25},
 };
@@ -486,7 +491,12 @@ static bool run_scenario(const Scenario &s)
         }
     }
     if (s.other_strip_ma > 0) {
-        events.push_back({days / 2 * 86400, OTHER_STRIP, s.other_strip_ma});
+        double t = days / 2 * 86400;
+        if (s.special == CELL_OUT) {
+            t += 600 + 11 * h; /* lit for one hour */
+            events.push_back({t + 1, RESET});
+        }
+        events.push_back({t, OTHER_STRIP, s.other_strip_ma});
     }
     simulate(days, s.special == ALWAYS_USB ? 0.1 : 0.5);
     /* after a change of the strip only the last quarter counts */
@@ -499,12 +509,16 @@ static bool run_scenario(const Scenario &s)
     std::sort(r.begin(), r.end());
     double runtime = r.empty() ? 0 : r[r.size() / 2], current = w->last.chain_ma / expected_ma();
     bool ok = w->bad == 0 && w->last.learned == s.learns && w->highest_off < s.off_charge &&
-              w->cap_releases < (s.special == ALWAYS_USB ? 500 : 100) && w->during_fade == 0;
+              w->cap_releases < (s.special == ALWAYS_USB ? 500 : 100) && w->during_fade == 0 &&
+              w->last.r_mohm < 2.5 * 1000 * s.r_ohm;
     if (s.learns) {
-        ok = ok && fabs(log(current)) < log(s.current_off) && runtime > 0 && fabs(log(runtime)) < log(s.runtime_off);
+        ok = ok && fabs(log(current)) < log(s.current_off);
     }
-    printf("%-22s current %4.0f mA (expected %4.0f)  runtime x%.2f  off at <= %2.0f %%  dimming ended %2d times  %s\n",
-           s.name, w->last.chain_ma, expected_ma(), runtime, w->highest_off, w->cap_releases, ok ? "ok" : "FAILED");
+    if (s.learns && s.special != CELL_OUT) { /* there: empty before the last quarter */
+        ok = ok && runtime > 0 && fabs(log(runtime)) < log(s.runtime_off);
+    }
+    printf("%-22s current %4.0f mA (expected %4.0f)  R %3.0f mOhm  runtime x%.2f  off at <= %2.0f %%  dimming ended %2d times  %s\n",
+           s.name, w->last.chain_ma, expected_ma(), (double)w->last.r_mohm, runtime, w->highest_off, w->cap_releases, ok ? "ok" : "FAILED");
     return ok;
 }
 
