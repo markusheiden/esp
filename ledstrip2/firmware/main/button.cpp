@@ -1,16 +1,20 @@
 /*
  * Four buttons (active low, internal pull-ups, all on low-power pins so they wake the chip):
- *   on/off (GPIO9, BOOT)  short press -> strip on/off          hold 10 s -> factory reset
+ *   on/off (GPIO9, BOOT)  press -> strip on/off at once        hold 10 s -> factory reset
  *   +  (GPIO10)           press -> brighter, hold -> keeps stepping; switches the strip on if it is off
  *   -  (GPIO11)           press -> darker, hold -> keeps stepping (never below the lowest level)
  *   + pressed at full brightness and held 3 s -> raises the strip current that "full" stands for, as long
  *   as it is held; - pressed at the lowest brightness and held 3 s -> lowers it. While it changes, the strip
  *   shows full brightness; on release it returns to the level that was set. This is how the device is
  *   matched to an unknown strip by eye (kept in NVS, see light_driver.cpp).
- *   mode (GPIO12)         short press -> next mode             hold 3 s -> charge to 100 % once (toggle)
+ *   mode (GPIO12)         press -> next mode on release        hold 3 s -> charge to 100 % once (toggle)
  * Modes: Colour Temperature Light: warm -> neutral -> cold. Dimmable Light with an anti-parallel
  * strip: both halves -> half A -> half B (kept in NVS). An ordinary strip has no modes.
  * Everything goes through the Matter data model, so Apple Home sees the state.
+ *
+ * The contact can open for more than 100 ms during one press (seen on a version 1 board). The button component takes
+ * that for a double click, which is why its click events are not used: for on/off and mode every contact within
+ * k_same_press_us belongs to one press. Not for + and -: there, quick presses are meant as several steps.
  */
 #include <esp_log.h>
 #include <esp_sleep.h>
@@ -141,9 +145,21 @@ static void mode_work(intptr_t)
 #endif
 }
 
-static void click_cb(void *, void *)
+/* The button callbacks run in the esp_timer task */
+static constexpr int64_t k_same_press_us = 400000;
+static int64_t s_on_off_released_us = -k_same_press_us, s_mode_released_us = -k_same_press_us;
+static bool s_mode_pending = false;     /* mode button pressed, neither released nor held for 3 s yet */
+
+static void on_off_press_cb(void *, void *)
 {
-    LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(toggle_work, 0));
+    if (esp_timer_get_time() - s_on_off_released_us >= k_same_press_us) {
+        LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(toggle_work, 0));
+    }
+}
+
+static void on_off_release_cb(void *, void *)
+{
+    s_on_off_released_us = esp_timer_get_time();
 }
 
 /* usr_data: the argument of level_work */
@@ -152,13 +168,25 @@ static void level_cb(void *, void *arg)
     LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(level_work, (intptr_t)arg));
 }
 
-static void mode_cb(void *, void *)
+static void mode_press_cb(void *, void *)
 {
-    LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(mode_work, 0));
+    if (esp_timer_get_time() - s_mode_released_us >= k_same_press_us) {
+        s_mode_pending = true;
+    }
+}
+
+static void mode_release_cb(void *, void *)
+{
+    s_mode_released_us = esp_timer_get_time();
+    if (s_mode_pending) {
+        s_mode_pending = false;
+        LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(mode_work, 0));
+    }
 }
 
 static void full_charge_cb(void *, void *)
 {
+    s_mode_pending = false;
     bool full = battery_toggle_full_charge();
     ESP_LOGI(TAG, "Charge to 100 %% %s", full ? "requested (until unplugged)" : "cancelled");
     /* feedback: one blink = requested, two = cancelled */
@@ -220,7 +248,8 @@ esp_err_t button_init(uint16_t endpoint_id)
     power_save.enter_power_save_cb = wake_on_buttons;
     ESP_ERROR_CHECK(iot_button_register_power_save_cb(&power_save));
     button_event_args_t args = {};
-    iot_button_register_cb(on_off, BUTTON_SINGLE_CLICK, nullptr, click_cb, nullptr);
+    iot_button_register_cb(on_off, BUTTON_PRESS_DOWN, nullptr, on_off_press_cb, nullptr);
+    iot_button_register_cb(on_off, BUTTON_PRESS_UP, nullptr, on_off_release_cb, nullptr);
     args.long_press.press_time = 10000;
     iot_button_register_cb(on_off, BUTTON_LONG_PRESS_START, &args, reset_cb, nullptr);
 
@@ -232,7 +261,8 @@ esp_err_t button_init(uint16_t endpoint_id)
     iot_button_register_cb(down, BUTTON_LONG_PRESS_HOLD, nullptr, level_cb, (void *)-2);
     iot_button_register_cb(down, BUTTON_PRESS_UP, nullptr, level_cb, (void *)0);
 
-    iot_button_register_cb(mode, BUTTON_SINGLE_CLICK, nullptr, mode_cb, nullptr);
+    iot_button_register_cb(mode, BUTTON_PRESS_DOWN, nullptr, mode_press_cb, nullptr);
+    iot_button_register_cb(mode, BUTTON_PRESS_UP, nullptr, mode_release_cb, nullptr);
     args.long_press.press_time = 3000;
     iot_button_register_cb(mode, BUTTON_LONG_PRESS_START, &args, full_charge_cb, nullptr);
     return ESP_OK;

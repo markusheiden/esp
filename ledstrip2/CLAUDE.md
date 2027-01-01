@@ -31,8 +31,8 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
   the holder's two mounting holes removed (MPD drawing: optional screw holes, no pegs; held by its pins; back on the board since 2026-12-19); the owner does not want to route by hand,
   so the generated board must come out complete.
   0.2 mm clearance was asked for and tried, but is not routable with U7/U8 (0.4 mm pitch): stays 0.15 mm.
-- `firmware/`: written from the datasheets, builds as Dimmable Light (0x1a8bf0 bytes) and as Colour Temperature
-  Light (0x1aa2a0 bytes; 11 % of the OTA partition free; version 0.3.9, 2026-12-30). Open points of the review: `open.md`. **Never run on hardware.** Bring-up order:
+- `firmware/`: written from the datasheets, builds as Dimmable Light (0x1a8ce0 bytes) and as Colour Temperature
+  Light (0x1aa390 bytes; 11 % of the OTA partition free; version 0.3.10, 2027-01-01). Open points of the review: `open.md`. **Never run on hardware.** Bring-up order:
   `docs/bring-up.md`.
 - The owner will not measure a strip (2026-12-17): the device has to work with the usual two-wire strings sold in
   Germany. Envelope and sources: `requirements.md`, *Strip envelope*. Consequence in firmware: the
@@ -70,6 +70,10 @@ as-designed deviations: `requirements.md`. Convention as in version 1: everythin
 - **Buttons wake the chip through EXT1** (0.3.7): `espressif/button` 4.2.3 switches that off at a pin's first press and
   never on again; `wake_on_buttons()` does it when all buttons are idle. Not needed any more once the component does it
   (upstream `master` did not on 2026-12-30).
+- **No click events of `espressif/button`** (0.3.10, as version 1 since 0.4.13): it counts a contact that opens during a
+  press as a double click, and ignores presses longer than `long_press_time` (600 ms here). On/off acts on pressing,
+  mode on releasing (so that holding it 3 s does not change the mode), contacts within 400 ms are one press. Version 1's
+  PM lock during a press is not needed: it keeps the USB pull-up from feeding VBUS, which cannot happen here (U6 pin 5).
 - U6 (USBLC6) pin 5 stays open: on VBUS it lets the D+ pull-up feed VBUS, and USB-C ports then keep their power off
   (version 1 has this fault).
 - H-bridge output for normal and anti-parallel strips; polarity and kind are probed at each switch-on.

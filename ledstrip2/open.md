@@ -119,6 +119,10 @@ lost its registers after the first sleep in standby; the same mistake made versi
 firmware is now confirmed only after 5 minutes on Thread, otherwise the previous one starts again. Since 0.3.9 the board
 polls every 20 ms instead of 200 ms while it downloads an update.
 
+Since firmware 0.3.10 (2027-01-01; builds, button logic checked on a computer with simulated contacts, never run): on/off
+and mode no longer ignore a press whose contact opens in between or that lasts longer than 0.6 s, as seen on version 1.
+On/off now acts on pressing, mode on releasing.
+
 ## Needs a part or a built board
 
 1. **Side buttons (PTS845):** the lead assignment is confirmed by the data sheet's circuit diagram (revision
