@@ -76,7 +76,9 @@ struct usb_serial_jtag_pull_override_vals_t { bool dp_pu, dm_pu, dp_pd, dm_pd; }
 inline void usb_serial_jtag_ll_phy_enable_pull_override(const usb_serial_jtag_pull_override_vals_t *) {}
 inline void usb_serial_jtag_ll_phy_disable_pull_override() {}
 void usb_serial_jtag_ll_phy_enable_pad(bool on);
-inline struct { struct { int pad_pull_override; } conf0; } USB_SERIAL_JTAG;
+/* A computer sends USB frames all the time: the number is another one at every look */
+struct usb_frame_stub { operator uint32_t() { static uint32_t n = 0; return ++n; } };
+inline struct { struct { int pad_pull_override; } conf0; struct { usb_frame_stub sof_frame_index; } fram_num; } USB_SERIAL_JTAG;
 enum { SLEEP_EVENT_HW_EXIT_SLEEP };
 struct esp_sleep_event_cb_config_t { esp_err_t (*cb)(void *, void *); };
 inline esp_err_t esp_sleep_register_event_callback(int, const esp_sleep_event_cb_config_t *) { return ESP_OK; }

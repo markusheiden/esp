@@ -15,7 +15,7 @@ A small battery-powered board that makes ordinary 4.5 V fairy lights (the kind t
 - **Rechargeable:** one protected 18650 cell, charged over USB-C at about 590 mA.
 - **Silent dimming** at 23.4 kHz, with smooth fades.
 - **Battery protection:** overcharge, deep discharge, overcurrent, reversed cell and charging temperature. The lights switch off at 10 % charge to keep weeks of standby in reserve.
-- **Button on the board:** short press for on/off, 10 s for a factory reset.
+- **Button on the board:** press for on/off, hold for 10 s for a factory reset.
 - **Firmware updates over Matter** with automatic rollback.
 
 Runtime with a 3500 mAh cell: more than a year in standby (calculated). With the lights on it depends on the strip and the brightness; the firmware learns the strip's current from the discharge and reports the remaining time ([details](docs/behaviour.md#battery-measurement)).

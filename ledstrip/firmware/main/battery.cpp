@@ -89,6 +89,10 @@ static esp_pm_lock_handle_t s_usb_pm_lock = nullptr; /* no light sleep while USB
 static bool s_usb_awake = false;
 static esp_timer_handle_t s_usb_timer = nullptr;    /* USB check between the measurements */
 static bool s_last_usb = false;
+static esp_timer_handle_t s_usb_connect_timer = nullptr;
+static constexpr int k_usb_checks = 10;
+static int s_usb_checks = 0;                        /* checks left for a computer to answer, see below */
+static uint32_t s_usb_frame = 0;                    /* number of the last USB frame when the pull-up went on */
 static bool s_charging = false;                     /* at the last measurement */
 
 /* Charge hold (see header) */
@@ -643,6 +647,45 @@ static void keep_awake_on_usb(bool usb)
     ESP_LOGI(TAG, "USB power %s: light sleep %s", usb ? "present" : "gone", usb ? "off" : "on");
 }
 
+/* Announce the board to the computer after a pause without pull-up, which looks like plugging in. Until the firmware
+ * has noticed USB, the computer may see the short pull-up of every wake-up, get no answer and give up (macOS after 8
+ * tries). Once 0.4.12 stayed invisible like that until it was plugged in again. */
+static void usb_connect()
+{
+    usb_pads(false);
+    esp_timer_stop(s_usb_connect_timer);
+    esp_timer_start_once(s_usb_connect_timer, 1000000);
+}
+
+/* Runs in the Matter thread */
+static void usb_connect_work(intptr_t)
+{
+    if (s_last_usb) {
+        s_usb_frame = USB_SERIAL_JTAG.fram_num.sof_frame_index;
+        usb_pads(true);
+    }
+}
+
+static void usb_connect_cb(void *)
+{
+    LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(usb_connect_work, 0));
+}
+
+/* At every USB check after plugging in: connect again while no computer has sent a USB frame. Only at every second
+ * check, the Mac took up to 3.6 s to react. A charger never does, so not for ever. Not usb_serial_jtag_is_connected():
+ * it can turn false on a working connection (a few missed frames, macOS suspending the idle port) and would cut it. */
+static void check_usb_connection()
+{
+    if (!s_last_usb || s_usb_checks == 0 || !s_usb_pads_on) {
+        return;
+    }
+    if (USB_SERIAL_JTAG.fram_num.sof_frame_index != s_usb_frame) {
+        s_usb_checks = 0;
+    } else if (--s_usb_checks % 2 == 0 && s_usb_checks > 0) {
+        usb_connect();
+    }
+}
+
 /* Loaded Vbat without the cap, from the present one */
 static double uncapped_mv(uint32_t load_ppm, int vbat_mv)
 {
@@ -674,8 +717,14 @@ static void measure_and_publish(intptr_t after_load_change)
     s_measured_s = now_s();
     int vbat = read_mv(s_ch_vbat, s_cali_vbat) * 2;
     s_last_usb = usb;
-    usb_pads(usb);
+    bool plugged_in = usb && !s_usb_awake;
     keep_awake_on_usb(usb);
+    if (!usb) {
+        usb_pads(false);
+    } else if (plugged_in) {
+        s_usb_checks = k_usb_checks;
+        usb_connect();
+    }
     if (!s_learner.running()) {
         s_sag_fresh = false; /* a new discharge begins, possibly with learn_r() */
     }
@@ -811,6 +860,8 @@ static void usb_check_work(intptr_t)
     if (usb != s_last_usb) {
         ESP_LOGI(TAG, "USB %s", usb ? "plugged in" : "unplugged");
         measure_and_publish(0);
+    } else {
+        check_usb_connection();
     }
 }
 
@@ -913,6 +964,9 @@ esp_err_t battery_start(uint16_t endpoint_id)
     args.name = "battery_load";
     args.callback = load_timer_cb;
     ESP_ERROR_CHECK(esp_timer_create(&args, &s_load_timer));
+    args.name = "usb_connect";
+    args.callback = usb_connect_cb;
+    ESP_ERROR_CHECK(esp_timer_create(&args, &s_usb_connect_timer));
     args.name = "battery_usb";
     args.callback = usb_check_cb;
     ESP_ERROR_CHECK(esp_timer_create(&args, &s_usb_timer));

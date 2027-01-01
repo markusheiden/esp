@@ -469,7 +469,8 @@ static bool level_ok()
     return w->level_sum <= 5 * w->level_n && w->level_wrong <= 0.05 * w->level_n && w->level_real_sum <= 20 * w->level_n;
 }
 
-static bool usb_ok() { return w->usb_delay < CONFIG_LK_USB_CHECK_INTERVAL_S + 0.5; }
+/* up to one check interval, then 1 s without pull-up (usb_connect) */
+static bool usb_ok() { return w->usb_delay < CONFIG_LK_USB_CHECK_INTERVAL_S + 1.5; }
 
 /* ---------------------------------------------------------------- Scenarios with limits */
 

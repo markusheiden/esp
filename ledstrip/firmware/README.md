@@ -49,7 +49,7 @@ Changeable via `idf.py menuconfig` → *Fairy light driver*.
 | 4 | VBUS_SENSE (Vbus/2, ADC1) → USB present |
 | 12 | CHG_STAT ← MCP73833 STAT1 via Schottky (low = charging), pull-up only while USB is present |
 | 5 | DONE_STAT ← MCP73833 STAT2 via Schottky (low = full); both high with USB = standby or temperature/timer fault. With the rework for permanent USB: → THERM (low = charging paused) |
-| 9 | Button: short = on/off, hold 10 s = factory reset |
+| 9 | Button: press = on/off, hold 10 s = factory reset |
 
 ## Documentation
 - [Firmware behaviour](../docs/behaviour.md): dimming, sleep, battery limits, USB

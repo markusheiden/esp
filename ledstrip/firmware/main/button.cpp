@@ -1,11 +1,16 @@
 /*
  * Button on GPIO9 (BOOT):
- *   short press  -> chain on/off (via the Matter data model, so Apple Home sees the state)
+ *   press        -> chain on/off, as soon as it is pressed (via the Matter data model, so Apple Home sees the state)
  *   hold 10 s    -> factory reset (clears the Matter commissioning)
  * The button wakes the chip from light sleep (enable_power_save and wake_on_button).
+ *
+ * The contact can open for more than 100 ms during one press (seen on board 4). The button component takes that for a
+ * double click, which is why its click events are not used: every contact within k_same_press_us belongs to one press.
  */
 #include <esp_log.h>
+#include <esp_pm.h>
 #include <esp_sleep.h>
+#include <esp_timer.h>
 #include <esp_matter.h>
 #include <app/icd/server/ICDNotifier.h>
 #include <platform/PlatformManager.h>
@@ -19,6 +24,10 @@ using namespace chip::app::Clusters;
 
 static const char *TAG = "button";
 static uint16_t s_endpoint = 0;
+static constexpr int64_t k_same_press_us = 400000;
+static int64_t s_released_us = -k_same_press_us;
+static esp_pm_lock_handle_t s_awake_lock = nullptr;
+static bool s_awake = false;
 
 static void toggle_work(intptr_t)
 {
@@ -36,9 +45,23 @@ static void toggle_work(intptr_t)
     chip::app::ICDNotifier::GetInstance().NotifyNetworkActivityNotification();
 }
 
-static void click_cb(void *, void *)
+/* The button callbacks and wake_on_button run in the esp_timer task */
+static void press_cb(void *, void *)
 {
-    LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(toggle_work, 0));
+    /* Stay awake until the button is idle: the component looks at the pin every 5 ms, and each wake-up in between would
+     * feed VBUS through the USB pull-up (battery.cpp) */
+    if (!s_awake) {
+        esp_pm_lock_acquire(s_awake_lock);
+        s_awake = true;
+    }
+    if (esp_timer_get_time() - s_released_us >= k_same_press_us) {
+        LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(toggle_work, 0));
+    }
+}
+
+static void release_cb(void *, void *)
+{
+    s_released_us = esp_timer_get_time();
 }
 
 static void reset_cb(void *, void *)
@@ -53,11 +76,16 @@ static void reset_cb(void *, void *)
 static void wake_on_button(void *)
 {
     esp_sleep_enable_ext1_wakeup_io(1ULL << CONFIG_LK_GPIO_BUTTON, ESP_EXT1_WAKEUP_ANY_LOW);
+    if (s_awake) {
+        esp_pm_lock_release(s_awake_lock);
+        s_awake = false;
+    }
 }
 
 esp_err_t button_init(uint16_t endpoint_id)
 {
     s_endpoint = endpoint_id;
+    ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "button", &s_awake_lock));
     button_handle_t handle = nullptr;
     const button_config_t btn_cfg = {};
     button_gpio_config_t gpio_cfg = {};
@@ -68,7 +96,8 @@ esp_err_t button_init(uint16_t endpoint_id)
         ESP_LOGE(TAG, "Failed to create button");
         return ESP_FAIL;
     }
-    iot_button_register_cb(handle, BUTTON_SINGLE_CLICK, nullptr, click_cb, nullptr);
+    iot_button_register_cb(handle, BUTTON_PRESS_DOWN, nullptr, press_cb, nullptr);
+    iot_button_register_cb(handle, BUTTON_PRESS_UP, nullptr, release_cb, nullptr);
     button_event_args_t args = {};
     args.long_press.press_time = 10000;
     iot_button_register_cb(handle, BUTTON_LONG_PRESS_START, &args, reset_cb, nullptr);
