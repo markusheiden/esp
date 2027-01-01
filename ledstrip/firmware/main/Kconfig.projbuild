@@ -24,20 +24,20 @@ menu "Fairy light driver"
 
     config LK_PWM_FREQ_HZ
         int "PWM frequency (Hz)"
-        range 100 23437
+        range 100 31250
         default 23437
         help
             Above the audible range: at 2 kHz (until 0.1.0) the boards whined while the chain was lit,
             because the boost output follows the PWM and its ceramic capacitors move the board.
-            23437 Hz is the maximum for 12 bit resolution (LEDC clock 96 MHz / 4096).
+            31250 Hz is the maximum for 10 bit resolution (LEDC clock 32 MHz / 1024, see light_driver.cpp).
     config LK_PWM_MIN_PULSE_NS
         int "Shortest PWM pulse (ns)"
         range 0 2000
         default 200
         help
-            On-time at the lowest brightness; the brightness curve starts here. At 23 kHz one PWM count
-            is only 10 ns, too short for the gate of Q2 (100 Ohm series resistor). Raise it if the chain
-            stays dark at the lowest levels, lower it if the lowest level is too bright.
+            On-time at the lowest brightness; the brightness curve starts here. Rounded up to whole PWM counts
+            (42 ns at 23 kHz). Much shorter pulses do not open Q2 (100 Ohm series resistor at the gate). Raise it if
+            the chain stays dark at the lowest levels, lower it if the lowest level is too bright.
     config LK_MAX_DUTY_PCT
         int "Maximum PWM duty at full brightness (%)"
         range 5 100
@@ -175,8 +175,12 @@ menu "Fairy light driver"
         range 50 100
         default 90
     config LK_MCU_ON_UA
-        int "Base current while the chain is lit (uA, no light sleep)"
-        default 15000
+        int "Base current while the chain is lit (uA)"
+        default 2000
+        help
+            Chip, radio and the boost converter's own consumption. Estimate: until 0.4.13 the chip stayed awake
+            while the chain was lit (15000), now it sleeps between the radio polls. Only the starting value, learned
+            together with the chain current.
     config LK_STANDBY_UA
         int "Average standby current (uA, chain off)"
         default 300

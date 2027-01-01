@@ -81,9 +81,9 @@ struct Sag {
 
 /* The model and how sure it is: variances of the base and chain current and their covariance, in mA^2 */
 struct Estimate {
-    static constexpr double k_base_min_ma = 5, k_base_max_ma = 50, k_chain_min_ma = 10, k_chain_max_ma = 4000;
-    static constexpr double k_var_base = 5 * 5;       /* how sure the configured base current is */
-    static constexpr double k_var_base_max = 30 * 30; /* and when the discharges contradict it */
+    static constexpr double k_base_min_ma = 0.3, k_base_max_ma = 50, k_chain_min_ma = 10, k_chain_max_ma = 4000;
+    static constexpr double k_var_base = 2 * 2;       /* how sure the configured base current is */
+    static constexpr double k_var_base_max = 10 * 10; /* and when the discharges contradict it */
 
     Model m;
     double var_base = k_var_base, cov = 0, var_chain = 200 * 200;

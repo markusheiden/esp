@@ -51,6 +51,7 @@ esp_err_t gpio_set_level(int gpio, int level);
 int gpio_get_level(int gpio);
 inline esp_err_t gpio_config(const gpio_config_t *) { return ESP_OK; }
 inline esp_err_t gpio_set_direction(int, int) { return ESP_OK; }
+inline esp_err_t gpio_sleep_sel_dis(int) { return ESP_OK; }
 inline esp_err_t gpio_pullup_en(int) { return ESP_OK; }
 inline esp_err_t gpio_pullup_dis(int) { return ESP_OK; }
 inline esp_err_t gpio_pulldown_en(int) { return ESP_OK; }
@@ -58,18 +59,16 @@ inline esp_err_t gpio_pulldown_dis(int) { return ESP_OK; }
 
 /* LEDC (PWM) */
 typedef int ledc_mode_t, ledc_channel_t, ledc_timer_t, ledc_timer_bit_t;
-enum { LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0 = 0, LEDC_TIMER_0 = 0, LEDC_TIMER_12_BIT = 12, LEDC_AUTO_CLK = 0, LEDC_FADE_NO_WAIT = 0 };
+enum { LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0 = 0, LEDC_TIMER_0 = 0, LEDC_TIMER_10_BIT = 10, LEDC_USE_XTAL_CLK = 1 };
 enum { LEDC_SLEEP_MODE_NO_ALIVE_NO_PD, LEDC_SLEEP_MODE_NO_ALIVE_ALLOW_PD };
 struct ledc_timer_config_t { int speed_mode, duty_resolution, timer_num, freq_hz, clk_cfg; };
 struct ledc_channel_config_t { int gpio_num, speed_mode, channel, timer_sel, duty, hpoint, sleep_mode; };
-esp_err_t ledc_fade_stop(int, int);
-uint32_t ledc_get_duty(int, int);
-esp_err_t ledc_set_duty(int, int, uint32_t duty);
+inline esp_err_t ledc_set_duty(int, int, uint32_t) { return ESP_OK; }
 esp_err_t ledc_update_duty(int, int);
-esp_err_t ledc_set_fade_time_and_start(int, int, uint32_t duty, uint32_t ms, int);
+struct ledc_dev_stub { struct { struct { struct { uint32_t duty; } duty; } channel[1]; } channel_group[1]; };
+inline ledc_dev_stub LEDC; /* duty in 1/16 counts */
 inline esp_err_t ledc_timer_config(const ledc_timer_config_t *) { return ESP_OK; }
 inline esp_err_t ledc_channel_config(const ledc_channel_config_t *) { return ESP_OK; }
-inline esp_err_t ledc_fade_func_install(int) { return ESP_OK; }
 
 /* USB, power management, ROM, FreeRTOS */
 struct usb_serial_jtag_pull_override_vals_t { bool dp_pu, dm_pu, dp_pd, dm_pd; };
@@ -86,9 +85,25 @@ inline void pmu_sleep_enable_regdma_backup() {}
 typedef void *esp_pm_lock_handle_t;
 enum { ESP_PM_NO_LIGHT_SLEEP };
 struct esp_pm_sleep_cbs_register_config_t { esp_err_t (*enter_cb)(int64_t, void *); esp_err_t (*exit_cb)(int64_t, void *); };
-inline esp_err_t esp_pm_lock_create(int, int, const char *, esp_pm_lock_handle_t *h) { *h = (void *)1; return ESP_OK; }
-inline esp_err_t esp_pm_lock_acquire(esp_pm_lock_handle_t) { return ESP_OK; }
-inline esp_err_t esp_pm_lock_release(esp_pm_lock_handle_t) { return ESP_OK; }
+inline int sim_light_lock = 0, sim_other_lock = 0; /* how often held */
+inline esp_err_t esp_pm_lock_create(int, int, const char *name, esp_pm_lock_handle_t *h)
+{
+    *h = strcmp(name, "fairy_light") ? &sim_other_lock : &sim_light_lock;
+    return ESP_OK;
+}
+inline esp_err_t esp_pm_lock_acquire(esp_pm_lock_handle_t h) { ++*(int *)h; return ESP_OK; }
+inline esp_err_t esp_pm_lock_release(esp_pm_lock_handle_t h) { --*(int *)h; return ESP_OK; }
+/* What the PWM needs in light sleep: all of it or nothing */
+inline int sim_kept[5] = {};
+enum { ESP_SLEEP_DIG_USE_XTAL_MODE, ESP_SLEEP_CLOCK_LEDC, ESP_SLEEP_CLOCK_IOMUX, ESP_PD_DOMAIN_MODEM, ESP_PD_DOMAIN_TOP };
+enum { ESP_SLEEP_CLOCK_OPTION_GATE, ESP_SLEEP_CLOCK_OPTION_UNGATE, ESP_PD_OPTION_OFF = 0, ESP_PD_OPTION_ON };
+inline esp_err_t esp_sleep_sub_mode_config(int mode, bool on) { sim_kept[mode] += on ? 1 : -1; return ESP_OK; }
+inline esp_err_t esp_sleep_clock_config(int clock, int on) { return esp_sleep_sub_mode_config(clock, on); }
+inline esp_err_t esp_sleep_pd_config(int domain, int on) { return esp_sleep_sub_mode_config(domain, on); }
+typedef int portMUX_TYPE;
+#define portMUX_INITIALIZER_UNLOCKED 0
+#define portENTER_CRITICAL(m) ((void)(m))
+#define portEXIT_CRITICAL(m) ((void)(m))
 inline esp_err_t esp_pm_light_sleep_register_cbs(const esp_pm_sleep_cbs_register_config_t *) { return ESP_OK; }
 inline void esp_rom_delay_us(int) {}
 #define pdMS_TO_TICKS(ms) (ms)

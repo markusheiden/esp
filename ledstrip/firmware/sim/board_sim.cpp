@@ -23,7 +23,7 @@ struct Hardware {
     double capacity = 3300;   /* mAh, the firmware assumes LK_BATTERY_CAPACITY_MAH */
     double r_ohm = 0.15;      /* cell, holder, Q3, trace */
     double slow1 = 0.05, slow2 = 0.06; /* Ohm, sag that builds up in 5 and 50 min */
-    double efficiency = 0.87, base_ma = 17, standby_ma = 0.4;
+    double efficiency = 0.87, base_ma = 2, standby_ma = 0.4;
     double noise_mv = 5, offset_mv = 0, gain = 1; /* ADC */
     int cell = 0;
 };
@@ -80,7 +80,8 @@ static bool verbose = false;
 /* ---------------------------------------------------------------- Physics */
 
 static bool boost_on = false, identifying = false, reset_pressed = false;
-static double fade_from = 0, fade_to = 0, fade_t0 = 0, fade_t1 = 0; /* PWM duty 0..4095 */
+static double duty = 0; /* PWM duty 0..1 */
+static bool fading();
 
 static double cell_mv(double charge)
 {
@@ -96,14 +97,6 @@ static double cell_mv(double charge)
     return mv[11];
 }
 
-static double duty_at(double t)
-{
-    if (t >= fade_t1) {
-        return fade_to;
-    }
-    return fade_from + (fade_to - fade_from) * (t - fade_t0) / (fade_t1 - fade_t0);
-}
-
 /* Current of the board; the boost converter takes more when the voltage is lower */
 static double load_ma(double duty, bool boost, double charge, double sag_mv, double charger_ma)
 {
@@ -113,7 +106,7 @@ static double load_ma(double duty, bool boost, double charge, double sag_mv, dou
     double i = hw.base_ma;
     for (int k = 0; k < 4; k++) {
         double v = cell_mv(charge) - sag_mv - hw.r_ohm * (i - charger_ma);
-        i = hw.base_ma + w->strip_ma * duty / 4095 * 4500 / (fmax(v, 2500) * hw.efficiency);
+        i = hw.base_ma + w->strip_ma * duty * 4500 / (fmax(v, 2500) * hw.efficiency);
     }
     return i;
 }
@@ -126,7 +119,7 @@ static double charger_ma()
 static double vbat_mv()
 {
     double sag = w->sag1 + w->sag2, in = charger_ma();
-    double v = cell_mv(w->charge) - sag - hw.r_ohm * (load_ma(duty_at(w->t), boost_on, w->charge, sag, in) - in);
+    double v = cell_mv(w->charge) - sag - hw.r_ohm * (load_ma(duty, boost_on, w->charge, sag, in) - in);
     return w->usb ? fmin(v, 4210) : v;
 }
 
@@ -139,8 +132,8 @@ static void slow_sag(double &s1, double &s2, double ma, double dt)
 static void advance(double to)
 {
     while (w->t < to - 1e-9) {
-        double dt = fmin(w->t < fade_t1 ? 0.1 : 5, to - w->t), in = charger_ma();
-        double ma = load_ma(duty_at(w->t + dt / 2), boost_on, w->charge, w->sag1 + w->sag2, in) - in;
+        double dt = fmin(5, to - w->t), in = charger_ma();
+        double ma = load_ma(duty, boost_on, w->charge, w->sag1 + w->sag2, in) - in;
         w->charge = fmin(1, w->charge - ma * dt / 3600 / hw.capacity);
         slow_sag(w->sag1, w->sag2, ma, dt);
         w->t += dt;
@@ -152,9 +145,9 @@ static double real_runtime_s()
 {
     double q = w->charge, s1 = w->sag1, s2 = w->sag2, t = 0;
     const double dt = 60;
-    uint32_t ppm = (uint32_t)(fade_to * 1e6 / 4095);
+    uint32_t ppm = (uint32_t)(duty * 1e6);
     for (; t < 5000 * 3600.; t += dt) {
-        double i = load_ma(fade_to, true, q, s1 + s2, 0);
+        double i = load_ma(duty, true, q, s1 + s2, 0);
         double v = cell_mv(q) - s1 - s2 - hw.r_ohm * i;
         if (q <= 0 || probe_percent(ppm, v * hw.gain + hw.offset_mv) <= CONFIG_LK_RESERVE_PCT) {
             break;
@@ -189,7 +182,7 @@ void sim_log(char level, const char *tag, const char *fmt, ...)
 esp_err_t adc_oneshot_read(adc_oneshot_unit_handle_t, int channel, int *raw)
 {
     std::normal_distribution<double> noise(0, hw.noise_mv / 2);
-    w->during_fade += channel == CONFIG_LK_GPIO_VBAT_SENSE && boost_on && (w->t < fade_t1 || identifying);
+    w->during_fade += channel == CONFIG_LK_GPIO_VBAT_SENSE && boost_on && (fading() || identifying);
     *raw = channel == CONFIG_LK_GPIO_VBAT_SENSE   ? (int)((vbat_mv() * hw.gain + hw.offset_mv) / 2 + noise(rng))
            : channel == CONFIG_LK_GPIO_VBUS_SENSE ? (w->usb ? 2500 : 0)
                                                   : 0;
@@ -210,23 +203,7 @@ int gpio_get_level(int gpio)
     return gpio == CONFIG_LK_GPIO_CHG_STAT ? !charging : charging;
 }
 
-static uint32_t s_duty = 0;
-esp_err_t ledc_set_duty(int, int, uint32_t duty) { s_duty = duty; return ESP_OK; }
-uint32_t ledc_get_duty(int, int) { return (uint32_t)(duty_at(w->t) + 0.5); }
-static void set_fade(double from, double to, double s)
-{
-    fade_from = from;
-    fade_to = to;
-    fade_t0 = w->t;
-    fade_t1 = w->t + s;
-}
-esp_err_t ledc_update_duty(int, int) { set_fade(s_duty, s_duty, 0); return ESP_OK; }
-esp_err_t ledc_fade_stop(int, int) { double d = duty_at(w->t); set_fade(d, d, 0); return ESP_OK; }
-esp_err_t ledc_set_fade_time_and_start(int, int, uint32_t duty, uint32_t ms, int)
-{
-    set_fade(duty_at(w->t), duty, ms / 1000.0);
-    return ESP_OK;
-}
+esp_err_t ledc_update_duty(int, int) { duty = LEDC.channel_group[0].channel[0].duty.duty / 16384.0; return ESP_OK; }
 
 static bool usb_pads_on = false;
 static double usb_t = 0; /* last plugged in or unplugged */
@@ -240,6 +217,8 @@ struct SimTimer {
     bool active;
 };
 static std::vector<SimTimer *> timers;
+static SimTimer *fade_timer = nullptr;
+static bool fading() { return fade_timer && fade_timer->active; }
 int64_t esp_timer_get_time() { return (int64_t)((w->t - t_boot) * 1e6) + 1; }
 int sim_stack_locks = 0;
 static bool matter_running = false;
@@ -247,6 +226,9 @@ esp_err_t esp_timer_create(const esp_timer_create_args_t *a, esp_timer_handle_t 
 {
     *h = new SimTimer{a->callback, 0, 0, false};
     timers.push_back(*h);
+    if (!strcmp(a->name, "light_fade")) {
+        fade_timer = *h;
+    }
     if (matter_running && !sim_stack_locks) { /* the worst moment for a command in the Matter thread */
         light_driver_set_level(w->matter_level > 1 ? w->matter_level - 1 : 2);
         light_driver_set_level(w->matter_level);
@@ -321,7 +303,7 @@ esp_err_t esp_matter::attribute::update(uint16_t, uint32_t cluster, uint32_t id,
         w->level_real_sum += fabs(real);
         w->level_real_worst = fabs(real) > fabs(w->level_real_worst) ? real : w->level_real_worst;
     } else if (cluster == PowerSource::Id && id == PowerSource::Attributes::BatTimeRemaining::Id && !v->null &&
-               light_driver_load_ppm() > 0 && !identifying && w->t >= fade_t1 && w->t >= next_report &&
+               light_driver_load_ppm() > 0 && !identifying && !fading() && w->t >= next_report &&
                probe().learned && w->reports < 8000) {
         double real = real_runtime_s();
         if (real > 2 * 3600) {
@@ -330,6 +312,19 @@ esp_err_t esp_matter::attribute::update(uint16_t, uint32_t cluster, uint32_t id,
         }
     }
     return ESP_OK;
+}
+
+/* Light sleep: with the boost on everything the PWM needs stays on, with it off nothing; no sleep while the brightness
+ * changes, and none lost when it does not */
+static bool sleep_ok()
+{
+    for (int kept : sim_kept) {
+        if (kept != boost_on) {
+            return false;
+        }
+    }
+    const bool busy = fading() || identifying;
+    return boost_on ? sim_light_lock == busy || (sim_light_lock == 1 && duty == 0) : sim_light_lock == 0;
 }
 
 /* ---------------------------------------------------------------- One start of the firmware */
@@ -417,8 +412,8 @@ static void run_firmware(int start)
         run_work();
         w->last = probe();
         const Probe &p = w->last;
-        w->bad += !(p.chain_ma >= 10 && p.chain_ma <= 4000 && p.base_ma >= 5 && p.base_ma <= 50 && p.r_mohm >= 10 &&
-                    p.r_mohm <= 10000) || w->charge < -0.02;
+        w->bad += !(p.chain_ma >= 10 && p.chain_ma <= 4000 && p.base_ma >= .29 && p.base_ma <= 50 && p.r_mohm >= 10 &&
+                    p.r_mohm <= 10000) || w->charge < -0.02 || !sleep_ok();
     }
 }
 
@@ -492,26 +487,27 @@ struct Scenario {
 };
 
 static const Scenario k_scenarios[] = {
-    {"evenings", 700, .15, 17, 5, {{0, ON, 180}, {5, OFF}}, 24, 0, NONE, 1.25, 1.2, 25},
-    {"full-brightness", 1000, .30, 17, 2, {{0, ON, 254}}, 48, 0, NONE, 1.3, 1.25, 20},
-    {"until-empty", 850, .30, 17, 2, {{0, ON, 254}}, 48, 0, NONE, 1.3, 1.3, 20},
-    {"strong-strip", 1800, .20, 17, 2, {{0, ON, 200}, {3, OFF}}, 24, 0, NONE, 1.4, 1.3, 25},
-    {"always-dim", 200, .15, 17, 5, {{0, ON, 50}}, 120, 0, NONE, 1.5, 1.2, 25},
-    {"evenings-then-dim", 200, .15, 17, 5, {{0, ON, 50}}, 120, 0, EVENINGS_FIRST, 1.3, 1.2, 25},
-    {"evenings-then-dimmer", 700, .15, 25, 5, {{0, ON, 40}}, 120, 0, EVENINGS_FIRST, 1.5, 1.25, 25},
-    {"high-base-current", 200, .15, 40, 5, {{0, ON, 25}}, 120, 0, EVENINGS_FIRST, 2.1, 1.25, 25},
-    {"one-hour-a-day", 700, .15, 17, 1, {{0, ON, 160}, {1, OFF}}, 24, 0, NONE, 1.3, 1.35, 25},
-    {"weak-hour-a-day", 60, .15, 17, 1, {{0, ON, 160}, {1, OFF}}, 24, 0, NONE, 2.2, 1.5, 25}, /* 1 % a day: hardly visible */
-    {"dim-then-bright", 700, .15, 17, 1, {{0, ON, 80}, {3, ON, 254}, {7, OFF}}, 24, 0, NONE, 1.3, 1.25, 25},
-    {"bright-then-dim", 700, .15, 17, 1, {{0, ON, 254}, {1, ON, 80}, {11, OFF}}, 24, 0, NONE, 1.3, 1.3, 25},
-    {"weaker-strip-dim", 700, .15, 17, 10, {{0, ON, 80}, {4, OFF}}, 24, 200, NONE, 1.7, 1.3, 25},
-    {"weakest-strip", 1800, .15, 17, 5, {{0, ON, 128}, {4, OFF}}, 24, 60, NONE, 1.7, 1.3, 25},
-    {"strip-and-cell-out", 200, .25, 17, 20, {{0, ON, 180}, {5, OFF}}, 24, 1500, CELL_OUT, 1.4, 1, 25},
-    {"very-strong-strip", 1800, .35, 17, 3, {{0, ON, 254}, {2, OFF}}, 24, 0, NONE, 1.5, 1.4, 25},
-    {"strong-strip-all-day", 1800, .45, 17, 2, {{0, ON, 254}}, 48, 0, NONE, 1.5, 1.4, 35},
-    {"new-board", 1800, .15, 17, 40, {}, 240, 0, NEW_BOARD, 2, 1, 30},
-    {"weak-cell-on-usb", 1100, .30, 17, 40, {{0, ON, 254}}, 1, 0, ALWAYS_USB, 1, 1, 60, false},
-    {"stronger-strip", 200, .15, 17, 5, {{0, ON, 128}, {4, OFF}}, 24, 700, NONE, 1.4, 1.3, 25},
+    {"evenings", 700, .15, 2, 5, {{0, ON, 180}, {5, OFF}}, 24, 0, NONE, 1.25, 1.2, 25},
+    {"full-brightness", 1000, .30, 2, 2, {{0, ON, 254}}, 48, 0, NONE, 1.3, 1.25, 20},
+    {"until-empty", 850, .30, 2, 2, {{0, ON, 254}}, 48, 0, NONE, 1.3, 1.3, 20},
+    {"strong-strip", 1800, .20, 2, 2, {{0, ON, 200}, {3, OFF}}, 24, 0, NONE, 1.4, 1.3, 25},
+    {"always-dim", 200, .15, 2, 5, {{0, ON, 50}}, 120, 0, NONE, 1.5, 1.2, 25},
+    {"evenings-then-dim", 200, .15, 2, 5, {{0, ON, 50}}, 120, 0, EVENINGS_FIRST, 1.3, 1.2, 25},
+    {"evenings-then-dimmer", 700, .15, 4, 5, {{0, ON, 40}}, 120, 0, EVENINGS_FIRST, 1.5, 1.25, 25},
+    {"high-base-current", 200, .15, 10, 5, {{0, ON, 25}}, 120, 0, EVENINGS_FIRST, 2.1, 1.25, 25},
+    {"one-hour-a-day", 700, .15, 2, 1, {{0, ON, 160}, {1, OFF}}, 24, 0, NONE, 1.3, 1.35, 25},
+    {"weak-hour-a-day", 60, .15, 2, 1, {{0, ON, 160}, {1, OFF}}, 24, 0, NONE, 2.2, 1.7, 25}, /* 0.5 % a day: hardly visible */
+    {"dim-then-bright", 700, .15, 2, 1, {{0, ON, 80}, {3, ON, 254}, {7, OFF}}, 24, 0, NONE, 1.3, 1.25, 25},
+    /* ends where the curve of this cell is off most: x1.15 after 8 h, x1.23 after 14 h */
+    {"bright-then-dim", 700, .15, 2, 1, {{0, ON, 254}, {1, ON, 80}, {11, OFF}}, 24, 0, NONE, 1.3, 1.35, 25},
+    {"weaker-strip-dim", 700, .15, 2, 10, {{0, ON, 80}, {4, OFF}}, 24, 200, NONE, 1.7, 1.3, 25},
+    {"weakest-strip", 1800, .15, 2, 5, {{0, ON, 128}, {4, OFF}}, 24, 60, NONE, 1.7, 1.3, 25},
+    {"strip-and-cell-out", 200, .25, 2, 20, {{0, ON, 180}, {5, OFF}}, 24, 1500, CELL_OUT, 1.4, 1, 25},
+    {"very-strong-strip", 1800, .35, 2, 3, {{0, ON, 254}, {2, OFF}}, 24, 0, NONE, 1.5, 1.4, 25},
+    {"strong-strip-all-day", 1800, .45, 2, 2, {{0, ON, 254}}, 48, 0, NONE, 1.5, 1.4, 35},
+    {"new-board", 1800, .15, 2, 40, {}, 240, 0, NEW_BOARD, 2, 1, 30},
+    {"weak-cell-on-usb", 1100, .30, 2, 40, {{0, ON, 254}}, 1, 0, ALWAYS_USB, 1, 1, 60, false},
+    {"stronger-strip", 200, .15, 2, 5, {{0, ON, 128}, {4, OFF}}, 24, 700, NONE, 1.4, 1.3, 25},
 };
 
 static bool run_scenario(const Scenario &s)
@@ -592,7 +588,7 @@ static void random_board(int seed)
     hw.slow1 = u(.02, .06);
     hw.slow2 = u(.02, .07);
     hw.efficiency = u(.8, .93);
-    hw.base_ma = u(12, 20);
+    hw.base_ma = u(.8, 4);
     hw.standby_ma = u(.2, .8);
     hw.noise_mv = u(2, 8);
     hw.offset_mv = u(-25, 25);

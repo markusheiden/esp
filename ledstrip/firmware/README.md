@@ -43,7 +43,7 @@ Changeable via `idf.py menuconfig` → *Fairy light driver*.
 
 | GPIO | Function |
 |---|---|
-| 10 | LED_PWM → gate Q2 (AO3400), 23.4 kHz, 12 bit, quadratic brightness curve, capped at `LK_MAX_DUTY_PCT` |
+| 10 | LED_PWM → gate Q2 (AO3400), 23.4 kHz, 10 bit plus 4 bit dithering, quadratic brightness curve, capped at `LK_MAX_DUTY_PCT` |
 | 11 | BOOST_EN → TPS61023 EN |
 | 1 | VBAT_SENSE (Vbat/2, ADC1) |
 | 4 | VBUS_SENSE (Vbus/2, ADC1) → USB present |
@@ -60,7 +60,7 @@ Changeable via `idf.py menuconfig` → *Fairy light driver*.
 
 ## Files
 - `main/app_main.cpp`: Matter node, Dimmable Light endpoint, attribute and identify callbacks
-- `main/light_driver.cpp`: boost and PWM with switch-on sequence, hardware fades, PM lock, brightness cap, identify effects
+- `main/light_driver.cpp`: boost and PWM with switch-on sequence, fades, PWM in light sleep, brightness cap, identify effects
 - `main/battery.cpp`: ADC, Power Source cluster, remaining runtime, brightness cap and deep-discharge protection
 - `main/battery_model.h`: current model, learning of the chain and base current from the discharge
 - `sim/`: runs the real `battery.cpp` and `light_driver.cpp` on a computer against a simulated board (cell, charger, strip, user, restarts) and checks what they learn and report (runtime, charge level) and when they dim or switch off. `sim/run.sh`, about 20 s; run it after every change to these files

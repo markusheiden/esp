@@ -269,7 +269,7 @@ static void set_learned_r()
 
 /* NVS: one blob, so that the values always belong together, with the constants they were calculated with */
 struct stored_t {
-    uint32_t version; /* 1 */
+    uint32_t version; /* 2; 1: base current of a chip that stayed awake while lit (until 0.4.13) */
     float drop_mv, drop_ppm, drop_vbat_mv;            /* s_sag */
     float base_ma, chain_ma, var_base, cov, var_chain; /* s_estimate, var_chain 0 = not learned */
     float capacity_mah, efficiency_pct;
@@ -278,7 +278,7 @@ struct stored_t {
 static void store_learned()
 {
     const battery_model::Estimate &e = s_estimate;
-    stored_t v = {1, s_sag_rough ? 0.0f : (float)s_sag.drop_mv, (float)s_sag.load_ppm, (float)s_sag.vbat_mv,
+    stored_t v = {2, s_sag_rough ? 0.0f : (float)s_sag.drop_mv, (float)s_sag.load_ppm, (float)s_sag.vbat_mv,
                   (float)e.m.base_ma, (float)e.m.chain_ma, (float)e.var_base, (float)e.cov,
                   e.learned ? (float)e.var_chain : 0.0f,
                   CONFIG_LK_BATTERY_CAPACITY_MAH, CONFIG_LK_BOOST_EFFICIENCY_PCT};
@@ -297,7 +297,8 @@ static void load_learned()
         stored_t v = {};
         size_t len = sizeof(v);
         int32_t r = 0;
-        if (nvs_get_blob(h, k_nvs_learned, &v, &len) == ESP_OK && len == sizeof(v) && v.version == 1) {
+        if (nvs_get_blob(h, k_nvs_learned, &v, &len) == ESP_OK && len == sizeof(v) &&
+            (v.version == 1 || v.version == 2)) {
             /* written this way, the conditions are also false for NaN */
             if (v.drop_mv > 0 && v.drop_mv < 2000 && v.drop_ppm > 0 && v.drop_ppm <= 1e6f && v.drop_vbat_mv > 2000 &&
                 v.drop_vbat_mv < 5000) {
@@ -306,6 +307,11 @@ static void load_learned()
                 s_sag.vbat_mv = v.drop_vbat_mv;
             }
             using E = battery_model::Estimate;
+            if (v.version == 1) { /* the chain current stays true */
+                v.base_ma = (float)E().m.base_ma;
+                v.var_base = (float)E::k_var_base;
+                v.cov = 0;
+            }
             if (v.var_chain > 0 && v.var_chain < 1e12f && v.var_base > 0 && v.var_base < 1e4f &&
                 v.cov * v.cov <= 1.01f * v.var_chain * v.var_base && v.base_ma >= E::k_base_min_ma &&
                 v.base_ma <= E::k_base_max_ma && v.chain_ma >= E::k_chain_min_ma && v.chain_ma <= E::k_chain_max_ma &&
