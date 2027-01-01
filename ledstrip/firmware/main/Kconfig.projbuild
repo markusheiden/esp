@@ -44,8 +44,8 @@ menu "Fairy light driver"
         default 50
         help
             PWM duty at Matter level 254 (100 % in the app); all levels are scaled to it.
-            Board 2 with its fairy light: at 100 % the reverse-polarity MOSFET Q3 (AO3401A) got very
-            warm and dropped 0.2 V, so the chain is limited to 50 %.
+            Limited to 50 % to protect the chain, which was too bright at 100 %. At 100 % the
+            reverse-polarity MOSFET Q3 (AO3401A) of board 2 also got very hot and dropped 0.2 V.
     config LK_BOOST_SETTLE_MS
         int "Delay after BOOST_EN (ms)"
         default 3
