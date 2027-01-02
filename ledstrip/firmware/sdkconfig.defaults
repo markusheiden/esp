@@ -98,3 +98,6 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
 # ---- Logs (set to WARN for battery current measurements)
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+# Only over USB: the default UART0 (115200 baud, not wired on the board) makes the Matter task
+# wait for every character. That delayed commands by about 100 ms and brightness values got lost.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
