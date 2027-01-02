@@ -108,7 +108,8 @@ and two savings in light sleep (the regulation checked in `firmware/sim/`):
   at 100 mA strip current). It looks at the strip every 250 ms.
 - **Standby:** the peripheral domain was never powered down, 85 instead of 25 µA (ESP32-H2 datasheet), about 15 % of a
   cell per year. ESP-IDF's ADC driver keeps it on as long as an ADC unit exists, the PWM driver by default. Version 1
-  still has the same loss: its USB pull-up feeds VBUS through U6, which this board avoids (pin 5 of U6 open).
+  had the same loss until its firmware 0.4.12. The fix was harder there, because its USB pull-up feeds VBUS through U6,
+  which this board avoids (pin 5 of U6 open).
 
 Since firmware 0.3.7 (2026-12-30; builds, never run): every button press wakes the chip. Before, only the first press
 of each button after a start did, because `espressif/button` 4.2.3 switches the wake-up source off and never on again.
