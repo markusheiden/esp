@@ -13,7 +13,8 @@ How the firmware in [`../firmware/`](../firmware/) is written to work. All `LK_�
 - **Low brightness:** below `LK_STRIP_MIN_REG_PCT` (10 %) of the maximum, and at least 12 mA, the current stays at that value and the H-bridge chops it at `LK_STRIP_PWM_HZ` (23.4 kHz). The shortest on-time is `LK_STRIP_MIN_PULSE_NS` (600 ns): the bridge chip needs up to 300 ns each to switch on and off.
 - **Accuracy at low brightness:** the ADC range for the current follows Imax (since 0.3.2; before, it was always the one for 1 A). By the ESP's datasheet the error is then at most ±7 mV instead of ±23 mV up to an Imax of about 400 mA, i.e. ±6 mA instead of ±18 mA of strip current. At the lowest regulated current of 12 mA the strip can therefore still be visibly brighter or darker than intended; part of the error is removed by measuring the zero point at every switch-on.
 - **No audible noise** (requirement): nothing switches the strip current between 20 Hz and 20 kHz. Not confirmed on hardware.
-- **Fades:** on/off 500 ms, level changes 200 ms, done by the strip task. `OnOffTransitionTime` = 0.5 s as in version 1.
+- **Fades:** on/off 500 ms, level changes 250 ms (200 ms until 0.3.10), done by the strip task. `OnOffTransitionTime` = 0.5 s as in version 1.
+- **Smooth dimming with a slider** (since 0.3.11, as version 1 since 0.4.16; measured there, not on this board): after a command the board asks for the next one every 50 ms instead of every 200 ms, for 5 s, and the log no longer goes to the UART, where the Matter task waited for every character.
 - **Identify** and TriggerEffect as in version 1.
 - The converter is only enabled after the DAC has accepted its lowest setting; if the DAC does not answer, the strip stays off (without the DAC the output would be 4.7–5.0 V).
 

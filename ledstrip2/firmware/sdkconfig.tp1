@@ -1,0 +1,6 @@
+# For bring-up, on top of sdkconfig.defaults (see README.md): log on UART0 TX (GPIO24, test pad TP1, 115200 baud), which
+# also works on battery and in light sleep, and on USB. Dimming is less smooth with it. Do not use the default UART0
+# console instead: its RX pin GPIO23 is the I2C clock on this board.
+CONFIG_ESP_CONSOLE_UART_CUSTOM=y
+CONFIG_ESP_CONSOLE_UART_TX_GPIO=24
+CONFIG_ESP_CONSOLE_UART_RX_GPIO=-1

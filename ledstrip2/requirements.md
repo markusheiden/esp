@@ -28,7 +28,7 @@ Priorities (owner, 2026-12-17): efficiency and features before price. Review fin
 - **4 buttons:** on/off, brightness +, brightness −, mode. Hold-to-repeat on +/−. Memory for the last brightness and mode. RESET stays as a fifth, recessed button; BOOT shares the on/off button.
 - **NFC as an alternative to the QR code:** footprint for an NFC tag IC with I2C and field detect plus antenna on the board, assembled only if Apple Home supports it (see "Evaluated options").
 - **Measured values in Matter:** battery level, charging state and remaining time; strip current/power, cell current, temperature and cycles at least in the log.
-- **Debug access on battery:** pad for the UART0 log output (works in light sleep, USB does not), test points for cell voltage, system rail and strip current; reset and Thread diagnostics as in v1.
+- **Debug access on battery:** pad for the UART0 log output (works in light sleep, USB does not; since firmware 0.3.11 only with `firmware/sdkconfig.tp1`, because it slows the normal firmware down), test points for cell voltage, system rail and strip current; reset and Thread diagnostics as in v1.
 
 ## Technical
 

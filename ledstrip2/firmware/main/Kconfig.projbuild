@@ -135,10 +135,13 @@ menu "Fairy light driver (version 2)"
         default 500
     config LK_FADE_LEVEL_MS
         int "Cross-fade on brightness changes (ms)"
-        default 200
+        default 250
         help
             Matter transitions (TransitionTime) arrive as many small level steps;
-            each step is smoothed over this time.
+            each step is smoothed over this time. While a slider is moved, the values
+            arrive about every 210 ms over Thread (90 % within 270 ms, measured on
+            version 1): a shorter fade makes the light stop between them, a longer one
+            makes it trail more.
 
     comment "Cell and charging"
     config LK_BATTERY_CAPACITY_MAH

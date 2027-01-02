@@ -124,6 +124,12 @@ Since firmware 0.3.10 (2027-01-01; builds, button logic checked on a computer wi
 and mode no longer ignore a press whose contact opens in between or that lasts longer than 0.6 s, as seen on version 1.
 On/off now acts on pressing, mode on releasing.
 
+Since firmware 0.3.11 (2027-01-02; builds, fade checked in the simulation of `firmware/sim/` with the arrival times of
+version 1, never run): smoother dimming with a slider, as on version 1. The log goes only to USB, because the UART made
+the Matter task wait (143 instead of 39 ms until a brightness value took effect, and 12 of 63 values lost, measured on
+version 1); polls every 50 ms after a command; level changes fade over 250 ms. For a log on battery there is a separate
+build with `firmware/sdkconfig.tp1`.
+
 ## Needs a part or a built board
 
 1. **Side buttons (PTS845):** the lead assignment is confirmed by the data sheet's circuit diagram (revision

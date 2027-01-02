@@ -88,6 +88,8 @@ void light_driver_set_inhibit(bool inhibit);
 bool light_driver_is_inhibited();
 /* From the battery module: maximum brightness in % (100 = no cap), faded smoothly. */
 void light_driver_set_cap(uint8_t max_pct);
+/* true while the strip is lit or about to be. Only from the Matter thread. */
+bool light_driver_is_lit();
 /* Strip current as a share of the current at full brightness, in per mille; 0 = off. */
 uint32_t light_driver_load_permille();
 /* Current at full brightness (mA). adjust: one 5 % step up (+1) or down (-1) within 10 mA..LK_STRIP_LIMIT_MA,

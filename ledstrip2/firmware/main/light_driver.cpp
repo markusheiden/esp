@@ -1104,6 +1104,11 @@ void light_driver_set_cap(uint8_t max_pct)
     battery_notify_load_change();
 }
 
+bool light_driver_is_lit()
+{
+    return s_lit;
+}
+
 uint32_t light_driver_load_permille()
 {
     if (s_id_active) {

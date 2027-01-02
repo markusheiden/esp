@@ -98,7 +98,7 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 # ---- Logs (set to WARN for battery current measurements)
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 
-# ---- Console: UART0 TX only (GPIO24, test pad TP1). The default RX pin GPIO23 is the I2C clock on this board.
-CONFIG_ESP_CONSOLE_UART_CUSTOM=y
-CONFIG_ESP_CONSOLE_UART_TX_GPIO=24
-CONFIG_ESP_CONSOLE_UART_RX_GPIO=-1
+# ---- Console: only over USB. With a UART (115200 baud) the Matter task waits for every character, connected or not;
+# on version 1 that delayed commands by about 100 ms and brightness values got lost (measured 2027-01-02).
+# Log on battery, where USB does not work: build with sdkconfig.tp1 (see README.md).
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y

@@ -35,6 +35,7 @@ using namespace chip::app::Clusters;
 
 static uint16_t s_light_endpoint = 0;
 constexpr auto k_timeout_seconds = 300;
+static constexpr uint32_t k_command_poll_ms = 50; /* average wait 25 ms; faster would not be visible */
 
 /* Optional root endpoint data that Apple Home and Home Assistant use to identify and diagnose a device */
 static esp_err_t add_root_diagnostics(node_t *node)
@@ -131,6 +132,22 @@ static uint16_t mireds_to_mix(uint16_t mireds)
 }
 #endif
 
+/* After a command: a value from the slider of an app waits at the router until the board polls. In the ICD's active mode
+ * that is every 200 ms; if the next value comes after the end of the fade, a step is visible. Nothing has to end the
+ * faster polls: the ICD manager sets its own interval when the device goes idle, 5 s after the last message (as with the
+ * download in ota.cpp, which a command slows down a little). So it must be active already; it is not after a press of a
+ * button. With the strip off there is nothing to dim. */
+static void poll_faster()
+{
+    using namespace chip;
+    bool active = Server::GetInstance().GetICDManager().GetOperaionalState() == /* sic */
+                  app::ICDManager::OperationalState::ActiveMode;
+    if (active && light_driver_is_lit()) {
+        LogErrorOnFailure(
+            DeviceLayer::ConnectivityMgr().SetPollingInterval(System::Clock::Milliseconds32(k_command_poll_ms)));
+    }
+}
+
 static esp_err_t app_attribute_update_cb(attribute::callback_type_t type, uint16_t endpoint_id, uint32_t cluster_id,
                                          uint32_t attribute_id, esp_matter_attr_val_t *val, void *)
 {
@@ -142,14 +159,19 @@ static esp_err_t app_attribute_update_cb(attribute::callback_type_t type, uint16
             ESP_LOGW(TAG, "Battery too low - refusing to switch on");
             return ESP_FAIL;
         }
-        return light_driver_set_power(val->val.b);
+        esp_err_t err = light_driver_set_power(val->val.b);
+        poll_faster();
+        return err;
     }
     if (cluster_id == LevelControl::Id && attribute_id == LevelControl::Attributes::CurrentLevel::Id) {
-        return light_driver_set_level(val->val.u8);
+        esp_err_t err = light_driver_set_level(val->val.u8);
+        poll_faster();
+        return err;
     }
 #if CONFIG_LK_COLOR_TEMPERATURE_LIGHT
     if (cluster_id == ColorControl::Id && attribute_id == ColorControl::Attributes::ColorTemperatureMireds::Id) {
         light_driver_set_mix(mireds_to_mix(val->val.u16));
+        poll_faster();
     }
 #endif
     return ESP_OK;

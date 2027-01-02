@@ -29,7 +29,7 @@ Which lights should work: [Supported strips](docs/supported-strips.md).
 |---|---|
 | Requirements | [written](requirements.md) |
 | Schematic and board | drawn and routed, KiCad's checks pass; **not reviewed, not ordered** |
-| Firmware | version 0.3.10 builds; **never run on hardware** |
+| Firmware | version 0.3.11 builds; **never run on hardware** |
 | Case | designed; **not printed** |
 
 Next steps: work through [Before ordering](docs/before-ordering.md) and the [open issues](open.md), order a first board, then follow the [bring-up](docs/bring-up.md) list.

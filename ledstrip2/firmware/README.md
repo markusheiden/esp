@@ -5,12 +5,20 @@
 
 Matter over Thread firmware for the version 2 board (ESP32-H2). The device is a **Dimmable Light** or, as a build option, a **Colour Temperature Light** (`LK_COLOR_TEMPERATURE_LIGHT=y`), each with a **Power Source** cluster (rechargeable battery). It runs as a Matter ICD, i.e. a sleepy end device.
 
-Version 0.3.10 builds with esp-matter `main` @ `3e14318` (Matter 1.7) and ESP-IDF **v6.0.3**, in both variants (1.74 MB, 89 % of the OTA partition).
+Version 0.3.11 builds with esp-matter `main` @ `3e14318` (Matter 1.7) and ESP-IDF **v6.0.3**, in both variants (1.73 MB, 88 % of the OTA partition).
 
 ## Setup, build & flash
 As in [version 1](../../ledstrip/firmware/README.md), but run `idf.py` in `ledstrip2/firmware`.
 
 Differences from version 1: product ID **0x8002**, serial numbers `LK2-001…`, OTA image `build/ledstrip2-ota.bin`, hardware version 2. Generate the factory partitions with `factory/gen_factory.sh` in this folder (for the Colour Temperature Light: `DEVICE_TYPE=0x010C factory/gen_factory.sh`). `factory/out/` is git-ignored (passcodes, keys).
+
+**Log:** only over USB since 0.3.11. On battery USB does not work; for a log there, build with `sdkconfig.tp1`, which sends it to test pad TP1 (115200 baud) too:
+
+```
+idf.py -B build-tp1 -D SDKCONFIG=build-tp1/sdkconfig -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.tp1" build flash
+```
+
+Only for bring-up: the Matter task then waits for every character, which makes dimming less smooth. A `sdkconfig` left over from an older version keeps the old console: delete it before building.
 
 ## Pin assignment
 Changeable via `idf.py menuconfig` → *Fairy light driver (version 2)*.
@@ -29,7 +37,7 @@ Changeable via `idf.py menuconfig` → *Fairy light driver (version 2)*.
 | 5 / 0 | HB_A / HB_B: H-bridge direction A (OUT_A → OUT_B) / direction B |
 | 1 | LED_ISENSE (ADC): strip current, 1.25 V/A |
 | 4 | VLED_SENSE (ADC): strip voltage × 470/1470 |
-| 24 | UART0 TX (test pad TP1); UART RX is not connected (GPIO23 is the I2C clock) |
+| 24 | UART0 TX (test pad TP1): boot messages of the chip, the log only with `sdkconfig.tp1` (see below); UART RX is not connected (GPIO23 is the I2C clock) |
 
 ## Documentation
 - [Firmware behaviour](../docs/behaviour.md): current regulation, strip detection, charging, battery
@@ -45,4 +53,4 @@ Changeable via `idf.py menuconfig` → *Fairy light driver (version 2)*.
 - `main/button.cpp`: four buttons
 - `main/ota.cpp`, `main/diag.cpp`: as in version 1
 - `sim/`: runs the polarity test and the regulation on a computer against a simple strip model (usage in `gen.py`)
-- `sdkconfig.defaults`: as version 1 (0.2.0), plus product ID 0x8002 and the console on UART0 TX only
+- `sdkconfig.defaults`: as version 1 (0.2.0), plus product ID 0x8002; `sdkconfig.tp1`: adds the log on test pad TP1
